@@ -96,4 +96,55 @@ describe('EstablishmentSettings Component', () => {
 
     expect(await screen.findByText('Fiche du membre')).toBeDefined();
   });
+
+  it('filters members in real-time when typing in search bar', async () => {
+    const extraMembers: UserDTO[] = [
+      ...mockMembers,
+      {
+        id: 'usr-2',
+        email: 'sophie.martin@ecole.fr',
+        firstName: 'Sophie',
+        lastName: 'Martin',
+        role: 'DIRECTOR',
+        isAdmin: true,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        roleLabel: 'Direction',
+      },
+    ];
+
+    render(
+      <EstablishmentSettings
+        initialSchoolName="École des Métiers"
+        initialMembers={extraMembers}
+        currentUser={mockCurrentUser}
+      />
+    );
+
+    expect(screen.getByText('Marc Dubois')).toBeInTheDocument();
+    expect(screen.getByText('Sophie Martin')).toBeInTheDocument();
+
+    const searchInput = screen.getByPlaceholderText('Rechercher un membre...');
+    fireEvent.change(searchInput, { target: { value: 'Sophie' } });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Marc Dubois')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Sophie Martin')).toBeInTheDocument();
+
+    // Clear search
+    const clearBtn = screen.getByLabelText('Effacer la recherche');
+    fireEvent.click(clearBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Marc Dubois')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Sophie Martin')).toBeInTheDocument();
+
+    // Non-matching search
+    fireEvent.change(searchInput, { target: { value: 'Inexistant' } });
+    await waitFor(() => {
+      expect(screen.getByText(/Aucun membre ne correspond à « Inexistant »/i)).toBeInTheDocument();
+    });
+  });
 });
