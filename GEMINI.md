@@ -125,12 +125,25 @@ Les données manipulées (informations personnelles d'élèves, notes, dossiers 
 - **Obligation de test :** Pour **chaque nouvelle fonctionnalité, modèle, service ou route API**, il est obligatoire d'écrire simultanément :
   1. Les **tests unitaires** correspondants (testant la logique métier des Modèles, les fonctions de `utils/`, et les composants isolés).
   2. Les **tests d'intégration** correspondants (testant l'interaction entre Services, API et composants).
+- **Petites modifications (dispense de rejeu complet) :** Pour les **petites modifications** (ex: retouches de style/classes Tailwind, ajustements de positionnement/layout, corrections typographiques ou cosmétiques), il n'est **pas nécessaire de rejouer l'intégralité de la suite de tests du monorepo**. Cibler uniquement le test unitaire du composant concerné ou un contrôle de compilation rapide (`typecheck`) sans alourdir le cycle de développement.
 - **Mocking :** Utiliser systématiquement le mocking (mocks de base de données, mocks de `fetch` / appels API externes) pour isoler les tests et garantir leur reproductibilité sans impacter la base de données réelle.
 - **Qualité du code :** Code propre, typé, commenté (JSDoc sur les classes et méthodes complexes), respectant les principes SOLID.
 
 ---
 
-## 8. WORKFLOW GIT STRICT
+## 8. SYNCHRONISATION CONTENEURS DOCKER (LE PLUS RAPIDEMENT POSSIBLE)
+- **Synchronisation immédiate :** Dès qu'une modification est effectuée sur le code de l'application (notamment `apps/internal`), elle doit être **synchronisée avec le conteneur Docker actif le plus rapidement possible**.
+- **Environnement conteneurisé :** Si le conteneur tourne sur une image de production standalone sans bind mount (ex: `cime-backoffice`), il est impératif de relancer la reconstruction/redémarrage du service sans attendre (ex: `docker compose -f apps/internal/docker-compose.yml up -d --build`) afin que le serveur en cours d'exécution reflète toujours l'état réel du code.
+- **Vérification :** S'assurer que le conteneur redémarre correctement et écoute sur le port prévu (ex: `3055` pour le backoffice).
+
+---
+
+## 9. WORKFLOW GIT STRICT & COHABITATION MULTI-AGENTS
+- **Vigilance Multi-Agents (Même répertoire) :**
+  - D'autres agents IA ou développeurs peuvent travailler en parallèle sur l'application dans le même espace de travail.
+  - **Toujours inspecter `git status` et `git diff`** avant de préparer un commit ou de modifier des fichiers partagés.
+  - **INTERDICTION formelle du `git add .` ou `git add -A` aveugle :** Il faut obligatoirement ajouter nommément et individuellement (`git add <fichier>`) uniquement les fichiers concernés par sa propre tâche, afin de ne jamais commiter ni altérer les modifications en cours d'un autre agent.
+  - **INTERDICTION formelle d'écraser, de restaurer (`git restore .`) ou de nettoyer (`git clean`)** les modifications non commitées de tiers présentes dans l'arborescence.
 - **Branches :**
   - `main` : Branche de **Production**. **INTERDICTION ABSOLUE** de coder, commiter ou merger directement sur `main`.
   - `develop` : Branche de **Développement**. Tout le code doit être écrit et commité exclusivement sur la branche `develop`.
@@ -142,9 +155,12 @@ Les données manipulées (informations personnelles d'élèves, notes, dossiers 
 
 ---
 
-## 9. CHECKLIST D'AUTO-VÉRIFICATION POUR L'AGENT IA (AVANT CHAQUE RÉPONSE/COMMIT)
+## 10. CHECKLIST D'AUTO-VÉRIFICATION POUR L'AGENT IA (AVANT CHAQUE RÉPONSE/COMMIT)
 Avant de considérer une tâche comme terminée, l'agent doit valider les points suivants :
 - [ ] Suis-je bien sur la branche `develop` ?
+- [ ] Ai-je prêté attention aux modifications des autres agents éventuels (aucun `git add .` aveugle, fichiers tiers préservés) ?
+- [ ] Mes modifications sont-elles bien synchronisées dans le conteneur Docker actif le plus rapidement possible ?
+- [ ] Pour les petites modifications, ai-je vérifié l'essentiel sans relancer inutilement tous les tests du monorepo ?
 - [ ] Tous les fichiers créés sont-ils bien en `.ts` ou `.tsx` sans aucun type `any` ?
 - [ ] Mes fichiers `page.tsx` et `layout.tsx` sont-ils bien dépourvus de `'use client'` (SSR préservé) ?
 - [ ] Ai-je vérifié les composants existants dans `src/components/` avant d'en créer un nouveau ?
