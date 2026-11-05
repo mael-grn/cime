@@ -11,17 +11,32 @@ services:
     container_name: cime-backoffice
     restart: unless-stopped
     ports:
-      - "3055:3055"
+      - "${PORT:-3055}:3055"
     environment:
       NODE_ENV: production
       PORT: 3055
       HOSTNAME: 0.0.0.0
-      DATABASE_URL: ${INTERNAL_DATABASE_URL:-postgresql://cime_user:cime_password@cime-postgres:5432/cime_db?schema=public}
-      POSTGRES_USER: ${POSTGRES_USER:-cime_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cime_password}
-      POSTGRES_DB: ${POSTGRES_DB:-cime_db}
-      POSTGRES_PORT: 5432
-      POSTGRES_HOST: cime-postgres
+
+      # --------------------------------------------------------------------------
+      # Options de la base de données (paramétrables avec valeurs par défaut de cime-postgres)
+      # --------------------------------------------------------------------------
+      DB_HOST: ${DB_HOST:-cime-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-cime_db}
+      DB_USER: ${DB_USER:-cime_user}
+      DB_PASSWORD: ${DB_PASSWORD:-cime_password}
+
+      POSTGRES_HOST: ${POSTGRES_HOST:-${DB_HOST:-cime-postgres}}
+      POSTGRES_PORT: ${POSTGRES_PORT:-${DB_PORT:-5432}}
+      POSTGRES_DB: ${POSTGRES_DB:-${DB_NAME:-cime_db}}
+      POSTGRES_USER: ${POSTGRES_USER:-${DB_USER:-cime_user}}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-${DB_PASSWORD:-cime_password}}
+
+      DATABASE_URL: ${DATABASE_URL:-postgresql://${DB_USER:-cime_user}:${DB_PASSWORD:-cime_password}@${DB_HOST:-cime-postgres}:${DB_PORT:-5432}/${DB_NAME:-cime_db}?schema=public}
+
+      # --------------------------------------------------------------------------
+      # Configuration Marque Blanche et Sécurité
+      # --------------------------------------------------------------------------
       NEXT_PUBLIC_SCHOOL_NAME: ${NEXT_PUBLIC_SCHOOL_NAME:-Campus des Métiers & de l'Excellence}
       SCHOOL_NAME: ${SCHOOL_NAME:-Campus des Métiers & de l'Excellence}
       NEXT_PUBLIC_SCHOOL_TAGLINE: ${NEXT_PUBLIC_SCHOOL_TAGLINE:-L'école des talents et du futur}
