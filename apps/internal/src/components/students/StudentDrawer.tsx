@@ -51,10 +51,12 @@ export function StudentDrawer({
     }>
   >([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [displayedStudent, setDisplayedStudent] = useState<StudentDTO | null>(student);
 
   // Initialisation à l'ouverture pour l'élève sélectionné
   useEffect(() => {
     if (student) {
+      setDisplayedStudent(student);
       setFirstName(student.firstName);
       setLastName(student.lastName);
       setBirthDate(student.birthDate);
@@ -71,7 +73,9 @@ export function StudentDrawer({
     }
   }, [student]);
 
-  if (!student) {
+  const activeStudent = student || displayedStudent;
+
+  if (!activeStudent) {
     return null;
   }
 
@@ -97,7 +101,7 @@ export function StudentDrawer({
           g.relationship === 'AUTRE' ? g.relationshipCustom.trim() : undefined,
       }));
 
-      const updated = await studentService.updateStudent(student.id, {
+      const updated = await studentService.updateStudent(activeStudent.id, {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         birthDate,
@@ -122,7 +126,7 @@ export function StudentDrawer({
       isOpen={isOpen}
       onClose={onClose}
       title="Dossier élève"
-      subtitle={`${student.fullName} • Registre scolaire`}
+      subtitle={`${activeStudent.fullName} • Registre scolaire`}
       width="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
@@ -133,18 +137,18 @@ export function StudentDrawer({
               <path d={forme('cookie9')} />
             </svg>
             <span className="relative font-titre text-section font-extrabold text-sur-menthe select-none">
-              {student.initials}
+              {activeStudent.initials}
             </span>
           </div>
 
           <div className="flex flex-col min-w-0">
             <h3 className="font-titre text-carte font-extrabold text-encre truncate">
-              {student.fullName}
+              {activeStudent.fullName}
             </h3>
             <div className="flex items-center gap-1.5 font-texte text-etiquette font-bold text-encre-2 mt-0.5">
               <Calendar className="size-3.5 shrink-0" />
               <span>
-                {student.age} ans • {student.formattedBirthDate}
+                {activeStudent.age} ans • {activeStudent.formattedBirthDate}
               </span>
             </div>
           </div>

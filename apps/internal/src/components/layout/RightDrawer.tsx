@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -25,6 +25,19 @@ export function RightDrawer({
   children,
   width = 'max-w-xl',
 }: RightDrawerProps) {
+  // Maintien du contenu en mémoire pour permettre une fermeture fluide et animée partout
+  const [cachedTitle, setCachedTitle] = useState(title);
+  const [cachedSubtitle, setCachedSubtitle] = useState(subtitle);
+  const [cachedChildren, setCachedChildren] = useState(children);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCachedTitle(title);
+      setCachedSubtitle(subtitle);
+      setCachedChildren(children);
+    }
+  }, [isOpen, title, subtitle, children]);
+
   // Fermeture par touche Echap
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -44,22 +57,27 @@ export function RightDrawer({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          key="right-drawer-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
+          key="right-drawer-portal"
           className="fixed inset-0 z-50 overflow-hidden"
         >
-          {/* Arrière-plan assombri et flouté */}
+          {/* Arrière-plan assombri et flouté avec transition progressive d'opacité et de flou */}
           <motion.div
             key="right-drawer-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25, ease: 'easeOut' }}
+            initial={{
+              opacity: 0,
+              backdropFilter: 'blur(0px)',
+            }}
+            animate={{
+              opacity: 1,
+              backdropFilter: 'blur(16px)',
+            }}
+            exit={{
+              opacity: 0,
+              backdropFilter: 'blur(0px)',
+            }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
             onClick={onClose}
-            className="fixed inset-0 bg-encre/40 backdrop-blur-md"
+            className="fixed inset-0 bg-rideau"
             aria-hidden="true"
           />
 
@@ -69,10 +87,10 @@ export function RightDrawer({
               key="right-drawer-panel"
               role="dialog"
               aria-modal="true"
-              aria-label={title}
-              initial={{ x: '110%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '110%' }}
+              aria-label={cachedTitle}
+              initial={{ x: '105%' }}
+              animate={{ x: '0%' }}
+              exit={{ x: '105%' }}
               transition={{
                 type: 'spring',
                 stiffness: 350,
@@ -84,8 +102,8 @@ export function RightDrawer({
               {/* En-tête du tiroir */}
               <div className="h-20 px-7 border-b border-trait flex items-center justify-between shrink-0">
                 <div className="flex flex-col">
-                  <h2 className="font-titre text-section text-encre font-bold">{title}</h2>
-                  {subtitle && <p className="text-mini text-encre-2 font-texte">{subtitle}</p>}
+                  <h2 className="font-titre text-section text-encre font-bold">{cachedTitle}</h2>
+                  {cachedSubtitle && <p className="text-mini text-encre-2 font-texte">{cachedSubtitle}</p>}
                 </div>
 
                 <motion.button
@@ -104,7 +122,7 @@ export function RightDrawer({
               </div>
 
               {/* Corps du tiroir */}
-              <div className="flex-1 overflow-y-auto p-7 flex flex-col gap-6">{children}</div>
+              <div className="flex-1 overflow-y-auto p-7 flex flex-col gap-6">{cachedChildren}</div>
             </motion.aside>
           </div>
         </motion.div>

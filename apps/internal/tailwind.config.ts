@@ -39,6 +39,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        rideau: "var(--rideau)",
         fond: "var(--fond)",
         surface: "var(--surface)",
         "surface-2": "var(--surface-2)",

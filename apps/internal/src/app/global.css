@@ -15,6 +15,7 @@
   --accent: #e4ddff;
   --sur-accent: #3a2a8f;
   --vif-accent: #7b66f0;
+  --rideau: rgba(18, 14, 30, 0.55);
 
   /* Pastels (fond) et encres dédiées (texte posé dessus) */
   --lilas: #e4ddff;
@@ -52,6 +53,7 @@
     --accent: #3a2f78;
     --sur-accent: #e4ddff;
     --vif-accent: #7b66f0;
+    --rideau: rgba(0, 0, 0, 0.7);
     --lilas: #3a2f78;
     --sur-lilas: #e4ddff;
     --menthe: #1c4a35;
@@ -105,6 +107,7 @@
   --accent: #e4ddff;
   --sur-accent: #3a2a8f;
   --vif-accent: #7b66f0;
+  --rideau: rgba(18, 14, 30, 0.55);
   --lilas: #e4ddff;
   --sur-lilas: #3a2a8f;
   --menthe: #c8f1db;
@@ -135,6 +138,7 @@
   --accent: #e4ddff;
   --sur-accent: #3a2a8f;
   --vif-accent: #7b66f0;
+  --rideau: rgba(18, 14, 30, 0.55);
 }
 
 :root[data-accent="menthe"] {
@@ -224,6 +228,7 @@
     --accent: #3a2f78;
     --sur-accent: #e4ddff;
     --vif-accent: #7b66f0;
+    --rideau: rgba(0, 0, 0, 0.7);
   }
   :root:not([data-theme="light"])[data-accent="menthe"] {
     --fond: #0e1913;

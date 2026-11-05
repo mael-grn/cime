@@ -66,7 +66,7 @@ describe('RightDrawer Component', () => {
     expect(drawer.className).toContain('max-w-xl');
     expect(drawer.className).toContain('rounded-3xl');
 
-    const backdrop = document.querySelector('.backdrop-blur-md');
+    const backdrop = document.querySelector('.bg-rideau');
     expect(backdrop).toBeInTheDocument();
   });
 
@@ -80,5 +80,25 @@ describe('RightDrawer Component', () => {
 
     const drawer = screen.getByRole('dialog', { name: 'Tiroir test' });
     expect(drawer.className).toContain('max-w-2xl');
+  });
+
+  it('preserves cached content during close animation', () => {
+    const handleClose = vi.fn();
+    const { rerender } = render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir ouvert" subtitle="Détail">
+        <p>Contenu visible</p>
+      </RightDrawer>
+    );
+
+    expect(screen.getByText('Tiroir ouvert')).toBeInTheDocument();
+
+    rerender(
+      <RightDrawer isOpen={false} onClose={handleClose} title="" subtitle="">
+        <p>Contenu vide</p>
+      </RightDrawer>
+    );
+
+    // During exit animation, cached title is preserved
+    expect(screen.queryByText('Tiroir ouvert')).toBeInTheDocument();
   });
 });
