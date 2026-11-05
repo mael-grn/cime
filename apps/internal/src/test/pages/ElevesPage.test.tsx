@@ -1,12 +1,26 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import ElevesPage, { generateMetadata } from '@/app/secure/eleves/page';
+import { NotificationProvider } from '@/components/ui/NotificationProvider';
+import * as db from '@/utils/db';
+
+vi.mock('@/utils/db', () => ({
+  query: vi.fn(),
+  getDbPool: vi.fn(),
+}));
 
 describe('ElevesPage', () => {
   const originalSchoolName = process.env.NEXT_PUBLIC_SCHOOL_NAME;
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_SCHOOL_NAME = 'École Test';
+    vi.mocked(db.query).mockResolvedValue({
+      rows: [],
+      command: 'SELECT',
+      rowCount: 0,
+      oid: 0,
+      fields: [],
+    });
   });
 
   afterEach(() => {
@@ -22,8 +36,11 @@ describe('ElevesPage', () => {
     expect(meta.title).toBe('Élèves | École Test');
   });
 
-  it('renders empty container without throwing', () => {
-    const { container } = render(<ElevesPage />);
-    expect(container).toBeInTheDocument();
+  it('renders student list client within page', async () => {
+    const Page = await ElevesPage();
+    render(<NotificationProvider>{Page}</NotificationProvider>);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Élèves' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Ajouter un élève/i })[0]).toBeInTheDocument();
   });
 });

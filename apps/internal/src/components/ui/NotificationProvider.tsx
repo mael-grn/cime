@@ -1,7 +1,9 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { NotificationContainer } from '@/components/ui/NotificationToast';
+import { NotificationContainer, useNotification, notify } from '@/components/ui/NotificationToast';
+
+export { useNotification, notify };
 
 export interface NotificationProviderProps {
   children: ReactNode;
