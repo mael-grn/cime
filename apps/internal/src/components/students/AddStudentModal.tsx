@@ -392,7 +392,7 @@ export function AddStudentModal({
                 </AnimatePresence>
 
                 {/* Liste réorganisée avec transition Framer Motion */}
-                <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2">
+                <div className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-2">
                   {isLoadingGuardians ? (
                     <div className="py-8 text-center font-texte text-corps font-bold text-encre-2">
                       Chargement des responsables...
@@ -417,13 +417,7 @@ export function AddStudentModal({
                             layout
                             type="button"
                             onClick={() => toggleGuardian(g)}
-                            whileHover={{ scale: 1.01 }}
-                            whileTap={{ scale: 0.99 }}
-                            className={`flex items-center justify-between p-3 rounded-xl cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
-                              isSelected
-                                ? 'bg-accent/40 ring-2 ring-inset ring-primaire'
-                                : 'bg-surface-2 hover:bg-surface-2/80'
-                            }`}
+                            className="w-full flex items-center justify-between p-3 rounded-xl cursor-pointer text-left outline-none bg-surface-2 hover:bg-trait/40 focus-visible:ring-2 focus-visible:ring-primaire"
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               {/* Avatar 3D Flip Card */}
@@ -433,7 +427,7 @@ export function AddStudentModal({
                                   transition={{ type: 'spring', stiffness: 450, damping: 26 }}
                                   className="relative size-full [transform-style:preserve-3d]"
                                 >
-                                  {/* Recto : Forme pastel et initiales */}
+                                  {/* Recto : Forme pastel et initiales (quand pas sélectionné) */}
                                   <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden]">
                                     <svg
                                       viewBox="0 0 100 100"
@@ -446,15 +440,9 @@ export function AddStudentModal({
                                     </span>
                                   </div>
 
-                                  {/* Verso : Icône Check Material Expressive */}
-                                  <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden] [transform:rotateY(180deg)]">
-                                    <svg
-                                      viewBox="0 0 100 100"
-                                      className="absolute inset-0 size-full fill-menthe"
-                                    >
-                                      <path d={forme('trefle')} />
-                                    </svg>
-                                    <Check className="relative z-10 size-5 text-sur-menthe stroke-[3]" />
+                                  {/* Verso : Rond simple une fois sélectionné avec coche */}
+                                  <div className="absolute inset-0 size-full flex items-center justify-center rounded-full bg-menthe [backface-visibility:hidden] [transform:rotateY(180deg)]">
+                                    <Check className="size-5 text-sur-menthe stroke-[3]" />
                                   </div>
                                 </motion.div>
                               </div>
@@ -467,18 +455,6 @@ export function AddStudentModal({
                                   {g.email}
                                 </span>
                               </div>
-                            </div>
-
-                            <div className="ml-3 shrink-0">
-                              <span
-                                className={`font-texte text-etiquette font-bold px-2.5 py-1 rounded-full ${
-                                  isSelected
-                                    ? 'bg-menthe text-sur-menthe'
-                                    : 'bg-surface text-encre-2'
-                                }`}
-                              >
-                                {isSelected ? 'Sélectionné' : 'Choisir'}
-                              </span>
                             </div>
                           </motion.button>
                         );
