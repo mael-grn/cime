@@ -23,7 +23,7 @@ export function SettingsContainer({
   const [schoolName, setSchoolName] = useState(initialSchoolName);
 
   return (
-    <div className="max-w-5xl flex flex-col gap-8">
+    <div className="w-full flex flex-col gap-8">
       {/* En-tête des paramètres avec onglets alignés en haut à droite */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h1 className="font-titre text-section text-encre font-bold">Paramètres</h1>
@@ -40,6 +40,7 @@ export function SettingsContainer({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="w-full"
         >
           {activeTab === 'etablissement' && (
             <EstablishmentSettings

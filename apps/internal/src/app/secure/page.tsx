@@ -15,7 +15,7 @@ export default function SecureDashboardPage() {
   const schoolName = getSchoolName();
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="w-full flex flex-col gap-8">
       <WelcomeBanner schoolName={schoolName} />
     </div>
   );

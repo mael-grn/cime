@@ -69,7 +69,7 @@ export function EstablishmentSettings({
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="w-full flex flex-col gap-6">
       {/* Paramètres généraux : Nom de l'établissement */}
       <Card title="Nom de l'établissement">
         <form onSubmit={handleUpdateSchoolName} className="flex flex-col gap-4">

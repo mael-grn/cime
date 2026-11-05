@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 
 export function DataSettings() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="w-full flex flex-col gap-6">
       <Card title="Base de données dédiée">
         <div className="flex flex-col gap-4">
           <div className="p-4 rounded-champ bg-surface-2 border border-trait flex flex-col gap-2">
