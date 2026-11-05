@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
 import { type StudentDTO } from '@/models/Student';
 import { AddStudentModal } from './AddStudentModal';
+import { StudentDrawer } from './StudentDrawer';
 
 export interface StudentListClientProps {
   initialStudents?: StudentDTO[];
@@ -17,9 +18,17 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
   const [students, setStudents] = useState<StudentDTO[]>(initialStudents);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<StudentDTO | null>(null);
 
   const handleStudentAdded = (newStudent: StudentDTO) => {
     setStudents((prev) => [newStudent, ...prev]);
+  };
+
+  const handleStudentUpdated = (updatedStudent: StudentDTO) => {
+    setStudents((prev) =>
+      prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s))
+    );
+    setSelectedStudent(updatedStudent);
   };
 
   const filteredStudents = useMemo(() => {
@@ -109,17 +118,29 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
               <motion.div
                 key={student.id}
                 layout
+                role="button"
+                tabIndex={0}
+                aria-label={`Dossier élève de ${student.fullName}`}
+                onClick={() => setSelectedStudent(student)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedStudent(student);
+                  }
+                }}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.99 }}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden"
+                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ring-1 ring-inset ring-trait/60 hover:ring-trait"
               >
                 <div className="flex items-center gap-3.5">
-                  {/* Avatar élève avec forme Material 3 */}
+                  {/* Avatar élève avec forme organique plus ronde (cookie9) */}
                   <div className="relative size-12 shrink-0 flex items-center justify-center">
                     <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-menthe">
-                      <path d={forme('trefle')} />
+                      <path d={forme('cookie9')} />
                     </svg>
                     <span className="relative font-titre text-carte font-extrabold text-sur-menthe select-none">
                       {student.initials}
@@ -166,6 +187,14 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onStudentAdded={handleStudentAdded}
+      />
+
+      {/* Menu latéral de consultation et modification d'élève */}
+      <StudentDrawer
+        isOpen={Boolean(selectedStudent)}
+        onClose={() => setSelectedStudent(null)}
+        student={selectedStudent}
+        onStudentUpdated={handleStudentUpdated}
       />
     </div>
   );

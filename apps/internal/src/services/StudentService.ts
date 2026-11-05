@@ -11,6 +11,17 @@ export interface CreateStudentPayload {
   }>;
 }
 
+export interface UpdateStudentPayload {
+  firstName?: string;
+  lastName?: string;
+  birthDate?: string; // YYYY-MM-DD
+  guardians?: Array<{
+    guardianId: string;
+    relationship: GuardianRelationship;
+    relationshipCustom?: string;
+  }>;
+}
+
 export class StudentService {
   /**
    * Récupère la liste de tous les élèves avec leurs responsables légaux rattachés.
@@ -61,6 +72,36 @@ export class StudentService {
 
     if (!res.ok) {
       throw new Error(json.error || 'Erreur lors de l’ajout de l’élève');
+    }
+
+    const dto: StudentDTO = json.student;
+    return new Student(
+      dto.id,
+      dto.firstName,
+      dto.lastName,
+      dto.birthDate,
+      dto.guardians,
+      dto.createdAt,
+      dto.updatedAt
+    );
+  }
+
+  /**
+   * Met à jour les informations d'un élève existant.
+   */
+  public async updateStudent(id: string, payload: UpdateStudentPayload): Promise<Student> {
+    const res = await fetch(`/api/students/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json();
+
+    if (!res.ok) {
+      throw new Error(json.error || 'Erreur lors de la mise à jour de l’élève');
     }
 
     const dto: StudentDTO = json.student;

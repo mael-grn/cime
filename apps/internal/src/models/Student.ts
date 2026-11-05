@@ -175,6 +175,36 @@ export class Student {
   }
 
   /**
+   * Met à jour les informations d'identité de l'élève.
+   */
+  public updateDetails(firstName: string, lastName: string, birthDate: Date | string): void {
+    const trimmedFirst = firstName.trim();
+    const trimmedLast = lastName.trim();
+    if (!trimmedFirst || !trimmedLast) {
+      throw new Error('Le prénom et le nom de l’élève sont obligatoires.');
+    }
+    const d = typeof birthDate === 'string' ? new Date(birthDate) : birthDate;
+    if (isNaN(d.getTime()) || d > new Date()) {
+      throw new Error('La date de naissance est invalide ou dans le futur.');
+    }
+    this._firstName = trimmedFirst;
+    this._lastName = trimmedLast;
+    this._birthDate = d;
+    this._updatedAt = new Date();
+  }
+
+  /**
+   * Met à jour la liste des responsables légaux rattachés.
+   */
+  public setGuardians(guardians: StudentGuardianLinkDTO[]): void {
+    if (!guardians || guardians.length === 0) {
+      throw new Error('Au moins un responsable légal est obligatoire.');
+    }
+    this._guardians = guardians;
+    this._updatedAt = new Date();
+  }
+
+  /**
    * Validation des données de l'élève.
    */
   public static validate(data: {

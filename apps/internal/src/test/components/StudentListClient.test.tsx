@@ -100,4 +100,21 @@ describe('StudentListClient Component', () => {
       expect(screen.getByText('Étape 1 sur 3')).toBeInTheDocument();
     });
   });
+
+  it('opens lateral student drawer when clicking on a student tile', async () => {
+    render(
+      <NotificationProvider>
+        <StudentListClient initialStudents={mockStudents} />
+      </NotificationProvider>
+    );
+
+    const studentTile = screen.getByRole('button', { name: /Dossier élève de Lucas Martin/i });
+    fireEvent.click(studentTile);
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: /Dossier élève/i })).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Lucas')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Martin')).toBeInTheDocument();
+    });
+  });
 });
