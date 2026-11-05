@@ -5,6 +5,7 @@ import { userService } from '@/services/UserService';
 import type { User } from '@/models/User';
 import { Button } from '@/components/ui/Button';
 import { Dropdown } from '@/components/ui/Dropdown';
+import { Input } from '@/components/ui/Input';
 import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
 
 interface UserFormProps {
@@ -64,51 +65,39 @@ export function UserForm({ onUserCreated }: UserFormProps) {
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="userFirstName" className="text-etiquette text-encre-2">
-              Prénom *
-            </label>
-            <input
-              id="userFirstName"
-              type="text"
-              required
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="Claire"
-              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor="userLastName" className="text-etiquette text-encre-2">
-              Nom *
-            </label>
-            <input
-              id="userLastName"
-              type="text"
-              required
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Leroy"
-              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="userEmail" className="text-etiquette text-encre-2">
-            Email professionnel *
-          </label>
-          <input
-            id="userEmail"
-            type="email"
+          <Input
+            id="userFirstName"
+            label="Prénom *"
+            type="text"
             required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="claire.leroy@ecole.fr"
-            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            placeholder="Claire"
+            disabled={loading}
+          />
+
+          <Input
+            id="userLastName"
+            label="Nom *"
+            type="text"
+            required
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            placeholder="Leroy"
+            disabled={loading}
           />
         </div>
+
+        <Input
+          id="userEmail"
+          label="Email professionnel *"
+          type="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="claire.leroy@ecole.fr"
+          disabled={loading}
+        />
 
         <Dropdown
           id="userRole"

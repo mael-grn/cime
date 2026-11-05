@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import {
   NotificationToast,
   NotificationContainer,
   notify,
   type NotificationItem,
 } from '@/components/ui/NotificationToast';
+import { FORMES_MATERIAL_3, forme } from '@/utils/formes';
 
 describe('NotificationToast Component', () => {
   beforeEach(() => {
@@ -166,7 +167,7 @@ describe('NotificationContainer and notify manager', () => {
     expect(screen.getByText('Erreur réseau')).toBeInTheDocument();
   });
 
-  it('removes notification when dismiss is called', () => {
+  it('removes notification when dismiss is called', async () => {
     render(<NotificationContainer />);
 
     let id = '';
@@ -180,10 +181,12 @@ describe('NotificationContainer and notify manager', () => {
       notify.dismiss(id);
     });
 
-    expect(screen.queryByText('Message informatif')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Message informatif')).not.toBeInTheDocument();
+    });
   });
 
-  it('clears all notifications when clearAll is called', () => {
+  it('clears all notifications when clearAll is called', async () => {
     render(<NotificationContainer />);
 
     act(() => {
@@ -198,7 +201,29 @@ describe('NotificationContainer and notify manager', () => {
       notify.clearAll();
     });
 
-    expect(screen.queryByText('Notif 1')).not.toBeInTheDocument();
-    expect(screen.queryByText('Notif 2')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Notif 1')).not.toBeInTheDocument();
+      expect(screen.queryByText('Notif 2')).not.toBeInTheDocument();
+    });
+  });
+
+  it('picks a valid Material 3 shape for success check notification', () => {
+    const validPaths = FORMES_MATERIAL_3.map((f) => forme(f));
+
+    const { container } = render(
+      <NotificationToast
+        item={{
+          id: 'check-1',
+          variant: 'success',
+          message: 'Opération validée avec succès',
+        }}
+        onDismiss={vi.fn()}
+      />
+    );
+
+    const pathElement = container.querySelector('svg motion\\:path, svg path');
+    expect(pathElement).not.toBeNull();
+    const d = pathElement?.getAttribute('d');
+    expect(validPaths).toContain(d);
   });
 });

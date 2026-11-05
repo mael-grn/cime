@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { forme, type NomForme } from '@/utils/formes';
+import { forme, formeAleatoireMaterial3, type NomForme } from '@/utils/formes';
 
 export type NotificationVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -12,13 +12,13 @@ export interface NotificationItem {
   variant?: NotificationVariant;
   duration?: number;
   title?: string;
+  shape?: NomForme;
 }
 
 type NotificationListener = (items: NotificationItem[]) => void;
 
 let activeNotifications: NotificationItem[] = [];
 const listeners = new Set<NotificationListener>();
-let activeContainerCount = 0;
 
 function notifyListeners() {
   const current = [...activeNotifications];
@@ -43,6 +43,7 @@ export const notify = {
       duration: item.duration ?? 4500,
       message: item.message,
       title: item.title,
+      shape: item.shape,
     };
     activeNotifications = [...activeNotifications, newItem];
     notifyListeners();
@@ -233,7 +234,34 @@ const VARIANT_CONFIG: Record<
 export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
   const variant = item.variant || 'info';
   const config = VARIANT_CONFIG[variant];
-  const shapes = config.shapes;
+
+  // Pour le succès (le check), la forme Material 3 est aléatoire parmi toutes celles possibles
+  const [shapes] = useState<{
+    enterShape: NomForme;
+    restShape: NomForme;
+    exitShape: NomForme;
+  }>(() => {
+    if (item.shape) {
+      return {
+        enterShape: 'cercle',
+        restShape: item.shape,
+        exitShape: formeAleatoireMaterial3(item.shape),
+      };
+    }
+    if (variant === 'success') {
+      const randomRest = formeAleatoireMaterial3();
+      return {
+        enterShape: 'cercle',
+        restShape: randomRest,
+        exitShape: formeAleatoireMaterial3(randomRest),
+      };
+    }
+    return {
+      enterShape: config.shapes.enterShape,
+      restShape: config.shapes.restShape,
+      exitShape: config.shapes.exitShape,
+    };
+  });
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startTimeRef = useRef<number>(Date.now());
@@ -277,9 +305,11 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
       exit={{
         opacity: 0,
         scale: 0.85,
-        x: 48,
-        y: -6,
-        transition: { duration: 0.24, ease: [0.31, 0.94, 0.34, 1] },
+        x: 80,
+        transition: {
+          duration: 0.38,
+          ease: [0.32, 0.72, 0, 1],
+        },
       }}
       transition={{
         type: 'spring',
@@ -304,7 +334,15 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
             d={restPath}
             initial={{ d: enterPath, scale: 0.35, rotate: -45 }}
             animate={{ d: restPath, scale: 1, rotate: 0 }}
-            exit={{ d: exitPath, scale: 0.3, rotate: 55 }}
+            exit={{
+              d: exitPath,
+              scale: 0.25,
+              rotate: 60,
+              transition: {
+                duration: 0.35,
+                ease: [0.32, 0.72, 0, 1],
+              },
+            }}
             style={{ transformOrigin: '50px 50px' }}
             transition={{
               type: 'spring',
@@ -312,7 +350,7 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
               damping: 22,
               mass: 0.8,
             }}
-            className={shapes.shapeFill}
+            className={config.shapes.shapeFill}
           />
         </svg>
 
@@ -320,14 +358,22 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
         <motion.div
           initial={{ scale: 0, opacity: 0, rotate: -25 }}
           animate={{ scale: 1, opacity: 1, rotate: 0 }}
-          exit={{ scale: 0, opacity: 0, rotate: 25 }}
+          exit={{
+            scale: 0,
+            opacity: 0,
+            rotate: 25,
+            transition: {
+              duration: 0.28,
+              ease: [0.32, 0.72, 0, 1],
+            },
+          }}
           transition={{
             type: 'spring',
             stiffness: 420,
             damping: 22,
             delay: 0.05,
           }}
-          className={`relative z-10 flex items-center justify-center ${shapes.iconColor}`}
+          className={`relative z-10 flex items-center justify-center ${config.shapes.iconColor}`}
         >
           {config.icon('size-5')}
         </motion.div>
@@ -372,37 +418,21 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
 
 /**
  * Conteneur flottant affichant les notifications en bas à droite de l'écran.
- * Gère une coordination singleton pour ne pas dupliquer l'affichage si monté plusieurs fois.
+ * Conserve AnimatePresence monté afin que les animations de disparition (exit)
+ * puissent se jouer complètement avant le démontage du DOM.
  */
 export function NotificationContainer() {
   const [items, setItems] = useState<NotificationItem[]>([]);
-  const isPrimaryRef = useRef(false);
 
   useEffect(() => {
-    // Si un conteneur est déjà actif, ce conteneur secondaire reste passif
-    if (activeContainerCount === 0) {
-      isPrimaryRef.current = true;
-      activeContainerCount += 1;
-    }
-
     const unsubscribe = notify.subscribe((newItems) => {
-      if (isPrimaryRef.current || activeContainerCount === 1) {
-        setItems(newItems);
-      }
+      setItems(newItems);
     });
 
     return () => {
       unsubscribe();
-      if (isPrimaryRef.current) {
-        activeContainerCount = Math.max(0, activeContainerCount - 1);
-        isPrimaryRef.current = false;
-      }
     };
   }, []);
-
-  if (items.length === 0) {
-    return null;
-  }
 
   return (
     <aside

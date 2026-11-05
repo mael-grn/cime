@@ -5,6 +5,7 @@ import { RightDrawer } from '@/components/layout/RightDrawer';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Dropdown } from '@/components/ui/Dropdown';
+import { Input } from '@/components/ui/Input';
 import { forme, type NomForme } from '@/utils/formes';
 import { userService, type RoleDTO } from '@/services/UserService';
 import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
@@ -194,69 +195,49 @@ export function MemberDrawer({
         </label>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor="member-firstName" className="text-etiquette text-encre-2">
-              Prénom *
-            </label>
-            <input
-              id="member-firstName"
-              type="text"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              disabled={isSaving}
-              required
-              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label htmlFor="member-lastName" className="text-etiquette text-encre-2">
-              Nom *
-            </label>
-            <input
-              id="member-lastName"
-              type="text"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              disabled={isSaving}
-              required
-              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor="member-email" className="text-etiquette text-encre-2">
-            Email *
-          </label>
-          <input
-            id="member-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+          <Input
+            id="member-firstName"
+            label="Prénom *"
+            type="text"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
             disabled={isSaving}
             required
-            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
+          />
+
+          <Input
+            id="member-lastName"
+            label="Nom *"
+            type="text"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            disabled={isSaving}
+            required
           />
         </div>
 
-        <div className="flex flex-col gap-1 pt-2 border-t border-trait">
-          <label htmlFor="member-password" className="text-etiquette text-encre-2">
-            Réinitialiser le mot de passe
-          </label>
-          <input
+        <Input
+          id="member-email"
+          label="Email *"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={isSaving}
+          required
+        />
+
+        <div className="pt-2 border-t border-trait">
+          <Input
             id="member-password"
+            label="Réinitialiser le mot de passe"
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             disabled={isSaving}
             placeholder="Laisser vide pour ne pas modifier"
             minLength={6}
-            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte placeholder:text-encre-2"
+            helperText="Si renseigné, le compte sera déverrouillé et le mot de passe immédiatement actualisé (haché avec bcrypt)."
           />
-          <span className="text-mini text-encre-2">
-            Si renseigné, le compte sera déverrouillé et le mot de passe immédiatement actualisé (haché avec bcrypt).
-          </span>
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-trait">

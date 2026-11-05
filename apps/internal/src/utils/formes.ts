@@ -16,6 +16,33 @@ export const FORMES = {
 
 export type NomForme = keyof typeof FORMES;
 
+/**
+ * Liste des formes Material 3 Expressive définies dans DESIGN.md.
+ */
+export const FORMES_MATERIAL_3: NomForme[] = [
+  'cookie4',
+  'cookie7',
+  'cookie9',
+  'soleil',
+  'fleur',
+  'trefle',
+  'pentagone',
+  'triangle',
+  'cercle',
+];
+
+/**
+ * Retourne une forme aléatoire parmi les formes Material 3.
+ * Peut exclure une forme donnée (ex: forme de repos pour le morphing de sortie).
+ */
+export function formeAleatoireMaterial3(exclure?: NomForme): NomForme {
+  const selection = exclure
+    ? FORMES_MATERIAL_3.filter((f) => f !== exclure)
+    : FORMES_MATERIAL_3;
+  const index = Math.floor(Math.random() * selection.length);
+  return selection[index] ?? 'trefle';
+}
+
 export function forme(nom: NomForme): string {
   const cfg: { n: number; a: number; rayon?: boolean; petale?: boolean } = FORMES[nom];
   const N = 96;

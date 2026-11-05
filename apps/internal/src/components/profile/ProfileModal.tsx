@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { userService } from '@/services/UserService';
 import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
@@ -80,50 +81,38 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="profile-firstName" className="text-etiquette text-encre-2">
-              Prénom
-            </label>
-            <input
-              id="profile-firstName"
-              type="text"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              disabled={isSaving}
-              required
-              className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire"
-            />
-          </div>
+          <Input
+            id="profile-firstName"
+            label="Prénom"
+            type="text"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            disabled={isSaving}
+            required
+            sizeVariant="lg"
+          />
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="profile-lastName" className="text-etiquette text-encre-2">
-              Nom
-            </label>
-            <input
-              id="profile-lastName"
-              type="text"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              disabled={isSaving}
-              required
-              className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire"
-            />
-          </div>
+          <Input
+            id="profile-lastName"
+            label="Nom"
+            type="text"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            disabled={isSaving}
+            required
+            sizeVariant="lg"
+          />
 
-          <div className="flex flex-col gap-2">
-            <label htmlFor="profile-email" className="text-etiquette text-encre-2">
-              Email
-            </label>
-            <input
-              id="profile-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={isSaving}
-              required
-              className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire"
-            />
-          </div>
+          <Input
+            id="profile-email"
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={isSaving}
+            required
+            sizeVariant="lg"
+          />
 
           <div className="grid grid-cols-2 gap-4 pt-2 text-mini text-encre-2">
             <div>

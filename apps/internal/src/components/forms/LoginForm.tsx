@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { userService } from "@/services/UserService";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { notify, NotificationContainer } from "@/components/ui/NotificationToast";
 
 export function LoginForm() {
@@ -42,39 +43,31 @@ export function LoginForm() {
       <h1 className="font-titre text-section text-encre mb-8">Connexion</h1>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-6" noValidate>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="email" className="text-etiquette text-encre-2">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={isLoading}
-            required
-            aria-invalid={hasError}
-            className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none placeholder:text-encre-2 focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire aria-invalid:bg-rose aria-invalid:ring-2 aria-invalid:ring-inset aria-invalid:ring-sur-rose"
-          />
-        </div>
+        <Input
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          disabled={isLoading}
+          required
+          aria-invalid={hasError}
+          sizeVariant="lg"
+        />
 
-        <div className="flex flex-col gap-2">
-          <label htmlFor="password" className="text-etiquette text-encre-2">
-            Mot de passe
-          </label>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={isLoading}
-            required
-            aria-invalid={hasError}
-            className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none placeholder:text-encre-2 focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire aria-invalid:bg-rose aria-invalid:ring-2 aria-invalid:ring-inset aria-invalid:ring-sur-rose"
-          />
-        </div>
+        <Input
+          id="password"
+          label="Mot de passe"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isLoading}
+          required
+          aria-invalid={hasError}
+          sizeVariant="lg"
+        />
 
         <Button
           type="submit"

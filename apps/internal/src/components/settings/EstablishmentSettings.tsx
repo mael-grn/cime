@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { MemberList } from '@/components/settings/MemberList';
 import { MemberDrawer } from '@/components/settings/MemberDrawer';
 import { establishmentService } from '@/services/EstablishmentService';
@@ -75,7 +76,7 @@ export function EstablishmentSettings({
               Dénomination officielle
             </label>
             <div className="flex flex-col sm:flex-row gap-3">
-              <input
+              <Input
                 id="school-name-input"
                 type="text"
                 value={schoolName}
@@ -83,7 +84,7 @@ export function EstablishmentSettings({
                 disabled={!currentUser.isAdmin || isSavingName}
                 required
                 minLength={2}
-                className="flex-1 h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed"
+                className="flex-1"
               />
               {currentUser.isAdmin && (
                 <Button type="submit" variant="primary" disabled={isSavingName}>
