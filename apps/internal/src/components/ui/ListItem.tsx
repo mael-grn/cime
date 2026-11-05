@@ -137,8 +137,8 @@ export function ListItem({
         isInteractive ? 'cursor-pointer' : 'cursor-default'
       } focus-visible:ring-2 focus-visible:ring-primaire ${
         isSelected
-          ? 'bg-surface-2 ring-2 ring-inset ring-primaire'
-          : 'bg-surface hover:bg-surface-2 ring-1 ring-inset ring-trait'
+          ? 'bg-accent ring-2 ring-inset ring-primaire'
+          : 'bg-accent hover:brightness-95'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       {/* Contenu principal : Leading + Titre/Sous-titre */}

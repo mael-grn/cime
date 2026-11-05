@@ -77,7 +77,8 @@ describe('ListItem & ListItemAvatar Components', () => {
     );
 
     const item = screen.getByRole('button');
-    expect(item.className).toContain('ring-trait');
+    expect(item.className).toContain('bg-accent');
+    expect(item.className).not.toContain('ring-trait');
 
     rerender(
       <ListItem
