@@ -32,6 +32,7 @@ cime/
 - **Framework :** Next.js (App Router exclusivement).
 - **Langage :** **TypeScript strict uniquement** (`.ts`, `.tsx`). Aucun fichier `.js` ou `.jsx` pur n'est toléré. Le type `any` est formellement interdit (utiliser `unknown` ou définir des interfaces/types précis).
 - **Styling :** **Tailwind CSS uniquement**.
+  - **Référence Design :** Pour le design et le style de l'application, il faut **toujours absolument respecter le fichier `DESIGN.md`**.
   - Le seul fichier CSS autorisé par application est `global.css` (ou `globals.css`).
   - Ce fichier doit rester pratiquement vide (uniquement les directives `@tailwind` et le reset minimal de base).
   - Aucun module CSS (`.module.css`), styled-components ou CSS-in-JS.
@@ -149,6 +150,7 @@ Avant de considérer une tâche comme terminée, l'agent doit valider les points
 - [ ] Ai-je vérifié les composants existants dans `src/components/` avant d'en créer un nouveau ?
 - [ ] Mes nouveaux composants sont-ils bien rangés par thématique dans `src/components/` ?
 - [ ] Ai-je utilisé **Framer Motion** (et non Tailwind/CSS) pour toutes les transitions et animations ?
+- [ ] Le design et le style respectent-ils scrupuleusement l'intégralité du fichier `DESIGN.md` ?
 - [ ] Toutes les couleurs et polices utilisées sont-elles bien issues de variables (aucune valeur en dur) ?
 - [ ] La logique métier est-elle bien encapsulée en POO dans `src/models/` et les appels API dans `src/services/` ?
 - [ ] Le nom de l'école provient-il exclusivement des variables d'environnement ?
