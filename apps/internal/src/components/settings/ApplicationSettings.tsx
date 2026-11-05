@@ -13,6 +13,8 @@ import {
   type AccentColor,
 } from '@/utils/theme';
 import { forme, type NomForme } from '@/utils/formes';
+import { useAnimationConfig } from '@/components/animations/AnimationProvider';
+import { notify } from '@/components/ui/NotificationToast';
 import { Sun, Moon, Laptop, Check } from 'lucide-react';
 
 interface ThemeOption {
@@ -83,7 +85,7 @@ export function ApplicationSettings() {
   const [accent, setAccent] = useState<AccentColor>('lilas');
   const [hoveredAccent, setHoveredAccent] = useState<AccentColor | null>(null);
   const [mounted, setMounted] = useState(false);
-  const [animationsEnabled, setAnimationsEnabled] = useState(true);
+  const { animationsEnabled, toggleAnimations } = useAnimationConfig();
 
   // Initialisation synchronisée avec localStorage
   useEffect(() => {
@@ -100,6 +102,15 @@ export function ApplicationSettings() {
   const handleSelectAccent = (newAccent: AccentColor) => {
     setAccent(newAccent);
     applyAccent(newAccent);
+  };
+
+  const handleToggleAnimations = () => {
+    toggleAnimations();
+    if (animationsEnabled) {
+      notify.info('Animations de transition désactivées');
+    } else {
+      notify.success('Animations de transition activées');
+    }
   };
 
   return (
@@ -259,7 +270,7 @@ export function ApplicationSettings() {
             role="switch"
             aria-checked={animationsEnabled}
             aria-label="Activer ou désactiver les animations"
-            onClick={() => setAnimationsEnabled((prev) => !prev)}
+            onClick={handleToggleAnimations}
             initial={{ borderRadius: 20 }}
             animate={{ borderRadius: 20 }}
             whileHover={{ scale: 1.05 }}

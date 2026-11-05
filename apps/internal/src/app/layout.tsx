@@ -4,8 +4,9 @@ import { cookies } from "next/headers";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./global.css";
 import { getSchoolName } from "@/utils/env";
-import { THEME_COOKIE_NAME, ACCENT_COOKIE_NAME } from "@/utils/theme";
+import { THEME_COOKIE_NAME, ACCENT_COOKIE_NAME, ANIMATIONS_COOKIE_NAME } from "@/utils/theme";
 import { NotificationProvider } from "@/components/ui/NotificationProvider";
+import { AnimationProvider } from "@/components/animations/AnimationProvider";
 
 const titre = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -37,12 +38,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const dataTheme = theme && theme !== "system" ? theme : undefined;
   const accent = cookieStore.get(ACCENT_COOKIE_NAME)?.value;
   const dataAccent = accent && ['lilas', 'menthe', 'peche', 'citron', 'ciel', 'rose'].includes(accent) ? accent : undefined;
+  const animationsCookie = cookieStore.get(ANIMATIONS_COOKIE_NAME)?.value;
+  const initialAnimations = animationsCookie !== 'false';
 
   return (
     <html
       lang="fr"
       data-theme={dataTheme}
       data-accent={dataAccent}
+      data-reduced-motion={!initialAnimations ? 'true' : undefined}
       suppressHydrationWarning
       className={`${titre.variable} ${texte.variable} h-full`}
     >
@@ -62,6 +66,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   if (a && ['lilas','menthe','peche','citron','ciel','rose'].indexOf(a) !== -1) {
                     document.documentElement.setAttribute('data-accent', a);
                   }
+                  var anim = localStorage.getItem('cime-animations');
+                  if (anim === 'false') {
+                    document.documentElement.setAttribute('data-reduced-motion', 'true');
+                  } else if (anim === 'true') {
+                    document.documentElement.removeAttribute('data-reduced-motion');
+                  }
                 } catch(e) {}
               })();
             `,
@@ -69,7 +79,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         />
       </head>
       <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">
-        <NotificationProvider>{children}</NotificationProvider>
+        <AnimationProvider initialEnabled={initialAnimations}>
+          <NotificationProvider>{children}</NotificationProvider>
+        </AnimationProvider>
       </body>
     </html>
   );

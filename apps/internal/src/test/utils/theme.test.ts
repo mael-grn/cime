@@ -7,6 +7,9 @@ import {
   applyAccent,
   ACCENT_STORAGE_KEY,
   DEFAULT_ACCENT,
+  getStoredAnimations,
+  applyAnimations,
+  ANIMATIONS_STORAGE_KEY,
 } from '@/utils/theme';
 
 describe('theme utility', () => {
@@ -63,5 +66,27 @@ describe('theme utility', () => {
     applyAccent('ciel');
     expect(document.documentElement.getAttribute('data-accent')).toBe('ciel');
     expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('ciel');
+  });
+
+  it('defaults to true when no animation preference is stored', () => {
+    expect(getStoredAnimations()).toBe(true);
+  });
+
+  it('reads stored animation preference from localStorage', () => {
+    localStorage.setItem(ANIMATIONS_STORAGE_KEY, 'false');
+    expect(getStoredAnimations()).toBe(false);
+
+    localStorage.setItem(ANIMATIONS_STORAGE_KEY, 'true');
+    expect(getStoredAnimations()).toBe(true);
+  });
+
+  it('applies animations disabled by setting data-reduced-motion to true', () => {
+    applyAnimations(false);
+    expect(document.documentElement.getAttribute('data-reduced-motion')).toBe('true');
+    expect(localStorage.getItem(ANIMATIONS_STORAGE_KEY)).toBe('false');
+
+    applyAnimations(true);
+    expect(document.documentElement.getAttribute('data-reduced-motion')).toBeNull();
+    expect(localStorage.getItem(ANIMATIONS_STORAGE_KEY)).toBe('true');
   });
 });

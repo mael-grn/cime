@@ -10,6 +10,9 @@ export const ACCENT_COOKIE_NAME = 'cime_accent';
 export const ACCENT_STORAGE_KEY = 'cime-accent';
 export const DEFAULT_ACCENT: AccentColor = 'lilas';
 
+export const ANIMATIONS_COOKIE_NAME = 'cime_animations';
+export const ANIMATIONS_STORAGE_KEY = 'cime-animations';
+
 export interface AccentColorOption {
   id: AccentColor;
   label: string;
@@ -168,5 +171,53 @@ export function applyAccent(accent: AccentColor): void {
     document.cookie = `${ACCENT_COOKIE_NAME}=${accent}; path=/; max-age=31536000; SameSite=Lax`;
   } catch {
     // Échec silencieux
+  }
+}
+
+/**
+ * Récupère la préférence d'activation des animations depuis le localStorage.
+ * Activé (true) par défaut.
+ */
+export function getStoredAnimations(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    const stored = localStorage.getItem(ANIMATIONS_STORAGE_KEY);
+    if (stored !== null) {
+      return stored !== 'false';
+    }
+  } catch {
+    // Échec silencieux
+  }
+  return true;
+}
+
+/**
+ * Applique la préférence d'animations sur le document racine,
+ * dans le localStorage et les cookies, et émet un événement global.
+ */
+export function applyAnimations(enabled: boolean): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+
+  if (enabled) {
+    document.documentElement.removeAttribute('data-reduced-motion');
+  } else {
+    document.documentElement.setAttribute('data-reduced-motion', 'true');
+  }
+
+  try {
+    localStorage.setItem(ANIMATIONS_STORAGE_KEY, String(enabled));
+    document.cookie = `${ANIMATIONS_COOKIE_NAME}=${enabled}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // Échec silencieux
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('cime:animations-changed', { detail: enabled })
+    );
   }
 }

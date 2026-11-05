@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ApplicationSettings } from '@/components/settings/ApplicationSettings';
-import { THEME_STORAGE_KEY, ACCENT_STORAGE_KEY } from '@/utils/theme';
+import { THEME_STORAGE_KEY, ACCENT_STORAGE_KEY, ANIMATIONS_STORAGE_KEY } from '@/utils/theme';
+import { AnimationProvider } from '@/components/animations/AnimationProvider';
 
 describe('ApplicationSettings Component', () => {
   beforeEach(() => {
@@ -89,8 +90,12 @@ describe('ApplicationSettings Component', () => {
     expect(lightBtn.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('toggles animations preference switch', () => {
-    render(<ApplicationSettings />);
+  it('toggles animations preference switch and saves to localStorage', () => {
+    render(
+      <AnimationProvider>
+        <ApplicationSettings />
+      </AnimationProvider>
+    );
 
     const switchBtn = screen.getByRole('switch', {
       name: /Activer ou désactiver les animations/i,
@@ -99,8 +104,12 @@ describe('ApplicationSettings Component', () => {
 
     fireEvent.click(switchBtn);
     expect(switchBtn.getAttribute('aria-checked')).toBe('false');
+    expect(localStorage.getItem(ANIMATIONS_STORAGE_KEY)).toBe('false');
+    expect(document.documentElement.getAttribute('data-reduced-motion')).toBe('true');
 
     fireEvent.click(switchBtn);
     expect(switchBtn.getAttribute('aria-checked')).toBe('true');
+    expect(localStorage.getItem(ANIMATIONS_STORAGE_KEY)).toBe('true');
+    expect(document.documentElement.getAttribute('data-reduced-motion')).toBeNull();
   });
 });
