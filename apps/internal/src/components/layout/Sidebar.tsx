@@ -52,8 +52,8 @@ export function Sidebar({ user }: SidebarProps) {
         className="fixed top-4 bottom-4 left-4 w-20 md:w-24 bg-surface rounded-xl flex flex-col items-center justify-between py-6 z-20"
       >
         {/* TOUT EN HAUT : Photo de profil / Avatar cliquable avec morphing SVG */}
-        <div className="flex flex-col items-center gap-6 w-full">
-          <Tooltip label="Profil" className="w-full">
+        <div className="flex flex-col items-center gap-6">
+          <Tooltip label="Profil">
             <motion.button
               type="button"
               onClick={() => setIsProfileOpen(true)}
@@ -87,8 +87,8 @@ export function Sidebar({ user }: SidebarProps) {
           </Tooltip>
 
           {/* Navigation principale */}
-          <nav aria-label="Navigation principale" className="flex flex-col items-center gap-3 w-full">
-            <Tooltip label="Tableau de bord" className="w-full">
+          <nav aria-label="Navigation principale" className="flex flex-col items-center gap-3">
+            <Tooltip label="Tableau de bord">
               <motion.div
                 initial={{ borderRadius: isDashboardActive ? 16 : 24 }}
                 animate={{ borderRadius: isDashboardActive ? 16 : 24 }}
@@ -112,7 +112,7 @@ export function Sidebar({ user }: SidebarProps) {
               </motion.div>
             </Tooltip>
 
-            <Tooltip label="Élèves" className="w-full">
+            <Tooltip label="Élèves">
               <motion.div
                 initial={{ borderRadius: isElevesActive ? 16 : 24 }}
                 animate={{ borderRadius: isElevesActive ? 16 : 24 }}
@@ -136,7 +136,7 @@ export function Sidebar({ user }: SidebarProps) {
               </motion.div>
             </Tooltip>
 
-            <Tooltip label="Parents" className="w-full">
+            <Tooltip label="Parents">
               <motion.div
                 initial={{ borderRadius: isParentsActive ? 16 : 24 }}
                 animate={{ borderRadius: isParentsActive ? 16 : 24 }}
@@ -163,8 +163,8 @@ export function Sidebar({ user }: SidebarProps) {
         </div>
 
         {/* TOUT EN BAS : Icône Paramètres */}
-        <div className="flex flex-col items-center gap-4 w-full">
-          <Tooltip label="Paramètres" className="w-full">
+        <div className="flex flex-col items-center gap-4">
+          <Tooltip label="Paramètres">
             <motion.div
               initial={{ borderRadius: isSettingsActive ? 16 : 24 }}
               animate={{ borderRadius: isSettingsActive ? 16 : 24 }}

@@ -1,62 +1,103 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useRef, type ReactNode, type MouseEvent } from 'react';
+import { motion, AnimatePresence, useMotionValue, useSpring } from 'framer-motion';
 
 export interface TooltipProps {
   label: string;
-  position?: 'right' | 'left' | 'top' | 'bottom';
   children: ReactNode;
   className?: string;
 }
 
 /**
  * Composant Tooltip / Infobulle M3 Expressive
- * Affiche une étiquette d'information flottante au survol ou au focus clavier.
+ * Suit le curseur de la souris lors du survol d'un élément interactif.
  */
 export function Tooltip({
   label,
-  position = 'right',
   children,
   className = '',
 }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false);
+  const triggerRef = useRef<HTMLDivElement>(null);
 
-  // Décalage de position selon l'orientation choisie
-  const positionClasses = {
-    right: 'left-full ml-3 top-1/2 -translate-y-1/2',
-    left: 'right-full mr-3 top-1/2 -translate-y-1/2',
-    top: 'bottom-full mb-3 left-1/2 -translate-x-1/2',
-    bottom: 'top-full mt-3 left-1/2 -translate-x-1/2',
-  }[position];
+  // Valeurs de mouvement pour la position du curseur
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
 
-  // Vecteur de translation initial/sortie pour l'animation ressort Framer Motion
-  const motionDirection = {
-    right: { x: -6, y: 0 },
-    left: { x: 6, y: 0 },
-    top: { x: 0, y: 6 },
-    bottom: { x: 0, y: -6 },
-  }[position];
+  // Ressort Framer Motion pour un suivi fluide et direct sans à-coups
+  const springConfig = { stiffness: 450, damping: 30 };
+  const cursorX = useSpring(mouseX, springConfig);
+  const cursorY = useSpring(mouseY, springConfig);
+
+  const handleMouseEnter = (e: MouseEvent<HTMLDivElement>) => {
+    const targetX = e.clientX + 16;
+    const targetY = e.clientY - 14;
+    mouseX.jump(targetX);
+    mouseY.jump(targetY);
+    cursorX.jump(targetX);
+    cursorY.jump(targetY);
+    setIsVisible(true);
+  };
+
+  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    mouseX.set(e.clientX + 16);
+    mouseY.set(e.clientY - 14);
+  };
+
+  const handleMouseLeave = () => {
+    setIsVisible(false);
+  };
+
+  const handleFocus = () => {
+    if (triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const targetX = rect.right + 12;
+      const targetY = rect.top + rect.height / 2 - 14;
+      mouseX.jump(targetX);
+      mouseY.jump(targetY);
+      cursorX.jump(targetX);
+      cursorY.jump(targetY);
+    }
+    setIsVisible(true);
+  };
+
+  const handleBlur = () => {
+    setIsVisible(false);
+  };
+
+  const handleClick = () => {
+    setIsVisible(false);
+  };
 
   return (
     <div
+      ref={triggerRef}
       className={`relative inline-flex items-center justify-center ${className}`}
-      onMouseEnter={() => setIsVisible(true)}
-      onMouseLeave={() => setIsVisible(false)}
-      onFocusCapture={() => setIsVisible(true)}
-      onBlurCapture={() => setIsVisible(false)}
-      onClickCapture={() => setIsVisible(false)}
+      onMouseEnter={handleMouseEnter}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      onFocusCapture={handleFocus}
+      onBlurCapture={handleBlur}
+      onClickCapture={handleClick}
     >
       {children}
       <AnimatePresence>
         {isVisible && (
           <motion.div
             role="tooltip"
-            initial={{ opacity: 0, x: motionDirection.x, y: motionDirection.y, scale: 0.94 }}
-            animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: motionDirection.x, y: motionDirection.y, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-            className={`absolute ${positionClasses} pointer-events-none z-50 whitespace-nowrap px-3.5 py-1.5 rounded-m bg-surface text-encre font-texte text-etiquette font-bold ring-2 ring-inset ring-trait select-none`}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              x: cursorX,
+              y: cursorY,
+            }}
+            className="pointer-events-none z-50 whitespace-nowrap px-3.5 py-1.5 rounded-m bg-surface text-encre font-texte text-etiquette font-bold ring-2 ring-inset ring-trait select-none"
           >
             {label}
           </motion.div>

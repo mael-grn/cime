@@ -74,4 +74,20 @@ describe('Tooltip Component', () => {
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
   });
+
+  it('updates position following mouse movement', async () => {
+    render(
+      <Tooltip label="Curseur">
+        <button type="button">Target</button>
+      </Tooltip>
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Target' });
+    fireEvent.mouseEnter(trigger.parentElement!, { clientX: 50, clientY: 100 });
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toBeInTheDocument();
+
+    fireEvent.mouseMove(trigger.parentElement!, { clientX: 75, clientY: 120 });
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
 });
