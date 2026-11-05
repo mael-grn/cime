@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, Settings } from 'lucide-react';
+import { LayoutDashboard, GraduationCap, Users, Settings } from 'lucide-react';
 import { ProfileModal } from '@/components/profile/ProfileModal';
 import { forme, type NomForme } from '@/utils/formes';
 import type { UserDTO } from '@/models/User';
@@ -40,6 +40,8 @@ export function Sidebar({ user }: SidebarProps) {
   const config = roleConfig[currentUser.role] || roleConfig.STUDENT!;
 
   const isDashboardActive = pathname === '/secure';
+  const isElevesActive = pathname.startsWith('/secure/eleves');
+  const isParentsActive = pathname.startsWith('/secure/parents');
   const isSettingsActive = pathname.startsWith('/secure/settings');
 
   return (
@@ -81,7 +83,7 @@ export function Sidebar({ user }: SidebarProps) {
             </span>
           </motion.button>
 
-          {/* Navigation : Tableau de bord */}
+          {/* Navigation principale */}
           <nav aria-label="Navigation principale" className="flex flex-col items-center gap-3">
             <motion.div
               initial={{ borderRadius: isDashboardActive ? 16 : 24 }}
@@ -102,6 +104,50 @@ export function Sidebar({ user }: SidebarProps) {
                 className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
               >
                 <LayoutDashboard className="size-6" />
+              </Link>
+            </motion.div>
+
+            <motion.div
+              initial={{ borderRadius: isElevesActive ? 16 : 24 }}
+              animate={{ borderRadius: isElevesActive ? 16 : 24 }}
+              whileHover={{ scale: 1.08, borderRadius: 14 }}
+              whileTap={{ scale: 0.92, borderRadius: 10 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+              className={`overflow-hidden ${
+                isElevesActive
+                  ? 'bg-primaire text-sur-primaire'
+                  : 'bg-surface-2 text-encre-2 hover:text-encre'
+              }`}
+            >
+              <Link
+                href="/secure/eleves"
+                aria-label="Élèves"
+                aria-current={isElevesActive ? 'page' : undefined}
+                className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+              >
+                <GraduationCap className="size-6" />
+              </Link>
+            </motion.div>
+
+            <motion.div
+              initial={{ borderRadius: isParentsActive ? 16 : 24 }}
+              animate={{ borderRadius: isParentsActive ? 16 : 24 }}
+              whileHover={{ scale: 1.08, borderRadius: 14 }}
+              whileTap={{ scale: 0.92, borderRadius: 10 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+              className={`overflow-hidden ${
+                isParentsActive
+                  ? 'bg-primaire text-sur-primaire'
+                  : 'bg-surface-2 text-encre-2 hover:text-encre'
+              }`}
+            >
+              <Link
+                href="/secure/parents"
+                aria-label="Parents"
+                aria-current={isParentsActive ? 'page' : undefined}
+                className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+              >
+                <Users className="size-6" />
               </Link>
             </motion.div>
           </nav>

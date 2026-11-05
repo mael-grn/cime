@@ -50,6 +50,16 @@ describe('Sidebar Component', () => {
     expect(dashboardLink).toBeInTheDocument();
     expect(dashboardLink).toHaveAttribute('href', '/secure');
 
+    // Eleves link
+    const elevesLink = screen.getByRole('link', { name: 'Élèves' });
+    expect(elevesLink).toBeInTheDocument();
+    expect(elevesLink).toHaveAttribute('href', '/secure/eleves');
+
+    // Parents link
+    const parentsLink = screen.getByRole('link', { name: 'Parents' });
+    expect(parentsLink).toBeInTheDocument();
+    expect(parentsLink).toHaveAttribute('href', '/secure/parents');
+
     // Settings link
     const settingsLink = screen.getByRole('link', { name: 'Paramètres' });
     expect(settingsLink).toBeInTheDocument();
