@@ -44,28 +44,33 @@ export function RightDrawer({
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-50 overflow-hidden">
-          {/* Arrière-plan opacifié plat */}
+          {/* Arrière-plan assombri et flouté */}
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.5 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
             onClick={onClose}
-            className="fixed inset-0 bg-encre"
+            className="fixed inset-0 bg-encre/40 backdrop-blur-md"
             aria-hidden="true"
           />
 
-          {/* Panneau coulissant depuis la droite */}
-          <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
+          {/* Panneau latéral flottant à droite avec marges et coins arrondis */}
+          <div className="fixed inset-y-0 right-0 max-w-full flex pl-6 pointer-events-none p-3 sm:p-4">
             <motion.aside
               role="dialog"
               aria-modal="true"
               aria-label={title}
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-              className={`w-screen ${width} bg-surface border-l border-trait pointer-events-auto flex flex-col shadow-none`}
+              initial={{ x: '110%', opacity: 0, scale: 0.96 }}
+              animate={{ x: 0, opacity: 1, scale: 1 }}
+              exit={{ x: '110%', opacity: 0, scale: 0.96 }}
+              transition={{
+                type: 'spring',
+                stiffness: 340,
+                damping: 32,
+                mass: 0.85,
+              }}
+              className={`w-screen ${width} bg-surface rounded-3xl shadow-2xl pointer-events-auto flex flex-col overflow-hidden`}
             >
               {/* En-tête du tiroir */}
               <div className="h-20 px-7 border-b border-trait flex items-center justify-between shrink-0">

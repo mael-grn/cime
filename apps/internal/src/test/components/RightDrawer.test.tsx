@@ -54,7 +54,7 @@ describe('RightDrawer Component', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
-  it('applies default wider width class max-w-xl', () => {
+  it('applies default wider width class max-w-xl and floating rounded styles', () => {
     const handleClose = vi.fn();
     render(
       <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test">
@@ -64,6 +64,10 @@ describe('RightDrawer Component', () => {
 
     const drawer = screen.getByRole('dialog', { name: 'Tiroir test' });
     expect(drawer.className).toContain('max-w-xl');
+    expect(drawer.className).toContain('rounded-3xl');
+
+    const backdrop = document.querySelector('.backdrop-blur-md');
+    expect(backdrop).toBeInTheDocument();
   });
 
   it('allows overriding width via width prop', () => {
