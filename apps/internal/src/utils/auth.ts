@@ -1,0 +1,91 @@
+import { SignJWT } from "jose/jwt/sign";
+import { jwtVerify } from "jose/jwt/verify";
+import type { JWTPayload } from "jose";
+import type { UserRole } from "@/models/User";
+
+export const SESSION_COOKIE_NAME = "cime_session";
+const DEFAULT_SECRET = "cime-dev-super-secure-key-at-least-32-chars-long";
+
+let cachedKey: CryptoKey | null = null;
+
+async function getJwtSecretKey(): Promise<CryptoKey> {
+  if (cachedKey) {
+    return cachedKey;
+  }
+  const secret =
+    process.env.AUTH_SECRET || process.env.JWT_SECRET || DEFAULT_SECRET;
+  const encoded = new TextEncoder().encode(secret);
+
+  cachedKey = await crypto.subtle.importKey(
+    "raw",
+    encoded,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"],
+  );
+
+  return cachedKey;
+}
+
+export interface SessionPayload extends JWTPayload {
+  sub: string;
+  email: string;
+  role: UserRole;
+}
+
+/**
+ * Crée un token JWT signé avec l'algorithme HS256 via Web Crypto API.
+ */
+export async function createSessionToken(payload: {
+  userId: string;
+  email: string;
+  role: UserRole;
+}): Promise<string> {
+  const secretKey = await getJwtSecretKey();
+  return new SignJWT({
+    email: payload.email,
+    role: payload.role,
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(payload.userId)
+    .setIssuedAt()
+    .setExpirationTime("7d")
+    .sign(secretKey);
+}
+
+/**
+ * Vérifie et décode un token de session JWT.
+ */
+export async function verifySessionToken(
+  token: string,
+): Promise<SessionPayload | null> {
+  try {
+    const secretKey = await getJwtSecretKey();
+    const { payload } = await jwtVerify(token, secretKey, {
+      algorithms: ["HS256"],
+    });
+
+    if (
+      !payload.sub ||
+      typeof payload.email !== "string" ||
+      typeof payload.role !== "string"
+    ) {
+      return null;
+    }
+
+    return payload as SessionPayload;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Options standardisées et sécurisées pour les cookies de session HTTP.
+ */
+export const SESSION_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 60 * 60 * 24 * 7, // 7 jours
+};

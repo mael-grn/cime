@@ -1,12 +1,12 @@
-'use client';
+"use client";
 
-import { motion } from 'framer-motion';
-import type { ReactNode } from 'react';
+import { motion } from "framer-motion";
+import type { ReactNode } from "react";
 
 export interface ButtonProps {
   children: ReactNode;
-  variant?: 'primary' | 'secondary' | 'danger' | 'outline';
-  type?: 'button' | 'submit' | 'reset';
+  variant?: "primary" | "secondary" | "danger" | "outline" | "tonal";
+  type?: "button" | "submit" | "reset";
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
@@ -14,20 +14,22 @@ export interface ButtonProps {
 
 export function Button({
   children,
-  variant = 'primary',
-  type = 'button',
+  variant = "primary",
+  type = "button",
   onClick,
   disabled = false,
-  className = '',
+  className = "",
 }: ButtonProps) {
   const baseClasses =
-    'inline-flex items-center justify-center font-medium px-4 py-2 rounded-lg text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+    "group inline-flex items-center justify-center gap-2 h-12 px-6 rounded-full font-texte text-bouton cursor-pointer disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed disabled:scale-100 disabled:rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primaire";
 
   const variantClasses = {
-    primary: 'bg-indigo-600 text-white shadow-sm',
-    secondary: 'bg-slate-800 text-white shadow-sm',
-    danger: 'bg-rose-600 text-white shadow-sm',
-    outline: 'border border-slate-300 text-slate-700 bg-transparent',
+    primary: "bg-primaire text-sur-primaire",
+    secondary: "bg-surface-2 text-encre",
+    tonal: "bg-lilas text-sur-lilas",
+    danger: "bg-rose text-sur-rose",
+    outline:
+      "bg-transparent text-primaire ring-2 ring-inset ring-trait hover:ring-primaire",
   }[variant];
 
   return (
@@ -35,8 +37,9 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      whileHover={disabled ? undefined : { scale: 1.02 }}
-      whileTap={disabled ? undefined : { scale: 0.98 }}
+      whileHover={disabled ? undefined : { scale: 1.02, borderRadius: "1rem" }}
+      whileTap={disabled ? undefined : { scale: 0.94, borderRadius: "0.75rem" }}
+      transition={{ type: "spring", stiffness: 400, damping: 25 }}
       className={`${baseClasses} ${variantClasses} ${className}`}
     >
       {children}

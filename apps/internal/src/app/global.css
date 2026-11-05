@@ -1,3 +1,94 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  /* Neutres */
+  --fond: #f8f5ff;
+  --surface: #ffffff;
+  --surface-2: #f0ecfa;
+  --trait: #ddd6f0;
+  --encre: #1d1a2b;
+  --encre-2: #57526b;
+  --primaire: #5b45d6;
+  --sur-primaire: #ffffff;
+
+  /* Pastels (fond) et encres dédiées (texte posé dessus) */
+  --lilas: #e4ddff;
+  --sur-lilas: #3a2a8f;
+  --menthe: #c8f1db;
+  --sur-menthe: #0e5534;
+  --peche: #ffd8c2;
+  --sur-peche: #8a3311;
+  --citron: #ffefa3;
+  --sur-citron: #5e4a00;
+  --ciel: #cbe6ff;
+  --sur-ciel: #0a4371;
+  --rose: #ffd1e1;
+  --sur-rose: #8a1846;
+
+  /* Teintes vives : graphiques, pastilles, formes */
+  --vif-lilas: #7b66f0;
+  --vif-menthe: #2fb57a;
+  --vif-peche: #ff8f5e;
+  --vif-citron: #f2c230;
+  --vif-ciel: #4a9fef;
+  --vif-rose: #f06a9b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --fond: #15131f;
+    --surface: #1e1b2b;
+    --surface-2: #282438;
+    --trait: #3a3550;
+    --encre: #f2eeff;
+    --encre-2: #b9b3cf;
+    --primaire: #b9a8ff;
+    --sur-primaire: #24165e;
+    --lilas: #3a2f78;
+    --sur-lilas: #e4ddff;
+    --menthe: #1c4a35;
+    --sur-menthe: #c8f1db;
+    --peche: #5c2c17;
+    --sur-peche: #ffd8c2;
+    --citron: #4a3d06;
+    --sur-citron: #ffefa3;
+    --ciel: #173d5e;
+    --sur-ciel: #cbe6ff;
+    --rose: #5a1e36;
+    --sur-rose: #ffd1e1;
+  }
+}
+
+:root[data-theme="dark"] {
+  --fond: #15131f;
+  --surface: #1e1b2b;
+  --surface-2: #282438;
+  --trait: #3a3550;
+  --encre: #f2eeff;
+  --encre-2: #b9b3cf;
+  --primaire: #b9a8ff;
+  --sur-primaire: #24165e;
+  --lilas: #3a2f78;
+  --sur-lilas: #e4ddff;
+  --menthe: #1c4a35;
+  --sur-menthe: #c8f1db;
+  --peche: #5c2c17;
+  --sur-peche: #ffd8c2;
+  --citron: #4a3d06;
+  --sur-citron: #ffefa3;
+  --ciel: #173d5e;
+  --sur-ciel: #cbe6ff;
+  --rose: #5a1e36;
+  --sur-rose: #ffd1e1;
+}
+
+@layer base {
+  body {
+    background-color: var(--fond);
+    color: var(--encre);
+    font-family: var(--police-texte), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}

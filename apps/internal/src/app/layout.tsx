@@ -1,9 +1,21 @@
-import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
-import './global.css';
-import { getSchoolName, getMarketingUrl } from '@/utils/env';
-import { Sidebar } from '@/components/layout/Sidebar';
-import { Header } from '@/components/layout/Header';
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { Bricolage_Grotesque, Figtree } from "next/font/google";
+import "./global.css";
+import { getSchoolName } from "@/utils/env";
+
+const titre = Bricolage_Grotesque({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  variable: "--police-titre",
+  display: "swap",
+});
+
+const texte = Figtree({
+  subsets: ["latin"],
+  variable: "--police-texte",
+  display: "swap",
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const schoolName = getSchoolName();
@@ -12,22 +24,15 @@ export async function generateMetadata(): Promise<Metadata> {
       default: `Gestion Interne | ${schoolName}`,
       template: `%s | ${schoolName}`,
     },
-    description: `Portail intranet et ERP pour l’administration, les enseignants et les étudiants de ${schoolName}.`,
+    description: `Portail intranet de gestion interne - ${schoolName}.`,
   };
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const schoolName = getSchoolName();
-  const marketingUrl = getMarketingUrl();
-
   return (
-    <html lang="fr" className="h-full bg-slate-50">
-      <body className="h-full min-h-screen flex antialiased text-slate-900">
-        <Sidebar schoolName={schoolName} />
-        <div className="flex-1 flex flex-col min-w-0">
-          <Header schoolName={schoolName} marketingUrl={marketingUrl} />
-          <main className="flex-1 p-8 overflow-y-auto">{children}</main>
-        </div>
+    <html lang="fr" className={`${titre.variable} ${texte.variable} h-full`}>
+      <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">
+        {children}
       </body>
     </html>
   );

@@ -1,12 +1,14 @@
-export type UserRole = 'ADMIN' | 'TEACHER' | 'STUDENT' | 'STAFF';
+import bcrypt from "bcryptjs";
+
+export type UserRole = "ADMIN" | "TEACHER" | "STUDENT" | "STAFF";
 
 export type Permission =
-  | 'MANAGE_USERS'
-  | 'VIEW_USERS'
-  | 'MANAGE_COURSES'
-  | 'SUBMIT_GRADES'
-  | 'VIEW_GRADES'
-  | 'SYSTEM_SETTINGS';
+  | "MANAGE_USERS"
+  | "VIEW_USERS"
+  | "MANAGE_COURSES"
+  | "SUBMIT_GRADES"
+  | "VIEW_GRADES"
+  | "SYSTEM_SETTINGS";
 
 export interface UserDTO {
   id: string;
@@ -29,7 +31,8 @@ export interface CreateUserInput {
 
 /**
  * Modèle POO représentant un utilisateur interne de l'école (Intranet / ERP).
- * Encapsule l'état sensible (mot de passe haché) et intègre le contrôle d'accès RBAC.
+ * Encapsule l'état sensible (mot de passe haché) et intègre le contrôle d'accès RBAC
+ * ainsi que la protection contre les attaques par force brute.
  */
 export class User {
   private readonly _id: string;
@@ -41,17 +44,21 @@ export class User {
   private _isActive: boolean;
   private _lastLoginAt?: Date;
   private readonly _createdAt: Date;
+  private _failedAttempts: number;
+  private _lockedUntil?: Date;
 
   constructor(
     id: string,
     email: string,
     firstName: string,
     lastName: string,
-    role: UserRole = 'STUDENT',
+    role: UserRole = "STUDENT",
     isActive: boolean = true,
     passwordHash?: string,
     lastLoginAt?: Date,
-    createdAt: Date = new Date()
+    createdAt: Date = new Date(),
+    failedAttempts: number = 0,
+    lockedUntil?: Date,
   ) {
     this._id = id;
     this._email = email.trim().toLowerCase();
@@ -62,6 +69,8 @@ export class User {
     this._passwordHash = passwordHash;
     this._lastLoginAt = lastLoginAt;
     this._createdAt = createdAt;
+    this._failedAttempts = failedAttempts;
+    this._lockedUntil = lockedUntil;
   }
 
   public get id(): string {
@@ -96,43 +105,109 @@ export class User {
     return this._createdAt;
   }
 
-  /**
-   * Retourne le nom d'usage complet.
-   */
+  public get failedAttempts(): number {
+    return this._failedAttempts;
+  }
+
+  public get lockedUntil(): Date | undefined {
+    return this._lockedUntil;
+  }
+
   public getFullName(): string {
     return `${this._firstName} ${this._lastName}`;
+  }
+
+  /**
+   * Vérifie si le compte est temporairement verrouillé pour cause de tentatives excessives.
+   */
+  public isLocked(): boolean {
+    if (!this._lockedUntil) {
+      return false;
+    }
+    return this._lockedUntil.getTime() > Date.now();
+  }
+
+  /**
+   * Incrémente les tentatives infructueuses et verrouille le compte si le seuil est atteint.
+   */
+  public recordFailedAttempt(
+    maxAttempts: number = 5,
+    lockDurationMinutes: number = 15,
+  ): void {
+    this._failedAttempts += 1;
+    if (this._failedAttempts >= maxAttempts) {
+      const lockUntil = new Date(Date.now() + lockDurationMinutes * 60 * 1000);
+      this._lockedUntil = lockUntil;
+    }
+  }
+
+  /**
+   * Réinitialise le compteur d'échecs après une connexion réussie.
+   */
+  public resetFailedAttempts(): void {
+    this._failedAttempts = 0;
+    this._lockedUntil = undefined;
   }
 
   /**
    * Vérifie si l'utilisateur possède une permission donnée selon son rôle (RBAC).
    */
   public hasPermission(permission: Permission): boolean {
-    if (!this._isActive) {
+    if (!this._isActive || this.isLocked()) {
       return false;
     }
 
     switch (this._role) {
-      case 'ADMIN':
+      case "ADMIN":
         return true;
-      case 'TEACHER':
-        return ['VIEW_USERS', 'MANAGE_COURSES', 'SUBMIT_GRADES', 'VIEW_GRADES'].includes(permission);
-      case 'STAFF':
-        return ['VIEW_USERS', 'MANAGE_COURSES'].includes(permission);
-      case 'STUDENT':
-        return ['VIEW_GRADES'].includes(permission);
+      case "TEACHER":
+        return [
+          "VIEW_USERS",
+          "MANAGE_COURSES",
+          "SUBMIT_GRADES",
+          "VIEW_GRADES",
+        ].includes(permission);
+      case "STAFF":
+        return ["VIEW_USERS", "MANAGE_COURSES"].includes(permission);
+      case "STUDENT":
+        return ["VIEW_GRADES"].includes(permission);
       default:
         return false;
     }
   }
 
   /**
-   * Vérifie la concordance du hash de mot de passe (pour l'authentification interne).
+   * Vérifie la concordance d'un mot de passe en clair avec le hash (bcrypt ou hash direct).
    */
-  public verifyPassword(candidateHash: string): boolean {
+  public verifyPassword(candidate: string): boolean {
     if (!this._passwordHash) {
       return false;
     }
-    return this._passwordHash === candidateHash;
+    if (this._passwordHash === candidate) {
+      return true;
+    }
+    try {
+      return bcrypt.compareSync(candidate, this._passwordHash);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Vérification asynchrone sécurisée du mot de passe via bcrypt.
+   */
+  public async verifyPasswordAsync(plainPassword: string): Promise<boolean> {
+    if (!this._passwordHash) {
+      return false;
+    }
+    if (this._passwordHash === plainPassword) {
+      return true;
+    }
+    try {
+      return await bcrypt.compare(plainPassword, this._passwordHash);
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -150,10 +225,11 @@ export class User {
   }
 
   /**
-   * Met à jour la date de dernière connexion.
+   * Met à jour la date de dernière connexion et réinitialise les tentatives infructueuses.
    */
   public recordLogin(timestamp: Date = new Date()): void {
     this._lastLoginAt = timestamp;
+    this.resetFailedAttempts();
   }
 
   /**
@@ -164,13 +240,13 @@ export class User {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
     if (!emailRegex.test(this._email)) {
-      errors.push('Format d’adresse email invalide.');
+      errors.push("Format d’adresse email invalide.");
     }
     if (this._firstName.length < 2) {
-      errors.push('Le prénom doit comporter au moins 2 caractères.');
+      errors.push("Le prénom doit comporter au moins 2 caractères.");
     }
     if (this._lastName.length < 2) {
-      errors.push('Le nom doit comporter au moins 2 caractères.');
+      errors.push("Le nom doit comporter au moins 2 caractères.");
     }
 
     return {
@@ -212,7 +288,38 @@ export class User {
       dto.isActive,
       undefined,
       dto.lastLoginAt ? new Date(dto.lastLoginAt) : undefined,
-      new Date(dto.createdAt)
+      new Date(dto.createdAt),
+    );
+  }
+
+  /**
+   * Reconstitue un modèle depuis une ligne de la base de données PostgreSQL.
+   */
+  public static fromRow(row: {
+    id: string;
+    email: string;
+    first_name: string;
+    last_name: string;
+    role: UserRole;
+    is_active: boolean;
+    password_hash?: string;
+    last_login_at?: Date | string | null;
+    created_at: Date | string;
+    failed_attempts?: number;
+    locked_until?: Date | string | null;
+  }): User {
+    return new User(
+      row.id,
+      row.email,
+      row.first_name,
+      row.last_name,
+      row.role,
+      row.is_active,
+      row.password_hash,
+      row.last_login_at ? new Date(row.last_login_at) : undefined,
+      new Date(row.created_at),
+      row.failed_attempts || 0,
+      row.locked_until ? new Date(row.locked_until) : undefined,
     );
   }
 }
