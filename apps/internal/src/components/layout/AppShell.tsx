@@ -2,31 +2,26 @@
 
 import type { ReactNode } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { Navbar } from '@/components/layout/Navbar';
 import type { UserDTO } from '@/models/User';
 
 export interface AppShellProps {
   user: UserDTO;
-  schoolName: string;
+  schoolName?: string;
   children: ReactNode;
 }
 
 /**
- * Shell applicatif global unifiant le menu latéral gauche (Sidebar),
- * la barre de navigation supérieure (Navbar) et la zone de contenu principal.
- * Réutilisable sur toutes les routes sécurisées de l'application.
+ * Shell applicatif global unifiant le menu latéral gauche (Sidebar)
+ * et la zone de contenu principal.
  */
-export function AppShell({ user, schoolName, children }: AppShellProps) {
+export function AppShell({ user, children }: AppShellProps) {
   return (
     <div className="min-h-screen flex bg-fond text-encre">
       {/* Menu latéral gauche permanent */}
       <Sidebar user={user} />
 
-      {/* Colonne principale avec Navbar supérieure et contenu dynamique */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <Navbar schoolName={schoolName} user={user} />
-        <main className="flex-1 p-6 md:p-10 overflow-y-auto min-w-0">{children}</main>
-      </div>
+      {/* Zone de contenu principal */}
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto min-w-0">{children}</main>
     </div>
   );
 }
