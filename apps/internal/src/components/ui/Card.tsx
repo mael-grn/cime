@@ -10,7 +10,7 @@ export interface CardProps {
 export function Card({ children, className = "", title, subtitle }: CardProps) {
   return (
     <div
-      className={`bg-surface rounded-xl ring-2 ring-inset ring-trait p-7 flex flex-col gap-5 ${className}`}
+      className={`bg-surface rounded-xl p-7 flex flex-col gap-5 ${className}`}
     >
       {(title || subtitle) && (
         <div className="flex flex-col gap-1">
