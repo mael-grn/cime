@@ -143,52 +143,45 @@ export function Dropdown<T extends string = string>({
         ))}
       </select>
 
-      {/* Conteneur unique animé par ressorts Framer Motion */}
-      <motion.div
-        ref={containerRef}
-        layout
-        transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-        className="relative w-full"
-      >
-        {!isOpen ? (
-          /* État fermé : déclencheur affichant la valeur sélectionnée */
-          <motion.button
-            key="closed-trigger"
-            type="button"
-            id={id ? `${id}-trigger` : undefined}
-            role="combobox"
-            aria-haspopup="listbox"
-            aria-expanded={false}
-            aria-controls={id ? `${id}-listbox` : undefined}
-            disabled={disabled}
-            onClick={() => !disabled && setIsOpen(true)}
-            onKeyDown={handleTriggerKeyDown}
-            whileHover={!disabled ? { scale: 1.01, borderRadius: 14 } : undefined}
-            whileTap={!disabled ? { scale: 0.98 } : undefined}
-            transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-            className={`w-full h-12 px-4 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
-              disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
-            }`}
-          >
-            <div className="flex items-center gap-2 truncate">
-              {selectedOption?.icon && (
-                <span className="shrink-0">{selectedOption.icon}</span>
-              )}
-              <span className="truncate">
-                {selectedOption ? selectedOption.label : placeholder}
-              </span>
-            </div>
-            <motion.div
-              animate={{ rotate: 0 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-            >
-              <ChevronDown className="size-4 text-encre-2 shrink-0 ml-2" />
-            </motion.div>
-          </motion.button>
-        ) : (
-          /* État étendu : conteneur unique affichant la liste complète, avec l'élément sélectionné à sa position */
+      {/* Conteneur avec hauteur fixe dans le flux HTML pour ne jamais déplacer le contenu sous-jacent */}
+      <div ref={containerRef} className="relative w-full h-12">
+        {/* Déclencheur au repos (occupe exactement la hauteur h-12 du flux) */}
+        <motion.button
+          type="button"
+          id={id ? `${id}-trigger` : undefined}
+          role="combobox"
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          aria-controls={id ? `${id}-listbox` : undefined}
+          disabled={disabled}
+          onClick={() => !disabled && setIsOpen((prev) => !prev)}
+          onKeyDown={handleTriggerKeyDown}
+          whileHover={!disabled ? { scale: 1.01, borderRadius: 14 } : undefined}
+          whileTap={!disabled ? { scale: 0.98 } : undefined}
+          transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+          className={`w-full h-12 px-4 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
+            disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          }`}
+        >
+          <div className="flex items-center gap-2 truncate">
+            {selectedOption?.icon && (
+              <span className="shrink-0">{selectedOption.icon}</span>
+            )}
+            <span className="truncate">
+              {selectedOption ? selectedOption.label : placeholder}
+            </span>
+          </div>
           <motion.div
-            key="open-container"
+            animate={{ rotate: isOpen ? 180 : 0 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+          >
+            <ChevronDown className="size-4 text-encre-2 shrink-0 ml-2" />
+          </motion.div>
+        </motion.button>
+
+        {/* État étendu : conteneur unique en superposition absolue (z-30) sans impacter le flux de la page */}
+        {isOpen && (
+          <motion.div
             id={id ? `${id}-listbox` : undefined}
             ref={optionsListRef}
             role="listbox"
@@ -198,7 +191,7 @@ export function Dropdown<T extends string = string>({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: -2 }}
             transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-            className="w-full rounded-2xl bg-surface-2 border border-trait p-1.5 flex flex-col gap-1 overflow-hidden select-none max-h-80 overflow-y-auto"
+            className="absolute top-0 inset-x-0 z-30 w-full rounded-2xl bg-surface border-2 border-trait p-1.5 flex flex-col gap-1 overflow-hidden select-none max-h-80 overflow-y-auto"
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;
@@ -228,7 +221,7 @@ export function Dropdown<T extends string = string>({
                   className={`w-full min-h-10 px-4 py-2 text-corps flex items-center justify-between outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primaire ${
                     isSelected
                       ? activeStyle
-                      : 'rounded-m text-encre font-medium hover:bg-surface hover:text-encre'
+                      : 'rounded-m text-encre font-medium hover:bg-surface-2 hover:text-encre'
                   } ${option.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
                 >
                   <div className="flex items-center gap-2.5 truncate">
@@ -264,7 +257,7 @@ export function Dropdown<T extends string = string>({
             })}
           </motion.div>
         )}
-      </motion.div>
+      </div>
 
       {error && <small className="text-mini text-sur-rose font-bold">{error}</small>}
     </div>

@@ -176,4 +176,31 @@ describe('Dropdown Component (Material 3 Expressive)', () => {
     expect(selectedOptionEl?.className).toContain('text-sur-primaire');
     expect(selectedOptionEl?.className).toContain('rounded-full');
   });
+
+  it('overlays via absolute positioning without altering document flow height', () => {
+    const handleChange = vi.fn();
+    const { container } = render(
+      <Dropdown
+        id="test-dropdown"
+        value="TEACHER"
+        onChange={handleChange}
+        options={testOptions}
+      />
+    );
+
+    const flowContainer = container.querySelector('.relative.w-full.h-12');
+    expect(flowContainer).toBeDefined();
+    expect(flowContainer?.className).toContain('h-12');
+
+    // Open dropdown
+    fireEvent.click(screen.getByRole('combobox'));
+
+    const listbox = screen.getByRole('listbox');
+    expect(listbox.className).toContain('absolute');
+    expect(listbox.className).toContain('z-30');
+    expect(listbox.className).toContain('top-0');
+
+    // Flow container still keeps h-12
+    expect(flowContainer?.className).toContain('h-12');
+  });
 });
