@@ -34,7 +34,7 @@ export function Button({
   const variantClasses = {
     primary: 'bg-primaire text-sur-primaire',
     secondary: 'bg-surface-2 text-encre',
-    tonal: 'bg-lilas text-sur-lilas',
+    tonal: 'bg-accent text-sur-accent',
     danger: 'bg-rose text-sur-rose',
     outline: 'bg-transparent text-primaire ring-2 ring-inset ring-trait hover:ring-primaire',
   }[variant];

@@ -15,8 +15,8 @@ describe('Button Component', () => {
     const { rerender } = render(<Button variant="secondary">Annuler</Button>);
     expect(screen.getByRole('button', { name: 'Annuler' })).toHaveClass('bg-surface-2');
 
-    rerender(<Button variant="tonal">Action lilas</Button>);
-    expect(screen.getByRole('button', { name: 'Action lilas' })).toHaveClass('bg-lilas');
+    rerender(<Button variant="tonal">Action tonal</Button>);
+    expect(screen.getByRole('button', { name: 'Action tonal' })).toHaveClass('bg-accent');
 
     rerender(<Button variant="danger">Supprimer</Button>);
     expect(screen.getByRole('button', { name: 'Supprimer' })).toHaveClass('bg-rose');

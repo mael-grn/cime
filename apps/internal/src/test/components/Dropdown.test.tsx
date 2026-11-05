@@ -74,8 +74,8 @@ describe('Dropdown Component (Material 3 Expressive)', () => {
 
     expect(selectedOptionEl?.getAttribute('aria-selected')).toBe('true');
     expect(selectedOptionEl?.className).toContain('rounded-full');
-    expect(selectedOptionEl?.className).toContain('bg-lilas');
-    expect(selectedOptionEl?.className).toContain('text-sur-lilas');
+    expect(selectedOptionEl?.className).toContain('bg-accent');
+    expect(selectedOptionEl?.className).toContain('text-sur-accent');
 
     // Non-selected options do not have rounded-full
     const unselectedOptionEl = options[0]; // "Direction"

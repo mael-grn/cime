@@ -27,14 +27,14 @@ export function Sidebar({ user }: SidebarProps) {
     string,
     { tonFill: string; tonEncre: string; base: NomForme; hover: NomForme }
   > = {
-    DIRECTOR: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', base: 'cookie9', hover: 'soleil' },
+    DIRECTOR: { tonFill: 'fill-accent', tonEncre: 'text-sur-accent', base: 'cookie9', hover: 'soleil' },
     TEACHER: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', base: 'fleur', hover: 'cookie7' },
     COOK: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', base: 'cookie4', hover: 'trefle' },
     SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', base: 'pentagone', hover: 'cookie7' },
     SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', base: 'soleil', hover: 'cookie9' },
     STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', base: 'pentagone', hover: 'fleur' },
     STUDENT: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', base: 'trefle', hover: 'soleil' },
-    ADMIN: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', base: 'cookie9', hover: 'soleil' },
+    ADMIN: { tonFill: 'fill-accent', tonEncre: 'text-sur-accent', base: 'cookie9', hover: 'soleil' },
   };
 
   const config = roleConfig[currentUser.role] || roleConfig.STUDENT!;

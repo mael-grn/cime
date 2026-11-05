@@ -15,16 +15,16 @@ export function Badge({ role, isAdmin, label, variant }: BadgeProps) {
 
   if (isAdmin) {
     displayLabel = label || 'Administrateur';
-    colorClasses = 'bg-lilas text-sur-lilas';
+    colorClasses = 'bg-accent text-sur-accent';
   } else if (role) {
     switch (role) {
       case 'ADMIN':
         displayLabel = 'Administrateur';
-        colorClasses = 'bg-lilas text-sur-lilas';
+        colorClasses = 'bg-accent text-sur-accent';
         break;
       case 'DIRECTOR':
         displayLabel = label || 'Direction';
-        colorClasses = 'bg-lilas text-sur-lilas';
+        colorClasses = 'bg-accent text-sur-accent';
         break;
       case 'TEACHER':
         displayLabel = label || 'Enseignant';

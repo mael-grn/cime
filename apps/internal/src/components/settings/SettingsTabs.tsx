@@ -44,7 +44,7 @@ export function SettingsTabs({ activeTab, onTabChange, isAdmin = false }: Settin
             transition={{ type: 'spring', stiffness: 500, damping: 28 }}
             className={`relative px-5 h-9 text-etiquette font-bold cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
               isActive
-                ? 'text-sur-lilas'
+                ? 'text-sur-accent'
                 : 'text-encre-2 hover:text-encre'
             }`}
           >
@@ -61,7 +61,7 @@ export function SettingsTabs({ activeTab, onTabChange, isAdmin = false }: Settin
                   stiffness: 450,
                   damping: 32,
                 }}
-                className="absolute inset-0 bg-lilas"
+                className="absolute inset-0 bg-accent"
               />
             )}
             <span className="relative z-10">{tab.label}</span>

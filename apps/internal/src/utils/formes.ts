@@ -63,6 +63,12 @@ export function forme(nom: NomForme): string {
 }
 
 export const TONS = {
+  accent: {
+    fond: 'bg-accent',
+    encre: 'text-sur-accent',
+    remplissage: 'fill-accent',
+    vif: 'fill-vif-accent',
+  },
   lilas: {
     fond: 'bg-lilas',
     encre: 'text-sur-lilas',

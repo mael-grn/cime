@@ -82,7 +82,7 @@ export function MemberDrawer({
   }
 
   const roleConfig: Record<string, { tonFill: string; tonEncre: string; forme: NomForme }> = {
-    DIRECTOR: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', forme: 'cookie9' },
+    DIRECTOR: { tonFill: 'fill-accent', tonEncre: 'text-sur-accent', forme: 'cookie9' },
     TEACHER: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', forme: 'fleur' },
     COOK: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', forme: 'cookie4' },
     SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', forme: 'pentagone' },

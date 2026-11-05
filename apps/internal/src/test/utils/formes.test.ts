@@ -24,6 +24,9 @@ describe('Formes & Tons M3 Expressive', () => {
   });
 
   it('contains color definitions for pastel palette', () => {
+    expect(TONS.accent).toBeDefined();
+    expect(TONS.accent.fond).toBe('bg-accent');
+    expect(TONS.accent.encre).toBe('text-sur-accent');
     expect(TONS.lilas).toBeDefined();
     expect(TONS.ciel).toBeDefined();
     expect(TONS.menthe).toBeDefined();

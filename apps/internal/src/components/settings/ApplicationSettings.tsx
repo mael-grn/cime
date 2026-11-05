@@ -242,7 +242,7 @@ export function ApplicationSettings() {
 
             {/* Échantillons de teintes du thème */}
             <div className="flex items-center gap-2 flex-wrap">
-              <Badge label="Lilas" role="DIRECTOR" />
+              <Badge label="Accent actif" isAdmin />
               <Badge label="Menthe" role="STUDENT" />
               <Badge label="Ciel" role="TEACHER" />
               <Badge label="Pêche" role="COOK" />

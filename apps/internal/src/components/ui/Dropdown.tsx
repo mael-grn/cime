@@ -115,7 +115,7 @@ export function Dropdown<T extends string = string>({
   const activeStyle =
     variant === 'primary'
       ? 'bg-primaire text-sur-primaire font-bold rounded-full'
-      : 'bg-lilas text-sur-lilas font-bold rounded-full';
+      : 'bg-accent text-sur-accent font-bold rounded-full';
 
   return (
     <div className={`flex flex-col gap-1 w-full ${className}`}>

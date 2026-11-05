@@ -17,7 +17,7 @@ interface WelcomeBannerProps {
  */
 export function WelcomeBanner({ schoolName }: WelcomeBannerProps) {
   return (
-    <section className="relative overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-6 p-10 max-md:p-7 rounded-xxl max-md:rounded-xl bg-lilas text-sur-lilas">
+    <section className="relative overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-6 p-10 max-md:p-7 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent">
       {/* Contenu textuel et actions interactives */}
       <div className="relative z-10 flex flex-col items-start justify-center gap-4">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface text-primaire text-mini font-bold font-texte">
@@ -25,11 +25,11 @@ export function WelcomeBanner({ schoolName }: WelcomeBannerProps) {
           <span>Espace de gestion</span>
         </div>
 
-        <h1 className="font-titre text-section text-sur-lilas font-black tracking-tight leading-tight">
+        <h1 className="font-titre text-section text-sur-accent font-black tracking-tight leading-tight">
           {schoolName}
         </h1>
 
-        <p className="text-corps-l text-sur-lilas opacity-90 max-w-md font-texte">
+        <p className="text-corps-l text-sur-accent opacity-90 max-w-md font-texte">
           Bienvenue sur le portail intranet. Gérez l'ensemble des cours, utilisateurs et activités scolaires.
         </p>
 
