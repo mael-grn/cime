@@ -26,13 +26,26 @@ describe('API Route /api/settings/establishment', () => {
       expect(res.status).toBe(401);
     });
 
-    it('returns the establishment name when authenticated', async () => {
+    it('returns 403 if authenticated user is not an administrator', async () => {
       mockCookiesGet.mockReturnValue({ value: 'valid-token' });
       vi.spyOn(auth, 'verifySessionToken').mockResolvedValueOnce({
-        sub: 'usr-1',
-        email: 'user@ecole.fr',
+        sub: 'usr-teacher',
+        email: 'prof@ecole.fr',
         role: 'TEACHER',
         isAdmin: false,
+      });
+
+      const res = await GET();
+      expect(res.status).toBe(403);
+    });
+
+    it('returns the establishment name when authenticated as administrator', async () => {
+      mockCookiesGet.mockReturnValue({ value: 'valid-token' });
+      vi.spyOn(auth, 'verifySessionToken').mockResolvedValueOnce({
+        sub: 'usr-admin',
+        email: 'admin@ecole.fr',
+        role: 'DIRECTOR',
+        isAdmin: true,
       });
 
       vi.mocked(db.query).mockResolvedValueOnce({

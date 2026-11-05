@@ -2,31 +2,36 @@
 
 import { motion } from 'framer-motion';
 
-export type SettingsTabId = 'etablissement' | 'application' | 'donnees';
+export type SettingsTabId = 'application' | 'etablissement' | 'donnees';
 
 export interface SettingsTabsProps {
   activeTab: SettingsTabId;
   onTabChange: (tab: SettingsTabId) => void;
+  isAdmin?: boolean;
 }
 
-const TABS: Array<{ id: SettingsTabId; label: string }> = [
-  { id: 'etablissement', label: 'Établissement' },
+const ALL_TABS: Array<{ id: SettingsTabId; label: string; adminOnly?: boolean }> = [
   { id: 'application', label: 'Application' },
-  { id: 'donnees', label: 'Données' },
+  { id: 'etablissement', label: 'Établissement', adminOnly: true },
+  { id: 'donnees', label: 'Données', adminOnly: true },
 ];
 
 /**
  * Puces d'onglets positionnées en haut à droite selon DESIGN.md Section 8.4 et 8.5.
+ * L'onglet Application est positionné en premier.
+ * Les onglets Établissement et Données sont exclusivement réservés aux administrateurs.
  * L'arrière-plan actif glisse avec un ressort Framer Motion (layoutId) vers l'onglet sélectionné.
  */
-export function SettingsTabs({ activeTab, onTabChange }: SettingsTabsProps) {
+export function SettingsTabs({ activeTab, onTabChange, isAdmin = false }: SettingsTabsProps) {
+  const visibleTabs = ALL_TABS.filter((tab) => !tab.adminOnly || isAdmin);
+
   return (
     <div
       role="tablist"
       aria-label="Sections des paramètres"
       className="relative inline-flex p-1 rounded-full bg-surface-2 gap-1 border border-trait"
     >
-      {TABS.map((tab) => {
+      {visibleTabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <motion.button

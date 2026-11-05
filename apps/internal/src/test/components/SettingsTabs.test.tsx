@@ -3,18 +3,31 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SettingsTabs } from '@/components/settings/SettingsTabs';
 
 describe('SettingsTabs Component', () => {
-  it('renders the 3 required tabs: Établissement, Application, Données', () => {
+  it('renders all 3 tabs with Application as the first tab when user is administrator', () => {
     const handleTabChange = vi.fn();
-    render(<SettingsTabs activeTab="etablissement" onTabChange={handleTabChange} />);
+    render(<SettingsTabs activeTab="application" onTabChange={handleTabChange} isAdmin={true} />);
 
-    expect(screen.getByRole('tab', { name: 'Établissement' })).toBeDefined();
-    expect(screen.getByRole('tab', { name: 'Application' })).toBeDefined();
-    expect(screen.getByRole('tab', { name: 'Données' })).toBeDefined();
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]?.textContent).toBe('Application');
+    expect(tabs[1]?.textContent).toBe('Établissement');
+    expect(tabs[2]?.textContent).toBe('Données');
+  });
+
+  it('renders only the Application tab when user is not an administrator', () => {
+    const handleTabChange = vi.fn();
+    render(<SettingsTabs activeTab="application" onTabChange={handleTabChange} isAdmin={false} />);
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]?.textContent).toBe('Application');
+    expect(screen.queryByRole('tab', { name: 'Établissement' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Données' })).toBeNull();
   });
 
   it('marks the active tab with aria-selected=true', () => {
     const handleTabChange = vi.fn();
-    render(<SettingsTabs activeTab="application" onTabChange={handleTabChange} />);
+    render(<SettingsTabs activeTab="application" onTabChange={handleTabChange} isAdmin={true} />);
 
     const appTab = screen.getByRole('tab', { name: 'Application' });
     expect(appTab.getAttribute('aria-selected')).toBe('true');
@@ -25,7 +38,7 @@ describe('SettingsTabs Component', () => {
 
   it('calls onTabChange with the correct id when clicked', () => {
     const handleTabChange = vi.fn();
-    render(<SettingsTabs activeTab="etablissement" onTabChange={handleTabChange} />);
+    render(<SettingsTabs activeTab="application" onTabChange={handleTabChange} isAdmin={true} />);
 
     const dataTab = screen.getByRole('tab', { name: 'Données' });
     fireEvent.click(dataTab);

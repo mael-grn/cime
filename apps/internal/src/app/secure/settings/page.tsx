@@ -63,14 +63,14 @@ export default async function SettingsPage() {
   );
   const schoolName = settingsResult.rows[0]?.value || getSchoolName();
 
-  // Liste de tous les membres de l'établissement
-  const membersResult = await query<UserDbRow>(
-    'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.is_active = true ORDER BY u.first_name ASC, u.last_name ASC'
-  );
-
-  const members: UserDTO[] = membersResult.rows.map((row) =>
-    User.fromRow(row).toDTO()
-  );
+  // Liste des membres de l'établissement (réservée exclusivement aux administrateurs)
+  let members: UserDTO[] = [];
+  if (currentUser.isAdmin) {
+    const membersResult = await query<UserDbRow>(
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.is_active = true ORDER BY u.first_name ASC, u.last_name ASC'
+    );
+    members = membersResult.rows.map((row) => User.fromRow(row).toDTO());
+  }
 
   return (
     <SettingsContainer

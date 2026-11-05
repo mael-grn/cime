@@ -45,6 +45,13 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
     }
 
+    if (!session.isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
+        { status: 403 }
+      );
+    }
+
     const result = await query<UserDbRow>(
       'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id ORDER BY u.created_at ASC'
     );

@@ -23,6 +23,13 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
     }
 
+    if (!session.isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
+        { status: 403 }
+      );
+    }
+
     const result = await query<{ value: string }>(
       "SELECT value FROM establishment_settings WHERE key = 'name' LIMIT 1"
     );
