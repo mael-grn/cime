@@ -35,6 +35,7 @@ cime/
   - Le seul fichier CSS autorisé par application est `global.css` (ou `globals.css`).
   - Ce fichier doit rester pratiquement vide (uniquement les directives `@tailwind` et le reset minimal de base).
   - Aucun module CSS (`.module.css`), styled-components ou CSS-in-JS.
+  - **Variables pour couleurs et polices :** Toutes les couleurs et polices doivent obligatoirement provenir de variables (variables de thème / Tailwind), et ne **JAMAIS** être écrites en dur dans le code (aucun code couleur hexadécimal/rgb arbitraire ni police codée en dur).
 - **Animations & Transitions :** **Framer Motion exclusivement**.
   - **INTERDICTION** d'utiliser du CSS pur (`@keyframes`, `transition`) ou les classes de transition/animation de Tailwind (`transition-*`, `animate-*`, `duration-*`) pour animer les éléments. Tout doit passer par des composants `<motion.*>` et `AnimatePresence` de `framer-motion`.
 - **Base de données :** PostgreSQL distant et conteneurisé (Docker).
@@ -97,6 +98,7 @@ src/
 ## 5. BASE DE DONNÉES & MIGRATIONS (SINGLE-TENANT PAR ÉCOLE)
 - **Architecture Single-Tenant :** Chaque école dispose de sa propre instance de base de données PostgreSQL isolée.
 - **Interdiction de stockage d'identifiant d'école :** Il ne faut **pas** créer de table `schools` ni de colonne `school_id` ou `school_name` dans la base de données.
+- **Conception du schéma & 3FN :** Avant d'écrire toute migration, toujours s'assurer que les modifications de la base de données respectent un schéma propre, élégant et strictement conforme à la **3ème Forme Normale (3FN)** (élimination des redondances, atomicité des colonnes, dépendances directes à la clé primaire sans dépendance transitive).
 - **Gestion des Migrations (`/migrations`) :**
   - Toutes les modifications de schéma doivent faire l'objet d'un fichier de migration dans le dossier `migrations/`.
   - **Nommage :** Numérotation séquentielle stricte avec préfixe à 4 chiffres et description explicite en snake_case (ex: `0001_init_users_table.sql`, `0002_add_grades_table.sql`).
@@ -147,8 +149,9 @@ Avant de considérer une tâche comme terminée, l'agent doit valider les points
 - [ ] Ai-je vérifié les composants existants dans `src/components/` avant d'en créer un nouveau ?
 - [ ] Mes nouveaux composants sont-ils bien rangés par thématique dans `src/components/` ?
 - [ ] Ai-je utilisé **Framer Motion** (et non Tailwind/CSS) pour toutes les transitions et animations ?
+- [ ] Toutes les couleurs et polices utilisées sont-elles bien issues de variables (aucune valeur en dur) ?
 - [ ] La logique métier est-elle bien encapsulée en POO dans `src/models/` et les appels API dans `src/services/` ?
 - [ ] Le nom de l'école provient-il exclusivement des variables d'environnement ?
-- [ ] Si le schéma DB a changé, ai-je créé et appliqué une migration numérotée dans `migrations/` (sans identifiant d'école) ?
+- [ ] Si le schéma DB a changé, ai-je validé la conformité 3FN (schéma propre et élégant) avant de créer et appliquer une migration numérotée dans `migrations/` (sans identifiant d'école) ?
 - [ ] Les tests unitaires et d'intégration (avec mocks) ont-ils été écrits dans `src/test/` et passent-ils avec succès ?
 - [ ] Ai-je effectué un commit propre sur `develop` **SANS** faire de `git push` ?
