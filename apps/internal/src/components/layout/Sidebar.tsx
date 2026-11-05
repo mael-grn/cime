@@ -46,7 +46,7 @@ export function Sidebar({ user }: SidebarProps) {
     <>
       <aside
         aria-label="Menu latéral"
-        className="fixed inset-y-0 left-0 w-20 md:w-24 h-screen bg-surface border-r border-trait flex flex-col items-center justify-between py-6 z-20"
+        className="fixed top-4 bottom-4 left-4 w-20 md:w-24 bg-surface rounded-xl flex flex-col items-center justify-between py-6 z-20"
       >
         {/* TOUT EN HAUT : Photo de profil / Avatar cliquable avec morphing SVG */}
         <div className="flex flex-col items-center gap-6">

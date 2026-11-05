@@ -19,7 +19,7 @@ describe('AppShell Component', () => {
     createdAt: '2026-01-01T10:00:00.000Z',
   };
 
-  it('renders fixed sidebar and main content offset appropriately', () => {
+  it('renders floating sidebar and main content offset appropriately', () => {
     render(
       <AppShell user={mockUser}>
         <div>Contenu principal</div>
@@ -29,13 +29,17 @@ describe('AppShell Component', () => {
     const sidebar = screen.getByRole('complementary', { name: 'Menu latéral' });
     expect(sidebar).toBeInTheDocument();
     expect(sidebar).toHaveClass('fixed');
-    expect(sidebar).toHaveClass('left-0');
-    expect(sidebar).toHaveClass('h-screen');
+    expect(sidebar).toHaveClass('left-4');
+    expect(sidebar).toHaveClass('top-4');
+    expect(sidebar).toHaveClass('bottom-4');
+    expect(sidebar).toHaveClass('rounded-xl');
+    expect(sidebar).not.toHaveClass('border-r');
+    expect(sidebar).not.toHaveClass('border-trait');
 
     const main = screen.getByRole('main');
     expect(main).toBeInTheDocument();
-    expect(main).toHaveClass('ml-20');
-    expect(main).toHaveClass('md:ml-24');
+    expect(main).toHaveClass('ml-28');
+    expect(main).toHaveClass('md:ml-32');
     expect(screen.getByText('Contenu principal')).toBeInTheDocument();
   });
 });

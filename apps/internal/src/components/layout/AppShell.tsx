@@ -21,7 +21,7 @@ export function AppShell({ user, children }: AppShellProps) {
       <Sidebar user={user} />
 
       {/* Zone de contenu principal occupant toute la largeur restante */}
-      <main className="ml-20 md:ml-24 p-6 md:p-10 min-w-0">{children}</main>
+      <main className="ml-28 md:ml-32 p-6 md:p-10 min-w-0">{children}</main>
     </div>
   );
 }

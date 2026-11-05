@@ -27,12 +27,16 @@ describe('Sidebar Component', () => {
   it('renders avatar with initials at the top and settings link at the bottom', () => {
     render(<Sidebar user={mockUser} />);
 
-    // Fixed sidebar layout
+    // Floating sidebar layout without borders
     const aside = screen.getByRole('complementary', { name: 'Menu latéral' });
     expect(aside).toBeInTheDocument();
     expect(aside).toHaveClass('fixed');
-    expect(aside).toHaveClass('left-0');
-    expect(aside).toHaveClass('h-screen');
+    expect(aside).toHaveClass('top-4');
+    expect(aside).toHaveClass('bottom-4');
+    expect(aside).toHaveClass('left-4');
+    expect(aside).toHaveClass('rounded-xl');
+    expect(aside).not.toHaveClass('border-r');
+    expect(aside).not.toHaveClass('border-trait');
 
     // Avatar button with initials (no star badge)
     const avatarBtn = screen.getByRole('button', { name: 'Profil de Maël Garnier' });
