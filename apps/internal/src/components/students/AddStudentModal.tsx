@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { StepIndicator } from '@/components/ui/StepIndicator';
 import { StepTransition } from '@/components/animations/StepTransition';
+import { SelectableList, SelectableListItem } from '@/components/ui/SelectableList';
 import { forme } from '@/utils/formes';
 import { notify } from '@/components/ui/NotificationToast';
 import { guardianService } from '@/services/GuardianService';
@@ -392,75 +393,55 @@ export function AddStudentModal({
                 </AnimatePresence>
 
                 {/* Liste réorganisée avec transition Framer Motion */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-2">
-                  {isLoadingGuardians ? (
-                    <div className="py-8 text-center font-texte text-corps font-bold text-encre-2">
-                      Chargement des responsables...
-                    </div>
-                  ) : filteredGuardians.length === 0 ? (
-                    <div className="py-8 text-center flex flex-col items-center gap-2">
-                      <p className="font-texte text-corps font-bold text-encre-2">
-                        Aucun responsable légal trouvé.
-                      </p>
-                      <p className="font-texte text-etiquette text-encre-2">
-                        Cliquez sur « Nouveau » ci-dessus pour en ajouter un.
-                      </p>
-                    </div>
-                  ) : (
-                    <motion.div layout className="flex flex-col gap-2">
-                      {filteredGuardians.map((g) => {
-                        const isSelected = Boolean(selectedMap[g.id]);
+                <div className="flex-1 min-h-0 overflow-y-auto p-1">
+                  <SelectableList
+                    isLoading={isLoadingGuardians}
+                    loadingMessage="Chargement des responsables..."
+                    isEmpty={filteredGuardians.length === 0}
+                    emptyMessage="Aucun responsable légal trouvé."
+                    emptyHint="Cliquez sur « Nouveau » ci-dessus pour en ajouter un."
+                  >
+                    {filteredGuardians.map((g) => {
+                      const isSelected = Boolean(selectedMap[g.id]);
 
-                        return (
-                          <motion.button
-                            key={g.id}
-                            layout
-                            type="button"
-                            onClick={() => toggleGuardian(g)}
-                            className="w-full flex items-center justify-between p-3 rounded-xl cursor-pointer text-left outline-none bg-surface-2 hover:bg-trait/40 focus-visible:ring-2 focus-visible:ring-primaire"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              {/* Avatar 3D Flip Card */}
-                              <div className="relative size-11 shrink-0 [perspective:600px]">
-                                <motion.div
-                                  animate={{ rotateY: isSelected ? 180 : 0 }}
-                                  transition={{ type: 'spring', stiffness: 450, damping: 26 }}
-                                  className="relative size-full [transform-style:preserve-3d]"
-                                >
-                                  {/* Recto : Forme pastel et initiales (quand pas sélectionné) */}
-                                  <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden]">
-                                    <svg
-                                      viewBox="0 0 100 100"
-                                      className="absolute inset-0 size-full fill-accent"
-                                    >
-                                      <path d={forme('cookie4')} />
-                                    </svg>
-                                    <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
-                                      {g.initials}
-                                    </span>
-                                  </div>
+                      return (
+                        <SelectableListItem
+                          key={g.id}
+                          isSelected={isSelected}
+                          onClick={() => toggleGuardian(g)}
+                          leading={
+                            <div className="relative size-11 shrink-0 [perspective:600px]">
+                              <motion.div
+                                animate={{ rotateY: isSelected ? 180 : 0 }}
+                                transition={{ type: 'spring', stiffness: 450, damping: 26 }}
+                                className="relative size-full [transform-style:preserve-3d]"
+                              >
+                                {/* Recto : Forme pastel et initiales (quand pas sélectionné) */}
+                                <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden]">
+                                  <svg
+                                    viewBox="0 0 100 100"
+                                    className="absolute inset-0 size-full fill-accent"
+                                  >
+                                    <path d={forme('cookie4')} />
+                                  </svg>
+                                  <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
+                                    {g.initials}
+                                  </span>
+                                </div>
 
-                                  {/* Verso : Rond simple une fois sélectionné avec coche */}
-                                  <div className="absolute inset-0 size-full flex items-center justify-center rounded-full bg-menthe [backface-visibility:hidden] [transform:rotateY(180deg)]">
-                                    <Check className="size-5 text-sur-menthe stroke-[3]" />
-                                  </div>
-                                </motion.div>
-                              </div>
-
-                              <div className="flex flex-col min-w-0">
-                                <span className="font-texte text-corps font-bold text-encre truncate">
-                                  {g.fullName}
-                                </span>
-                                <span className="font-texte text-etiquette text-encre-2 truncate">
-                                  {g.email}
-                                </span>
-                              </div>
+                                {/* Verso : Rond simple une fois sélectionné avec coche */}
+                                <div className="absolute inset-0 size-full flex items-center justify-center rounded-full bg-menthe [backface-visibility:hidden] [transform:rotateY(180deg)]">
+                                  <Check className="size-5 text-sur-menthe stroke-[3]" />
+                                </div>
+                              </motion.div>
                             </div>
-                          </motion.button>
-                        );
-                      })}
-                    </motion.div>
-                  )}
+                          }
+                          title={g.fullName}
+                          subtitle={g.email}
+                        />
+                      );
+                    })}
+                  </SelectableList>
                 </div>
 
                 {/* Indicateur de sélection minimale */}
