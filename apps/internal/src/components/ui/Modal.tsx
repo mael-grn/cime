@@ -9,9 +9,17 @@ export interface ModalProps {
   title?: string;
   children: ReactNode;
   maxWidth?: string;
+  layout?: boolean | 'position' | 'size';
 }
 
-export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' }: ModalProps) {
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  maxWidth = 'max-w-lg',
+  layout = true,
+}: ModalProps) {
   // Fermeture par touche Echap
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -44,6 +52,7 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' 
 
           {/* Contenu de la modale */}
           <motion.div
+            layout={layout}
             role="dialog"
             aria-modal="true"
             initial={{ opacity: 0, scale: 0.94, y: 12 }}

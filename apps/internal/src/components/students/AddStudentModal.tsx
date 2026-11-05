@@ -6,6 +6,8 @@ import { Search, Check, ChevronRight, ChevronLeft, UserPlus, X } from 'lucide-re
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { StepIndicator } from '@/components/ui/StepIndicator';
+import { StepTransition } from '@/components/animations/StepTransition';
 import { forme } from '@/utils/formes';
 import { notify } from '@/components/ui/NotificationToast';
 import { guardianService } from '@/services/GuardianService';
@@ -39,13 +41,25 @@ const RELATIONSHIPS: GuardianRelationship[] = [
   'AUTRE',
 ];
 
+const MODAL_STEPS = [
+  { title: 'Identité' },
+  { title: 'Responsables' },
+  { title: 'Parenté' },
+];
+
 export function AddStudentModal({
   isOpen,
   onClose,
   onStudentAdded,
 }: AddStudentModalProps) {
-  // Étape courante (1, 2 ou 3)
+  // Étape courante (1, 2 ou 3) et direction de transition (1 ou -1)
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
+
+  const goToStep = (nextStep: 1 | 2 | 3) => {
+    setDirection(nextStep > step ? 1 : -1);
+    setStep(nextStep);
+  };
 
   // Étape 1 : Identité
   const [firstName, setFirstName] = useState('');
@@ -74,6 +88,7 @@ export function AddStudentModal({
   useEffect(() => {
     if (isOpen) {
       setStep(1);
+      setDirection(1);
       setFirstName('');
       setLastName('');
       setBirthDate('');
@@ -229,383 +244,353 @@ export function AddStudentModal({
     <>
       <Modal isOpen={isOpen && !showCelebration} onClose={onClose} maxWidth="max-w-2xl">
         <div className="flex flex-col gap-6">
-          {/* En-tête avec indicateur d'étapes */}
-          <div className="flex flex-col gap-2">
+          {/* En-tête avec indicateur d'étapes animé et réutilisable */}
+          <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <h2 className="font-titre text-section text-encre">Ajouter un élève</h2>
-              <span className="font-texte text-etiquette font-bold px-3 py-1 rounded-full bg-surface-2 text-encre-2">
-                Étape {step} sur 3
-              </span>
             </div>
-
-            {/* Barre de progression des étapes */}
-            <div className="flex items-center gap-2 mt-2">
-              <div
-                className={`h-1.5 flex-1 rounded-full ${
-                  step >= 1 ? 'bg-primaire' : 'bg-surface-2'
-                }`}
-              />
-              <div
-                className={`h-1.5 flex-1 rounded-full ${
-                  step >= 2 ? 'bg-primaire' : 'bg-surface-2'
-                }`}
-              />
-              <div
-                className={`h-1.5 flex-1 rounded-full ${
-                  step >= 3 ? 'bg-primaire' : 'bg-surface-2'
-                }`}
-              />
-            </div>
+            <StepIndicator
+              totalSteps={3}
+              currentStep={step}
+              steps={MODAL_STEPS}
+            />
           </div>
 
           {/* ============================================================== */}
-          {/* ÉTAPE 1 : Identité de l'élève */}
+          {/* CONTENU MULTI-ÉTAPES AVEC TRANSITIONS FLUIDES & HAUTEUR STABLE */}
           {/* ============================================================== */}
-          {step === 1 && (
-            <motion.div
-              key="step-1"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="flex flex-col gap-5 py-2"
-            >
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="student-first-name" className="font-texte text-etiquette font-bold text-encre">
-                  Prénom
-                </label>
-                <Input
-                  id="student-first-name"
-                  placeholder="Ex : Lucas"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  autoFocus
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="student-last-name" className="font-texte text-etiquette font-bold text-encre">
-                  Nom
-                </label>
-                <Input
-                  id="student-last-name"
-                  placeholder="Ex : Martin"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="student-birth-date" className="font-texte text-etiquette font-bold text-encre">
-                  Date de naissance
-                </label>
-                <Input
-                  id="student-birth-date"
-                  type="date"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                />
-              </div>
-            </motion.div>
-          )}
-
-          {/* ============================================================== */}
-          {/* ÉTAPE 2 : Responsables légaux */}
-          {/* ============================================================== */}
-          {step === 2 && (
-            <motion.div
-              key="step-2"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="flex flex-col gap-4 py-1"
-            >
-              {/* Barre de recherche + bouton d'ajout rapide */}
-              <div className="flex items-center gap-3">
-                <div className="relative flex-1">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-encre-2 pointer-events-none" />
+          <StepTransition
+            stepKey={step}
+            direction={direction}
+            height={step === 2 && isAddingNewGuardian ? 580 : 420}
+          >
+            {/* ÉTAPE 1 : Identité de l'élève */}
+            {step === 1 && (
+              <div className="flex flex-col gap-5 size-full py-2 justify-center">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="student-first-name" className="font-texte text-etiquette font-bold text-encre">
+                    Prénom
+                  </label>
                   <Input
-                    placeholder="Rechercher un responsable..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-12"
+                    id="student-first-name"
+                    placeholder="Ex : Lucas"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    autoFocus
                   />
                 </div>
-                <Button
-                  variant={isAddingNewGuardian ? 'secondary' : 'primary'}
-                  onClick={() => setIsAddingNewGuardian((prev) => !prev)}
-                  className="shrink-0"
-                >
-                  {isAddingNewGuardian ? (
-                    <>
-                      <X className="size-4" />
-                      Fermer
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="size-4" />
-                      Nouveau
-                    </>
-                  )}
-                </Button>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="student-last-name" className="font-texte text-etiquette font-bold text-encre">
+                    Nom
+                  </label>
+                  <Input
+                    id="student-last-name"
+                    placeholder="Ex : Martin"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="student-birth-date" className="font-texte text-etiquette font-bold text-encre">
+                    Date de naissance
+                  </label>
+                  <Input
+                    id="student-birth-date"
+                    type="date"
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                  />
+                </div>
               </div>
+            )}
 
-              {/* Formulaire d'ajout rapide dépliant */}
-              <AnimatePresence>
-                {isAddingNewGuardian && (
-                  <motion.form
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-                    onSubmit={handleCreateGuardian}
-                    className="overflow-hidden p-4 rounded-xl bg-surface-2 flex flex-col gap-3"
-                  >
-                    <span className="font-texte text-etiquette font-bold text-encre">
-                      Créer un nouveau responsable
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <Input
-                        placeholder="Prénom"
-                        value={newGuardianFirst}
-                        onChange={(e) => setNewGuardianFirst(e.target.value)}
-                        disabled={isSubmittingGuardian}
-                      />
-                      <Input
-                        placeholder="Nom"
-                        value={newGuardianLast}
-                        onChange={(e) => setNewGuardianLast(e.target.value)}
-                        disabled={isSubmittingGuardian}
-                      />
-                    </div>
+            {/* ÉTAPE 2 : Responsables légaux */}
+            {step === 2 && (
+              <div className="flex flex-col gap-4 py-1 size-full min-h-0">
+                {/* Barre de recherche + bouton d'ajout rapide */}
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-encre-2 pointer-events-none" />
                     <Input
-                      type="email"
-                      placeholder="Adresse email (contact@exemple.fr)"
-                      value={newGuardianEmail}
-                      onChange={(e) => setNewGuardianEmail(e.target.value)}
-                      disabled={isSubmittingGuardian}
+                      placeholder="Rechercher un responsable..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-12"
                     />
-                    <div className="flex justify-end gap-2 mt-1">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setIsAddingNewGuardian(false)}
+                  </div>
+                  <Button
+                    variant={isAddingNewGuardian ? 'secondary' : 'primary'}
+                    onClick={() => setIsAddingNewGuardian((prev) => !prev)}
+                    className="shrink-0"
+                  >
+                    {isAddingNewGuardian ? (
+                      <>
+                        <X className="size-4" />
+                        Fermer
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus className="size-4" />
+                        Nouveau
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {/* Formulaire d'ajout rapide dépliant */}
+                <AnimatePresence>
+                  {isAddingNewGuardian && (
+                    <motion.form
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                      onSubmit={handleCreateGuardian}
+                      className="overflow-hidden p-4 rounded-xl bg-surface-2 flex flex-col gap-3 shrink-0"
+                    >
+                      <span className="font-texte text-etiquette font-bold text-encre">
+                        Créer un nouveau responsable
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Input
+                          placeholder="Prénom"
+                          value={newGuardianFirst}
+                          onChange={(e) => setNewGuardianFirst(e.target.value)}
+                          disabled={isSubmittingGuardian}
+                        />
+                        <Input
+                          placeholder="Nom"
+                          value={newGuardianLast}
+                          onChange={(e) => setNewGuardianLast(e.target.value)}
+                          disabled={isSubmittingGuardian}
+                        />
+                      </div>
+                      <Input
+                        type="email"
+                        placeholder="Adresse email (contact@exemple.fr)"
+                        value={newGuardianEmail}
+                        onChange={(e) => setNewGuardianEmail(e.target.value)}
                         disabled={isSubmittingGuardian}
-                      >
-                        Annuler
-                      </Button>
-                      <Button type="submit" disabled={isSubmittingGuardian}>
-                        {isSubmittingGuardian ? 'Création...' : 'Ajouter'}
-                      </Button>
-                    </div>
-                  </motion.form>
-                )}
-              </AnimatePresence>
-
-              {/* Liste réorganisée avec transition Framer Motion */}
-              <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
-                {isLoadingGuardians ? (
-                  <div className="py-8 text-center font-texte text-corps font-bold text-encre-2">
-                    Chargement des responsables...
-                  </div>
-                ) : filteredGuardians.length === 0 ? (
-                  <div className="py-8 text-center flex flex-col items-center gap-2">
-                    <p className="font-texte text-corps font-bold text-encre-2">
-                      Aucun responsable légal trouvé.
-                    </p>
-                    <p className="font-texte text-etiquette text-encre-2">
-                      Cliquez sur « Nouveau » ci-dessus pour en ajouter un.
-                    </p>
-                  </div>
-                ) : (
-                  <motion.div layout className="flex flex-col gap-2">
-                    {filteredGuardians.map((g) => {
-                      const isSelected = Boolean(selectedMap[g.id]);
-
-                      return (
-                        <motion.button
-                          key={g.id}
-                          layout
+                      />
+                      <div className="flex justify-end gap-2 mt-1">
+                        <Button
                           type="button"
-                          onClick={() => toggleGuardian(g)}
-                          whileHover={{ scale: 1.01 }}
-                          whileTap={{ scale: 0.99 }}
-                          className={`flex items-center justify-between p-3 rounded-xl cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
-                            isSelected
-                              ? 'bg-accent/40 ring-2 ring-inset ring-primaire'
-                              : 'bg-surface-2 hover:bg-surface-2/80'
-                          }`}
+                          variant="secondary"
+                          onClick={() => setIsAddingNewGuardian(false)}
+                          disabled={isSubmittingGuardian}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            {/* Avatar 3D Flip Card */}
-                            <div className="relative size-11 shrink-0 [perspective:600px]">
-                              <motion.div
-                                animate={{ rotateY: isSelected ? 180 : 0 }}
-                                transition={{ type: 'spring', stiffness: 450, damping: 26 }}
-                                className="relative size-full [transform-style:preserve-3d]"
+                          Annuler
+                        </Button>
+                        <Button type="submit" disabled={isSubmittingGuardian}>
+                          {isSubmittingGuardian ? 'Création...' : 'Ajouter'}
+                        </Button>
+                      </div>
+                    </motion.form>
+                  )}
+                </AnimatePresence>
+
+                {/* Liste réorganisée avec transition Framer Motion */}
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2">
+                  {isLoadingGuardians ? (
+                    <div className="py-8 text-center font-texte text-corps font-bold text-encre-2">
+                      Chargement des responsables...
+                    </div>
+                  ) : filteredGuardians.length === 0 ? (
+                    <div className="py-8 text-center flex flex-col items-center gap-2">
+                      <p className="font-texte text-corps font-bold text-encre-2">
+                        Aucun responsable légal trouvé.
+                      </p>
+                      <p className="font-texte text-etiquette text-encre-2">
+                        Cliquez sur « Nouveau » ci-dessus pour en ajouter un.
+                      </p>
+                    </div>
+                  ) : (
+                    <motion.div layout className="flex flex-col gap-2">
+                      {filteredGuardians.map((g) => {
+                        const isSelected = Boolean(selectedMap[g.id]);
+
+                        return (
+                          <motion.button
+                            key={g.id}
+                            layout
+                            type="button"
+                            onClick={() => toggleGuardian(g)}
+                            whileHover={{ scale: 1.01 }}
+                            whileTap={{ scale: 0.99 }}
+                            className={`flex items-center justify-between p-3 rounded-xl cursor-pointer text-left outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                              isSelected
+                                ? 'bg-accent/40 ring-2 ring-inset ring-primaire'
+                                : 'bg-surface-2 hover:bg-surface-2/80'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              {/* Avatar 3D Flip Card */}
+                              <div className="relative size-11 shrink-0 [perspective:600px]">
+                                <motion.div
+                                  animate={{ rotateY: isSelected ? 180 : 0 }}
+                                  transition={{ type: 'spring', stiffness: 450, damping: 26 }}
+                                  className="relative size-full [transform-style:preserve-3d]"
+                                >
+                                  {/* Recto : Forme pastel et initiales */}
+                                  <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden]">
+                                    <svg
+                                      viewBox="0 0 100 100"
+                                      className="absolute inset-0 size-full fill-accent"
+                                    >
+                                      <path d={forme('cookie4')} />
+                                    </svg>
+                                    <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
+                                      {g.initials}
+                                    </span>
+                                  </div>
+
+                                  {/* Verso : Icône Check Material Expressive */}
+                                  <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden] [transform:rotateY(180deg)]">
+                                    <svg
+                                      viewBox="0 0 100 100"
+                                      className="absolute inset-0 size-full fill-menthe"
+                                    >
+                                      <path d={forme('trefle')} />
+                                    </svg>
+                                    <Check className="relative z-10 size-5 text-sur-menthe stroke-[3]" />
+                                  </div>
+                                </motion.div>
+                              </div>
+
+                              <div className="flex flex-col min-w-0">
+                                <span className="font-texte text-corps font-bold text-encre truncate">
+                                  {g.fullName}
+                                </span>
+                                <span className="font-texte text-etiquette text-encre-2 truncate">
+                                  {g.email}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="ml-3 shrink-0">
+                              <span
+                                className={`font-texte text-etiquette font-bold px-2.5 py-1 rounded-full ${
+                                  isSelected
+                                    ? 'bg-menthe text-sur-menthe'
+                                    : 'bg-surface text-encre-2'
+                                }`}
                               >
-                                {/* Recto : Forme pastel et initiales */}
-                                <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden]">
-                                  <svg
-                                    viewBox="0 0 100 100"
-                                    className="absolute inset-0 size-full fill-accent"
-                                  >
-                                    <path d={forme('cookie4')} />
-                                  </svg>
-                                  <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
-                                    {g.initials}
-                                  </span>
-                                </div>
-
-                                {/* Verso : Icône Check Material Expressive */}
-                                <div className="absolute inset-0 size-full flex items-center justify-center [backface-visibility:hidden] [transform:rotateY(180deg)]">
-                                  <svg
-                                    viewBox="0 0 100 100"
-                                    className="absolute inset-0 size-full fill-menthe"
-                                  >
-                                    <path d={forme('trefle')} />
-                                  </svg>
-                                  <Check className="relative z-10 size-5 text-sur-menthe stroke-[3]" />
-                                </div>
-                              </motion.div>
-                            </div>
-
-                            <div className="flex flex-col min-w-0">
-                              <span className="font-texte text-corps font-bold text-encre truncate">
-                                {g.fullName}
-                              </span>
-                              <span className="font-texte text-etiquette text-encre-2 truncate">
-                                {g.email}
+                                {isSelected ? 'Sélectionné' : 'Choisir'}
                               </span>
                             </div>
-                          </div>
+                          </motion.button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </div>
 
-                          <div className="ml-3 shrink-0">
-                            <span
-                              className={`font-texte text-etiquette font-bold px-2.5 py-1 rounded-full ${
-                                isSelected
-                                  ? 'bg-menthe text-sur-menthe'
-                                  : 'bg-surface text-encre-2'
+                {/* Indicateur de sélection minimale */}
+                <div className="flex items-center justify-between text-etiquette font-bold text-encre-2 px-1 shrink-0">
+                  <span>
+                    {selectedCount === 0
+                      ? 'Sélectionnez au moins 1 responsable légal'
+                      : `${selectedCount} responsable(s) sélectionné(s)`}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* ÉTAPE 3 : Statuts & Liens de parenté */}
+            {step === 3 && (
+              <div className="flex flex-col gap-4 py-1 size-full min-h-0">
+                <p className="font-texte text-etiquette font-bold text-encre-2 shrink-0">
+                  Définissez le lien de parenté pour chaque responsable avec {firstName || 'l’élève'} :
+                </p>
+
+                <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-3">
+                  {Object.values(selectedMap).map(({ guardian, relationship, relationshipCustom }) => (
+                    <div
+                      key={guardian.id}
+                      className="p-4 rounded-xl bg-surface-2 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="relative size-9 shrink-0 flex items-center justify-center">
+                          <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-accent">
+                            <path d={forme('trefle')} />
+                          </svg>
+                          <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
+                            {guardian.initials}
+                          </span>
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-texte text-corps font-bold text-encre truncate">
+                            {guardian.fullName}
+                          </span>
+                          <span className="font-texte text-etiquette text-encre-2 truncate">
+                            {guardian.email}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Choix des relations sous forme de puces interactives sans Tailwind transition-* */}
+                      <div className="flex flex-wrap gap-2">
+                        {RELATIONSHIPS.map((rel) => {
+                          const isRelSelected = relationship === rel;
+                          return (
+                            <motion.button
+                              key={rel}
+                              type="button"
+                              whileHover={{ scale: 1.02 }}
+                              whileTap={{ scale: 0.98 }}
+                              onClick={() => {
+                                setSelectedMap((prev) => ({
+                                  ...prev,
+                                  [guardian.id]: {
+                                    ...prev[guardian.id]!,
+                                    relationship: rel,
+                                  },
+                                }));
+                              }}
+                              className={`px-3 py-1.5 rounded-full font-texte text-etiquette font-bold cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                                isRelSelected
+                                  ? 'bg-primaire text-sur-primaire'
+                                  : 'bg-surface text-encre-2 hover:text-encre'
                               }`}
                             >
-                              {isSelected ? 'Sélectionné' : 'Choisir'}
-                            </span>
-                          </div>
-                        </motion.button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </div>
-
-              {/* Indicateur de sélection minimale */}
-              <div className="flex items-center justify-between text-etiquette font-bold text-encre-2 px-1">
-                <span>
-                  {selectedCount === 0
-                    ? 'Sélectionnez au moins 1 responsable légal'
-                    : `${selectedCount} responsable(s) sélectionné(s)`}
-                </span>
-              </div>
-            </motion.div>
-          )}
-
-          {/* ============================================================== */}
-          {/* ÉTAPE 3 : Statuts & Liens de parenté */}
-          {/* ============================================================== */}
-          {step === 3 && (
-            <motion.div
-              key="step-3"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="flex flex-col gap-4 py-1"
-            >
-              <p className="font-texte text-etiquette font-bold text-encre-2">
-                Définissez le lien de parenté pour chaque responsable avec {firstName || 'l’élève'} :
-              </p>
-
-              <div className="flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
-                {Object.values(selectedMap).map(({ guardian, relationship, relationshipCustom }) => (
-                  <div
-                    key={guardian.id}
-                    className="p-4 rounded-xl bg-surface-2 flex flex-col gap-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="relative size-9 shrink-0 flex items-center justify-center">
-                        <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-accent">
-                          <path d={forme('trefle')} />
-                        </svg>
-                        <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
-                          {guardian.initials}
-                        </span>
+                              {RELATIONSHIP_LABELS[rel]}
+                            </motion.button>
+                          );
+                        })}
                       </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-texte text-corps font-bold text-encre truncate">
-                          {guardian.fullName}
-                        </span>
-                        <span className="font-texte text-etiquette text-encre-2 truncate">
-                          {guardian.email}
-                        </span>
-                      </div>
-                    </div>
 
-                    {/* Choix des relations sous forme de puces interactives */}
-                    <div className="flex flex-wrap gap-2">
-                      {RELATIONSHIPS.map((rel) => {
-                        const isRelSelected = relationship === rel;
-                        return (
-                          <button
-                            key={rel}
-                            type="button"
-                            onClick={() => {
+                      {/* Champ de précision si "Autre" est choisi */}
+                      {relationship === 'AUTRE' && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          className="mt-1"
+                        >
+                          <Input
+                            placeholder="Préciser le lien (ex: Oncle, Tante, Famille d’accueil...)"
+                            value={relationshipCustom}
+                            onChange={(e) => {
+                              const val = e.target.value;
                               setSelectedMap((prev) => ({
                                 ...prev,
                                 [guardian.id]: {
                                   ...prev[guardian.id]!,
-                                  relationship: rel,
+                                  relationshipCustom: val,
                                 },
                               }));
                             }}
-                            className={`px-3 py-1.5 rounded-full font-texte text-etiquette font-bold cursor-pointer transition-colors ${
-                              isRelSelected
-                                ? 'bg-primaire text-sur-primaire'
-                                : 'bg-surface text-encre-2 hover:text-encre'
-                            }`}
-                          >
-                            {RELATIONSHIP_LABELS[rel]}
-                          </button>
-                        );
-                      })}
+                            autoFocus
+                          />
+                        </motion.div>
+                      )}
                     </div>
-
-                    {/* Champ de précision si "Autre" est choisi */}
-                    {relationship === 'AUTRE' && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        className="mt-1"
-                      >
-                        <Input
-                          placeholder="Préciser le lien (ex: Oncle, Tante, Famille d’accueil...)"
-                          value={relationshipCustom}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setSelectedMap((prev) => ({
-                              ...prev,
-                              [guardian.id]: {
-                                ...prev[guardian.id]!,
-                                relationshipCustom: val,
-                              },
-                            }));
-                          }}
-                          autoFocus
-                        />
-                      </motion.div>
-                    )}
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </motion.div>
-          )}
+            )}
+          </StepTransition>
 
           {/* ============================================================== */}
           {/* BARRE D'ACTIONS INFÉRIEURE */}
@@ -619,7 +604,7 @@ export function AddStudentModal({
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2) : 1))}
+                onClick={() => goToStep((step - 1) as 1 | 2)}
               >
                 <ChevronLeft className="size-4" />
                 Précédent
@@ -630,7 +615,7 @@ export function AddStudentModal({
               <Button
                 type="button"
                 disabled={!isStep1Valid}
-                onClick={() => setStep(2)}
+                onClick={() => goToStep(2)}
               >
                 Suivant
                 <ChevronRight className="size-4" />
@@ -641,7 +626,7 @@ export function AddStudentModal({
               <Button
                 type="button"
                 disabled={!isStep2Valid}
-                onClick={() => setStep(3)}
+                onClick={() => goToStep(3)}
               >
                 Suivant
                 <ChevronRight className="size-4" />
