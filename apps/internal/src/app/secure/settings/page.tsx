@@ -1,8 +1,28 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
+import { query } from '@/utils/db';
 import { getSchoolName } from '@/utils/env';
-import { Card } from '@/components/ui/Card';
+import { User, type UserDTO } from '@/models/User';
+import { SettingsContainer } from '@/components/settings/SettingsContainer';
 
 export const dynamic = 'force-dynamic';
+
+interface UserDbRow {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+  is_admin: boolean;
+  is_active: boolean;
+  last_login_at?: Date | string | null;
+  created_at: Date | string;
+  failed_attempts?: number;
+  locked_until?: Date | string | null;
+  role_label?: string;
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const schoolName = getSchoolName();
@@ -11,35 +31,52 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function SettingsPage() {
-  const schoolName = getSchoolName();
+export default async function SettingsPage() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  if (!token) {
+    redirect('/login');
+  }
+
+  const session = await verifySessionToken(token);
+  if (!session) {
+    redirect('/login');
+  }
+
+  // Utilisateur connecté
+  const currentUserResult = await query<UserDbRow>(
+    'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+    [session.sub]
+  );
+
+  const currentUserRow = currentUserResult.rows[0];
+  if (!currentUserRow || !currentUserRow.is_active) {
+    redirect('/login');
+  }
+
+  const currentUser = User.fromRow(currentUserRow).toDTO();
+
+  // Nom de l'établissement
+  const settingsResult = await query<{ value: string }>(
+    "SELECT value FROM establishment_settings WHERE key = 'name' LIMIT 1"
+  );
+  const schoolName = settingsResult.rows[0]?.value || getSchoolName();
+
+  // Liste de tous les membres de l'établissement
+  const membersResult = await query<UserDbRow>(
+    'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.is_active = true ORDER BY u.first_name ASC, u.last_name ASC'
+  );
+
+  const members: UserDTO[] = membersResult.rows.map((row) =>
+    User.fromRow(row).toDTO()
+  );
 
   return (
-    <div className="max-w-4xl flex flex-col gap-8">
-      <h1 className="font-titre text-section text-encre">Paramètres</h1>
-
-      <div className="grid gap-6">
-        <Card title="Établissement">
-          <div className="flex flex-col gap-2">
-            <span className="text-etiquette text-encre-2">Nom de l'établissement</span>
-            <div className="h-14 px-5 rounded-champ bg-surface-2 flex items-center font-bold text-corps-l text-encre">
-              {schoolName}
-            </div>
-          </div>
-        </Card>
-
-        <Card title="Sécurité & Session">
-          <div className="flex flex-col gap-3 text-corps text-encre-2">
-            <p>
-              Authentification sécurisée par jeton chiffré stocké exclusivement en cookie HTTP{' '}
-              <span className="font-mono text-mini text-primaire">httpOnly</span>.
-            </p>
-            <p>
-              Protection contre les attaques par force brute active (verrouillage temporaire après 5 échecs).
-            </p>
-          </div>
-        </Card>
-      </div>
-    </div>
+    <SettingsContainer
+      initialSchoolName={schoolName}
+      initialMembers={members}
+      currentUser={currentUser}
+    />
   );
 }

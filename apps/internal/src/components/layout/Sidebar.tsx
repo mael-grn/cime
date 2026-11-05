@@ -84,7 +84,7 @@ export function Sidebar({ user }: SidebarProps) {
             {currentUser.isAdmin && (
               <span
                 title="Administrateur"
-                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-[10px] font-bold text-sur-lilas select-none"
+                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-mini font-bold text-sur-lilas select-none"
               >
                 ★
               </span>

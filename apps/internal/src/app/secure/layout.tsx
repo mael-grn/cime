@@ -3,8 +3,9 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { query } from '@/utils/db';
+import { getSchoolName } from '@/utils/env';
 import { User } from '@/models/User';
-import { Sidebar } from '@/components/layout/Sidebar';
+import { AppShell } from '@/components/layout/AppShell';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,22 +37,28 @@ export default async function SecureLayout({ children }: { children: ReactNode }
     redirect('/login');
   }
 
-  const result = await query<UserDbRow>(
+  // Requête utilisateur paramétrée
+  const userResult = await query<UserDbRow>(
     'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, u.failed_attempts, u.locked_until, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
     [session.sub]
   );
 
-  const row = result.rows[0];
+  const row = userResult.rows[0];
   if (!row || !row.is_active) {
     redirect('/login');
   }
 
   const user = User.fromRow(row);
 
+  // Nom de l'établissement depuis la configuration de base de données (ou variable d'environnement)
+  const settingsResult = await query<{ value: string }>(
+    "SELECT value FROM establishment_settings WHERE key = 'name' LIMIT 1"
+  );
+  const schoolName = settingsResult.rows[0]?.value || getSchoolName();
+
   return (
-    <div className="min-h-screen flex bg-fond text-encre">
-      <Sidebar user={user.toDTO()} />
-      <main className="flex-1 p-6 md:p-10 overflow-y-auto min-w-0">{children}</main>
-    </div>
+    <AppShell user={user.toDTO()} schoolName={schoolName}>
+      {children}
+    </AppShell>
   );
 }

@@ -291,6 +291,27 @@ export class User {
   }
 
   /**
+   * Met à jour l'ensemble des attributs d'un membre de l'établissement par un administrateur
+   * (rôle métier, titre d'administrateur, prénom, nom, email).
+   */
+  public adminUpdate(data: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    role?: string;
+    isAdmin?: boolean;
+    roleLabel?: string;
+  }): { isValid: boolean; errors: string[] } {
+    if (data.firstName !== undefined) this._firstName = data.firstName.trim();
+    if (data.lastName !== undefined) this._lastName = data.lastName.trim();
+    if (data.email !== undefined) this._email = data.email.trim().toLowerCase();
+    if (data.role !== undefined) this._role = data.role.trim();
+    if (data.isAdmin !== undefined) this._isAdmin = data.isAdmin;
+    if (data.roleLabel !== undefined) this._roleLabel = data.roleLabel;
+    return this.validate();
+  }
+
+  /**
    * Valide les invariants de l'entité utilisateur.
    */
   public validate(): { isValid: boolean; errors: string[] } {

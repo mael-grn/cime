@@ -1,0 +1,56 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { RightDrawer } from '@/components/layout/RightDrawer';
+
+describe('RightDrawer Component', () => {
+  it('renders nothing when isOpen is false', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={false} onClose={handleClose} title="Tiroir test">
+        <p>Contenu tiroir</p>
+      </RightDrawer>
+    );
+
+    expect(screen.queryByText('Tiroir test')).toBeNull();
+    expect(screen.queryByText('Contenu tiroir')).toBeNull();
+  });
+
+  it('renders title and children when isOpen is true', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test" subtitle="Sous-titre">
+        <p>Contenu tiroir</p>
+      </RightDrawer>
+    );
+
+    expect(screen.getByText('Tiroir test')).toBeDefined();
+    expect(screen.getByText('Sous-titre')).toBeDefined();
+    expect(screen.getByText('Contenu tiroir')).toBeDefined();
+  });
+
+  it('calls onClose when close button is clicked', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test">
+        <p>Contenu</p>
+      </RightDrawer>
+    );
+
+    const closeBtn = screen.getByRole('button', { name: 'Fermer le panneau latéral' });
+    fireEvent.click(closeBtn);
+
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls onClose when pressing Escape key', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test">
+        <p>Contenu</p>
+      </RightDrawer>
+    );
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+});

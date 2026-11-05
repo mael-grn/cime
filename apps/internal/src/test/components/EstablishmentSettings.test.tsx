@@ -1,0 +1,99 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { EstablishmentSettings } from '@/components/settings/EstablishmentSettings';
+import { establishmentService } from '@/services/EstablishmentService';
+import type { UserDTO } from '@/models/User';
+
+const mockCurrentUser: UserDTO = {
+  id: 'usr-admin',
+  email: 'admin@ecole.fr',
+  firstName: 'Admin',
+  lastName: 'Super',
+  role: 'DIRECTOR',
+  isAdmin: true,
+  isActive: true,
+  createdAt: new Date().toISOString(),
+  roleLabel: 'Direction',
+};
+
+const mockMembers: UserDTO[] = [
+  {
+    id: 'usr-1',
+    email: 'marc.dubois@ecole.fr',
+    firstName: 'Marc',
+    lastName: 'Dubois',
+    role: 'TEACHER',
+    isAdmin: false,
+    isActive: true,
+    createdAt: new Date().toISOString(),
+    roleLabel: 'Enseignant',
+  },
+];
+
+describe('EstablishmentSettings Component', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders school name input and members list', () => {
+    render(
+      <EstablishmentSettings
+        initialSchoolName="École des Métiers"
+        initialMembers={mockMembers}
+        currentUser={mockCurrentUser}
+      />
+    );
+
+    expect(screen.getByLabelText('Dénomination officielle')).toHaveProperty(
+      'value',
+      'École des Métiers'
+    );
+    expect(screen.getByText('Marc Dubois')).toBeDefined();
+  });
+
+  it('allows administrator to update establishment name', async () => {
+    const handleUpdated = vi.fn();
+    vi.spyOn(establishmentService, 'updateSettings').mockResolvedValueOnce({
+      name: 'Nouveau Campus 2026',
+    });
+
+    render(
+      <EstablishmentSettings
+        initialSchoolName="École des Métiers"
+        initialMembers={mockMembers}
+        currentUser={mockCurrentUser}
+        onSchoolNameUpdated={handleUpdated}
+      />
+    );
+
+    const input = screen.getByLabelText('Dénomination officielle');
+    fireEvent.change(input, { target: { value: 'Nouveau Campus 2026' } });
+
+    const submitBtn = screen.getByRole('button', { name: 'Enregistrer' });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(establishmentService.updateSettings).toHaveBeenCalledWith({
+        name: 'Nouveau Campus 2026',
+      });
+      expect(handleUpdated).toHaveBeenCalledWith('Nouveau Campus 2026');
+    });
+
+    expect(await screen.findByText('Nom de l’établissement enregistré.')).toBeDefined();
+  });
+
+  it('opens member drawer when clicking on a member', async () => {
+    render(
+      <EstablishmentSettings
+        initialSchoolName="École des Métiers"
+        initialMembers={mockMembers}
+        currentUser={mockCurrentUser}
+      />
+    );
+
+    const memberBtn = screen.getByRole('button', { name: /Marc Dubois/i });
+    fireEvent.click(memberBtn);
+
+    expect(await screen.findByText('Fiche du membre')).toBeDefined();
+  });
+});

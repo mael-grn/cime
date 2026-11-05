@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { z } from 'zod';
+import bcrypt from 'bcryptjs';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
+import { query } from '@/utils/db';
 import { User } from '@/models/User';
 
 const createUserSchema = z.object({
@@ -8,68 +12,53 @@ const createUserSchema = z.object({
   lastName: z.string().min(2, 'Le nom doit contenir au moins 2 caractères'),
   role: z.string().min(1, 'Le rôle est obligatoire'),
   isAdmin: z.boolean().default(false),
+  password: z.string().min(6, 'Le mot de passe doit comporter au moins 6 caractères').optional(),
 });
 
-// Mock initial des utilisateurs pour le démarrage / démo
-const initialUsers: User[] = [
-  new User(
-    'usr-001',
-    'direction@ecole.fr',
-    'Hélène',
-    'Vasseur',
-    'DIRECTOR',
-    true, // Administrateur
-    true,
-    '$2b$12$eX4mpL3HashD1r3ct10nS3cur3'
-  ),
-  new User(
-    'usr-002',
-    'prof.ia@ecole.fr',
-    'Marc',
-    'Dubois',
-    'TEACHER',
-    false, // Non administrateur
-    true,
-    '$2b$12$eX4mpL3HashPr0f14S3cur3'
-  ),
-  new User(
-    'usr-003',
-    'cuisinier@ecole.fr',
-    'Pierre',
-    'Gagnaire',
-    'COOK',
-    false, // Non administrateur
-    true,
-    '$2b$12$eX4mpL3HashCuisin13rS3cur3'
-  ),
-  new User(
-    'usr-004',
-    'etudiant.1@ecole.fr',
-    'Léa',
-    'Moreau',
-    'STUDENT',
-    false, // Non administrateur
-    true,
-    '$2b$12$eX4mpL3HashEtud14ntS3cur3'
-  ),
-];
+interface UserDbRow {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+  is_admin: boolean;
+  is_active: boolean;
+  password_hash?: string;
+  last_login_at?: Date | string | null;
+  created_at: Date | string;
+  failed_attempts?: number;
+  locked_until?: Date | string | null;
+  role_label?: string;
+}
 
 export async function GET() {
   try {
-    // Exposition stricte via toDTO() pour garantir l'absence de fuite du hash
-    return NextResponse.json(
-      {
-        success: true,
-        data: initialUsers.map((user) => user.toDTO()),
-      },
-      { status: 200 }
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+    if (!token) {
+      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
+    }
+
+    const session = await verifySessionToken(token);
+    if (!session) {
+      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
+    }
+
+    const result = await query<UserDbRow>(
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id ORDER BY u.created_at ASC'
     );
-  } catch {
+
+    const users = result.rows.map((row) => User.fromRow(row).toDTO());
+
+    return NextResponse.json({
+      success: true,
+      data: users,
+    });
+  } catch (err) {
+    console.error('Erreur GET /api/users:', err);
     return NextResponse.json(
-      {
-        success: false,
-        error: 'Erreur lors de la récupération des utilisateurs.',
-      },
+      { success: false, error: 'Erreur lors de la récupération des utilisateurs.' },
       { status: 500 }
     );
   }
@@ -77,6 +66,21 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+    if (!token) {
+      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
+    }
+
+    const session = await verifySessionToken(token);
+    if (!session || !session.isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Accès réservé aux administrateurs.' },
+        { status: 403 }
+      );
+    }
+
     const rawBody: unknown = await request.json();
     const parseResult = createUserSchema.safeParse(rawBody);
 
@@ -92,11 +96,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, firstName, lastName, role, isAdmin } = parseResult.data;
+    const { email, firstName, lastName, role, isAdmin, password } = parseResult.data;
 
-    // Vérification d'unicité
-    const existing = initialUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (existing) {
+    // Vérification d'unicité de l'email
+    const existing = await query<{ id: string }>(
+      'SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+      [email]
+    );
+
+    if (existing.rows.length > 0) {
       return NextResponse.json(
         {
           success: false,
@@ -106,27 +114,64 @@ export async function POST(request: Request) {
       );
     }
 
-    // Instanciation du Modèle POO
-    const newUser = new User(
-      crypto.randomUUID(),
-      email,
-      firstName,
-      lastName,
-      role,
-      isAdmin,
-      true
+    // Vérifier l'existence du rôle
+    const roleExists = await query<{ id: string; label: string }>(
+      'SELECT id, label FROM roles WHERE id = $1 LIMIT 1',
+      [role]
     );
 
-    initialUsers.push(newUser);
+    if (roleExists.rows.length === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Le rôle métier spécifié (${role}) n'existe pas.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const roleLabel = roleExists.rows[0]?.label;
+
+    // Mot de passe initial (haché par bcrypt cost 12)
+    const initialPassword = password || 'testtest';
+    const passwordHash = await bcrypt.hash(initialPassword, 12);
+
+    const insertResult = await query<UserDbRow>(
+      `INSERT INTO users (email, password_hash, first_name, last_name, role, is_admin, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, true)
+       RETURNING id, email, first_name, last_name, role, is_admin, is_active, last_login_at, created_at`,
+      [email.toLowerCase().trim(), passwordHash, firstName.trim(), lastName.trim(), role, isAdmin]
+    );
+
+    const createdRow = insertResult.rows[0];
+    if (!createdRow) {
+      throw new Error("Échec de l'insertion utilisateur");
+    }
+
+    createdRow.role_label = roleLabel;
+    const user = User.fromRow(createdRow);
+
+    // Audit de sécurité
+    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    await query(
+      'INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES ($1, $2, $3, $4)',
+      [
+        session.sub,
+        'USER_CREATED',
+        JSON.stringify({ createdUserId: user.id, email: user.email, role: user.role, isAdmin: user.isAdmin }),
+        clientIp,
+      ]
+    );
 
     return NextResponse.json(
       {
         success: true,
-        data: newUser.toDTO(),
+        data: user.toDTO(),
       },
       { status: 201 }
     );
-  } catch {
+  } catch (err) {
+    console.error('Erreur POST /api/users:', err);
     return NextResponse.json(
       {
         success: false,
