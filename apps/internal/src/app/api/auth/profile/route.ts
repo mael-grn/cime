@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { SESSION_COOKIE_NAME, verifySessionToken, createSessionToken, SESSION_COOKIE_OPTIONS } from '@/utils/auth';
+import { SESSION_COOKIE_NAME, createSessionToken, SESSION_COOKIE_OPTIONS } from '@/utils/auth';
 import { query } from '@/utils/db';
 import { User } from '@/models/User';
+import { verifyAdminAccess, verifyAuthSession } from '@/utils/serverAuth';
 
 const updateProfileSchema = z.object({
   firstName: z.string().min(2, 'Le prénom doit comporter au moins 2 caractères'),
@@ -29,21 +29,18 @@ interface UserDbRow {
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const authCheck = await verifyAuthSession();
 
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
+    if (!authCheck.isAuthenticated || !authCheck.session) {
+      return NextResponse.json(
+        { success: false, error: authCheck.error || 'Non authentifié.' },
+        { status: authCheck.status || 401 }
+      );
     }
 
     const result = await query<UserDbRow>(
       'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
-      [session.sub]
+      [authCheck.session.sub]
     );
 
     const userRow = result.rows[0];
@@ -61,26 +58,16 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
-    }
+    const authCheck = await verifyAdminAccess();
 
     // Contrôle d'autorisation strict : Seul un compte ayant le titre Administrateur peut modifier ses informations
-    if (!session.isAdmin) {
+    if (!authCheck.isAuthorized || !authCheck.session) {
       return NextResponse.json(
         {
           success: false,
           error: 'Accès refusé : seules les personnes disposant du titre Administrateur peuvent modifier ces informations.',
         },
-        { status: 403 }
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -103,7 +90,7 @@ export async function PATCH(request: Request) {
     // Vérifier si l'adresse email est déjà prise par un autre compte
     const conflictResult = await query<{ id: string }>(
       'SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND id != $2 LIMIT 1',
-      [email, session.sub]
+      [email, authCheck.session.sub]
     );
 
     if (conflictResult.rows.length > 0) {
@@ -119,7 +106,7 @@ export async function PATCH(request: Request) {
     // Récupérer l'utilisateur existant
     const currentResult = await query<UserDbRow>(
       'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
-      [session.sub]
+      [authCheck.session.sub]
     );
 
     const currentUserRow = currentResult.rows[0];

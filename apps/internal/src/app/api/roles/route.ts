@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { query } from '@/utils/db';
+import { verifyAuthSession } from '@/utils/serverAuth';
 
 interface RoleDbRow {
   id: string;
@@ -11,16 +10,13 @@ interface RoleDbRow {
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const authCheck = await verifyAuthSession();
 
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
+    if (!authCheck.isAuthenticated) {
+      return NextResponse.json(
+        { success: false, error: authCheck.error || 'Non authentifié.' },
+        { status: authCheck.status || 401 }
+      );
     }
 
     const result = await query<RoleDbRow>(

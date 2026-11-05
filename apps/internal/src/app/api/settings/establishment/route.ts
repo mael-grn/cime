@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { query } from '@/utils/db';
 import { getSchoolName } from '@/utils/env';
+import { verifyAdminAccess, attachRefreshedToken } from '@/utils/serverAuth';
 
 const updateEstablishmentSchema = z.object({
   name: z.string().min(2, "Le nom de l'établissement doit comporter au moins 2 caractères"),
@@ -11,22 +10,11 @@ const updateEstablishmentSchema = z.object({
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
-    }
-
-    if (!session.isAdmin) {
+    const authCheck = await verifyAdminAccess();
+    if (!authCheck.isAuthorized) {
       return NextResponse.json(
-        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
-        { status: 403 }
+        { success: false, error: authCheck.error || 'Accès refusé : privilèges administrateur requis.' },
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -36,12 +24,14 @@ export async function GET() {
 
     const name = result.rows[0]?.value || getSchoolName();
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       settings: {
         name,
       },
     });
+
+    return attachRefreshedToken(response, authCheck.refreshedToken);
   } catch (err) {
     console.error('Erreur GET /api/settings/establishment:', err);
     return NextResponse.json(
@@ -53,23 +43,11 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
-    }
-
-    // Seul un administrateur peut modifier les paramètres de l'établissement
-    if (!session.isAdmin) {
+    const authCheck = await verifyAdminAccess();
+    if (!authCheck.isAuthorized || !authCheck.session) {
       return NextResponse.json(
-        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
-        { status: 403 }
+        { success: false, error: authCheck.error || 'Accès refusé : privilèges administrateur requis.' },
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -102,19 +80,21 @@ export async function PATCH(request: Request) {
     await query(
       'INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES ($1, $2, $3, $4)',
       [
-        session.sub,
+        authCheck.session.sub,
         'ESTABLISHMENT_NAME_UPDATED',
         JSON.stringify({ newName: name }),
         clientIp,
       ]
     );
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       settings: {
         name,
       },
     });
+
+    return attachRefreshedToken(response, authCheck.refreshedToken);
   } catch (err) {
     console.error('Erreur PATCH /api/settings/establishment:', err);
     return NextResponse.json(

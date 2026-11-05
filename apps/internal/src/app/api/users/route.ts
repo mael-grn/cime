@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { query } from '@/utils/db';
 import { User } from '@/models/User';
+import { verifyAdminAccess, attachRefreshedToken } from '@/utils/serverAuth';
 
 const createUserSchema = z.object({
   email: z.string().email('Format d’adresse email invalide'),
@@ -33,22 +32,11 @@ interface UserDbRow {
 
 export async function GET() {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
-    }
-
-    if (!session.isAdmin) {
+    const authCheck = await verifyAdminAccess();
+    if (!authCheck.isAuthorized) {
       return NextResponse.json(
-        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
-        { status: 403 }
+        { success: false, error: authCheck.error || 'Accès refusé : privilèges administrateur requis.' },
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -58,10 +46,12 @@ export async function GET() {
 
     const users = result.rows.map((row) => User.fromRow(row).toDTO());
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       data: users,
     });
+
+    return attachRefreshedToken(response, authCheck.refreshedToken);
   } catch (err) {
     console.error('Erreur GET /api/users:', err);
     return NextResponse.json(
@@ -73,18 +63,11 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session || !session.isAdmin) {
+    const authCheck = await verifyAdminAccess();
+    if (!authCheck.isAuthorized || !authCheck.session) {
       return NextResponse.json(
-        { success: false, error: 'Accès réservé aux administrateurs.' },
-        { status: 403 }
+        { success: false, error: authCheck.error || 'Accès réservé aux administrateurs.' },
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -163,20 +146,22 @@ export async function POST(request: Request) {
     await query(
       'INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES ($1, $2, $3, $4)',
       [
-        session.sub,
+        authCheck.session.sub,
         'USER_CREATED',
         JSON.stringify({ createdUserId: user.id, email: user.email, role: user.role, isAdmin: user.isAdmin }),
         clientIp,
       ]
     );
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         success: true,
         data: user.toDTO(),
       },
       { status: 201 }
     );
+
+    return attachRefreshedToken(response, authCheck.refreshedToken);
   } catch (err) {
     console.error('Erreur POST /api/users:', err);
     return NextResponse.json(

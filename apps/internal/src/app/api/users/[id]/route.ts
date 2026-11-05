@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
-import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { query } from '@/utils/db';
 import { User } from '@/models/User';
+import { verifyAdminAccess, verifyAuthSession, attachRefreshedToken } from '@/utils/serverAuth';
 
 const updateUserSchema = z.object({
   firstName: z.string().min(2, 'Le prénom doit comporter au moins 2 caractères').optional(),
@@ -37,16 +36,13 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const authCheck = await verifyAuthSession();
 
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Session invalide.' }, { status: 401 });
+    if (!authCheck.isAuthenticated) {
+      return NextResponse.json(
+        { success: false, error: authCheck.error || 'Non authentifié.' },
+        { status: authCheck.status || 401 }
+      );
     }
 
     const result = await query<UserDbRow>(
@@ -76,18 +72,12 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    const authCheck = await verifyAdminAccess();
 
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Non authentifié.' }, { status: 401 });
-    }
-
-    const session = await verifySessionToken(token);
-    if (!session || !session.isAdmin) {
+    if (!authCheck.isAuthorized || !authCheck.session) {
       return NextResponse.json(
-        { success: false, error: 'Accès refusé : privilèges administrateur requis.' },
-        { status: 403 }
+        { success: false, error: authCheck.error || 'Accès refusé : privilèges administrateur requis.' },
+        { status: authCheck.status || 403 }
       );
     }
 
@@ -193,7 +183,7 @@ export async function PATCH(
     await query(
       'INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES ($1, $2, $3, $4)',
       [
-        session.sub,
+        authCheck.session.sub,
         'USER_UPDATED',
         JSON.stringify({
           targetUserId: id,
@@ -208,10 +198,12 @@ export async function PATCH(
       ]
     );
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       data: updatedUser.toDTO(),
     });
+
+    return attachRefreshedToken(response, authCheck.refreshedToken);
   } catch (err) {
     console.error('Erreur PATCH /api/users/[id]:', err);
     return NextResponse.json(

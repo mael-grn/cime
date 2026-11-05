@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/utils/auth";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_COOKIE_OPTIONS,
+  createSessionToken,
+  verifySessionToken,
+} from "@/utils/auth";
 import { query } from "@/utils/db";
 import { User } from "@/models/User";
 
@@ -61,13 +66,39 @@ export async function GET() {
 
     const user = User.fromRow(userRow);
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         success: true,
         user: user.toDTO(),
       },
       { status: 200 },
     );
+
+    // Si les données de session JWT ne correspondent pas aux permissions réelles en DB
+    // (ex: isAdmin mis à jour, rôle changé), on rafraîchit automatiquement le cookie !
+    if (
+      payload.isAdmin !== user.isAdmin ||
+      payload.role !== user.role ||
+      payload.email !== user.email
+    ) {
+      try {
+        const refreshedToken = await createSessionToken({
+          userId: user.id,
+          email: user.email,
+          role: user.role,
+          isAdmin: user.isAdmin,
+        });
+        response.cookies.set(
+          SESSION_COOKIE_NAME,
+          refreshedToken,
+          SESSION_COOKIE_OPTIONS,
+        );
+      } catch {
+        // En cas d'erreur de signature, la réponse est tout de même transmise
+      }
+    }
+
+    return response;
   } catch (err) {
     console.error("Erreur API Auth Me:", err);
     return NextResponse.json(
