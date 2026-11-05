@@ -1,21 +1,30 @@
 import bcrypt from "bcryptjs";
 
-export type UserRole = "ADMIN" | "TEACHER" | "STUDENT" | "STAFF";
+export type UserRole =
+  | "DIRECTOR"
+  | "TEACHER"
+  | "COOK"
+  | "SECRETARY"
+  | "SUPERVISOR"
+  | "STAFF"
+  | "STUDENT"
+  | string;
 
 export type Permission =
   | "MANAGE_USERS"
   | "VIEW_USERS"
   | "MANAGE_COURSES"
   | "SUBMIT_GRADES"
-  | "VIEW_GRADES"
-  | "SYSTEM_SETTINGS";
+  | "VIEW_GRADES";
 
 export interface UserDTO {
   id: string;
   email: string;
   firstName: string;
   lastName: string;
-  role: UserRole;
+  role: string;
+  roleLabel?: string;
+  isAdmin: boolean;
   isActive: boolean;
   lastLoginAt?: string;
   createdAt: string;
@@ -26,11 +35,14 @@ export interface CreateUserInput {
   passwordHash: string;
   firstName: string;
   lastName: string;
-  role?: UserRole;
+  role?: string;
+  isAdmin?: boolean;
 }
 
 /**
  * Modèle POO représentant un utilisateur interne de l'école (Intranet / ERP).
+ * - Chaque utilisateur a un rôle métier dans l'établissement (prof, directrice, cuisinier, etc.).
+ * - Le titre d'administrateur est un toggle indépendant conférant les droits d'administration.
  * Encapsule l'état sensible (mot de passe haché) et intègre le contrôle d'accès RBAC
  * ainsi que la protection contre les attaques par force brute.
  */
@@ -40,37 +52,43 @@ export class User {
   private _passwordHash?: string;
   private _firstName: string;
   private _lastName: string;
-  private _role: UserRole;
+  private _role: string;
+  private _isAdmin: boolean;
   private _isActive: boolean;
   private _lastLoginAt?: Date;
   private readonly _createdAt: Date;
   private _failedAttempts: number;
   private _lockedUntil?: Date;
+  private _roleLabel?: string;
 
   constructor(
     id: string,
     email: string,
     firstName: string,
     lastName: string,
-    role: UserRole = "STUDENT",
+    role: string = "TEACHER",
+    isAdmin: boolean = false,
     isActive: boolean = true,
     passwordHash?: string,
     lastLoginAt?: Date,
     createdAt: Date = new Date(),
     failedAttempts: number = 0,
     lockedUntil?: Date,
+    roleLabel?: string,
   ) {
     this._id = id;
-    this._email = email.trim().toLowerCase();
-    this._firstName = firstName.trim();
-    this._lastName = lastName.trim();
+    this._email = email;
+    this._firstName = firstName;
+    this._lastName = lastName;
     this._role = role;
+    this._isAdmin = isAdmin;
     this._isActive = isActive;
     this._passwordHash = passwordHash;
     this._lastLoginAt = lastLoginAt;
     this._createdAt = createdAt;
     this._failedAttempts = failedAttempts;
     this._lockedUntil = lockedUntil;
+    this._roleLabel = roleLabel;
   }
 
   public get id(): string {
@@ -89,8 +107,27 @@ export class User {
     return this._lastName;
   }
 
-  public get role(): UserRole {
+  public get role(): string {
     return this._role;
+  }
+
+  public get roleLabel(): string {
+    return this._roleLabel || this._role;
+  }
+
+  public setRole(role: string, label?: string): void {
+    this._role = role;
+    if (label) {
+      this._roleLabel = label;
+    }
+  }
+
+  public get isAdmin(): boolean {
+    return this._isAdmin;
+  }
+
+  public setAdmin(isAdmin: boolean): void {
+    this._isAdmin = isAdmin;
   }
 
   public get isActive(): boolean {
@@ -150,16 +187,20 @@ export class User {
   }
 
   /**
-   * Vérifie si l'utilisateur possède une permission donnée selon son rôle (RBAC).
+   * Vérifie si l'utilisateur possède une permission donnée selon son rôle métier et son statut administrateur.
    */
   public hasPermission(permission: Permission): boolean {
     if (!this._isActive || this.isLocked()) {
       return false;
     }
 
+    // Le titre d'administrateur confère l'ensemble des privilèges d'administration
+    if (this._isAdmin) {
+      return true;
+    }
+
     switch (this._role) {
-      case "ADMIN":
-        return true;
+      case "DIRECTOR":
       case "TEACHER":
         return [
           "VIEW_USERS",
@@ -167,8 +208,11 @@ export class User {
           "SUBMIT_GRADES",
           "VIEW_GRADES",
         ].includes(permission);
+      case "COOK":
       case "STAFF":
-        return ["VIEW_USERS", "MANAGE_COURSES"].includes(permission);
+      case "SECRETARY":
+      case "SUPERVISOR":
+        return ["VIEW_USERS"].includes(permission);
       case "STUDENT":
         return ["VIEW_GRADES"].includes(permission);
       default:
@@ -233,6 +277,20 @@ export class User {
   }
 
   /**
+   * Met à jour le profil de l'utilisateur (autorisé uniquement pour les administrateurs).
+   */
+  public updateProfile(
+    firstName: string,
+    lastName: string,
+    email: string,
+  ): { isValid: boolean; errors: string[] } {
+    this._firstName = firstName.trim();
+    this._lastName = lastName.trim();
+    this._email = email.trim().toLowerCase();
+    return this.validate();
+  }
+
+  /**
    * Valide les invariants de l'entité utilisateur.
    */
   public validate(): { isValid: boolean; errors: string[] } {
@@ -265,6 +323,8 @@ export class User {
       firstName: this._firstName,
       lastName: this._lastName,
       role: this._role,
+      roleLabel: this._roleLabel,
+      isAdmin: this._isAdmin,
       isActive: this._isActive,
       lastLoginAt: this._lastLoginAt?.toISOString(),
       createdAt: this._createdAt.toISOString(),
@@ -285,10 +345,14 @@ export class User {
       dto.firstName,
       dto.lastName,
       dto.role,
+      dto.isAdmin,
       dto.isActive,
       undefined,
       dto.lastLoginAt ? new Date(dto.lastLoginAt) : undefined,
       new Date(dto.createdAt),
+      0,
+      undefined,
+      dto.roleLabel,
     );
   }
 
@@ -300,13 +364,15 @@ export class User {
     email: string;
     first_name: string;
     last_name: string;
-    role: UserRole;
+    role: string;
+    is_admin?: boolean;
     is_active: boolean;
     password_hash?: string;
     last_login_at?: Date | string | null;
     created_at: Date | string;
     failed_attempts?: number;
     locked_until?: Date | string | null;
+    role_label?: string;
   }): User {
     return new User(
       row.id,
@@ -314,12 +380,14 @@ export class User {
       row.first_name,
       row.last_name,
       row.role,
+      Boolean(row.is_admin),
       row.is_active,
       row.password_hash,
       row.last_login_at ? new Date(row.last_login_at) : undefined,
       new Date(row.created_at),
       row.failed_attempts || 0,
       row.locked_until ? new Date(row.locked_until) : undefined,
+      row.role_label,
     );
   }
 }

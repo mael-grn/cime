@@ -12,8 +12,9 @@ describe("User Model Authentication & Brute Force Protection", () => {
       "test@ecole.fr",
       "Test",
       "User",
-      "ADMIN",
-      true,
+      "DIRECTOR",
+      true, // isAdmin
+      true, // isActive
       hash,
     );
 
@@ -31,6 +32,7 @@ describe("User Model Authentication & Brute Force Protection", () => {
       "Alex",
       "Dupont",
       "STUDENT",
+      false,
     );
 
     expect(user.isLocked()).toBe(false);
@@ -65,7 +67,8 @@ describe("User Model Authentication & Brute Force Protection", () => {
       email: "db@ecole.fr",
       first_name: "Database",
       last_name: "Row",
-      role: "ADMIN" as const,
+      role: "DIRECTOR",
+      is_admin: true,
       is_active: true,
       password_hash: "$2a$12$somehash",
       last_login_at: new Date("2026-01-01T00:00:00Z"),
@@ -77,6 +80,8 @@ describe("User Model Authentication & Brute Force Protection", () => {
     const user = User.fromRow(row);
     expect(user.id).toBe("usr-db-1");
     expect(user.email).toBe("db@ecole.fr");
+    expect(user.role).toBe("DIRECTOR");
+    expect(user.isAdmin).toBe(true);
     expect(user.failedAttempts).toBe(2);
     expect(user.isLocked()).toBe(false);
   });

@@ -1,7 +1,6 @@
 import { SignJWT } from "jose/jwt/sign";
 import { jwtVerify } from "jose/jwt/verify";
 import type { JWTPayload } from "jose";
-import type { UserRole } from "@/models/User";
 
 export const SESSION_COOKIE_NAME = "cime_session";
 const DEFAULT_SECRET = "cime-dev-super-secure-key-at-least-32-chars-long";
@@ -30,7 +29,8 @@ async function getJwtSecretKey(): Promise<CryptoKey> {
 export interface SessionPayload extends JWTPayload {
   sub: string;
   email: string;
-  role: UserRole;
+  role: string;
+  isAdmin: boolean;
 }
 
 /**
@@ -39,12 +39,14 @@ export interface SessionPayload extends JWTPayload {
 export async function createSessionToken(payload: {
   userId: string;
   email: string;
-  role: UserRole;
+  role: string;
+  isAdmin: boolean;
 }): Promise<string> {
   const secretKey = await getJwtSecretKey();
   return new SignJWT({
     email: payload.email,
     role: payload.role,
+    isAdmin: payload.isAdmin,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)
@@ -65,27 +67,29 @@ export async function verifySessionToken(
       algorithms: ["HS256"],
     });
 
-    if (
-      !payload.sub ||
-      typeof payload.email !== "string" ||
-      typeof payload.role !== "string"
-    ) {
+    if (!payload.sub || typeof payload.email !== "string" || typeof payload.role !== "string") {
       return null;
     }
 
-    return payload as SessionPayload;
+    return {
+      ...payload,
+      sub: payload.sub,
+      email: payload.email,
+      role: payload.role,
+      isAdmin: Boolean(payload.isAdmin),
+    };
   } catch {
     return null;
   }
 }
 
 /**
- * Options standardisées et sécurisées pour les cookies de session HTTP.
+ * Configuration des cookies sécurisés httpOnly.
  */
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: 60 * 60 * 24 * 7, // 7 jours
+  maxAge: 7 * 24 * 60 * 60, // 7 jours en secondes
 };

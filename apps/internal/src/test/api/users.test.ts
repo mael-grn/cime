@@ -15,16 +15,18 @@ describe('API Route /api/users', () => {
     for (const user of json.data) {
       expect(user).not.toHaveProperty('passwordHash');
       expect(user).not.toHaveProperty('password');
+      expect(user).toHaveProperty('isAdmin');
     }
   });
 
-  it('creates an user with valid parameters (HTTP 201)', async () => {
-    const uniqueEmail = `test.unique.${Date.now()}@ecole.fr`;
+  it('creates an user with valid parameters and independent admin toggle (HTTP 201)', async () => {
+    const uniqueEmail = `test.cuisinier.${Date.now()}@ecole.fr`;
     const payload = {
       email: uniqueEmail,
-      firstName: 'Maxime',
-      lastName: 'Dupuis',
-      role: 'TEACHER',
+      firstName: 'Pierre',
+      lastName: 'Gagnaire',
+      role: 'COOK',
+      isAdmin: true,
     };
 
     const request = new Request('http://localhost:3001/api/users', {
@@ -36,10 +38,14 @@ describe('API Route /api/users', () => {
     const response = await POST(request);
     expect(response.status).toBe(201);
 
-    const json = (await response.json()) as { success: boolean; data: { email: string; role: string } };
+    const json = (await response.json()) as {
+      success: boolean;
+      data: { email: string; role: string; isAdmin: boolean };
+    };
     expect(json.success).toBe(true);
     expect(json.data.email).toBe(uniqueEmail);
-    expect(json.data.role).toBe('TEACHER');
+    expect(json.data.role).toBe('COOK');
+    expect(json.data.isAdmin).toBe(true);
   });
 
   it('rejects an invalid payload with malformed email (HTTP 400)', async () => {
@@ -47,7 +53,8 @@ describe('API Route /api/users', () => {
       email: 'bad-email',
       firstName: 'M',
       lastName: 'D',
-      role: 'ADMIN',
+      role: 'TEACHER',
+      isAdmin: false,
     };
 
     const request = new Request('http://localhost:3001/api/users', {

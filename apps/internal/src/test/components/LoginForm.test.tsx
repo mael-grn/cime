@@ -44,7 +44,7 @@ describe("LoginForm Component", () => {
   });
 
   it("submits credentials and redirects to /secure on success", async () => {
-    const mockUser = new User("usr-1", "admin@ecole.fr", "Ad", "Min", "ADMIN");
+    const mockUser = new User("usr-1", "admin@ecole.fr", "Ad", "Min", "DIRECTOR", true);
     vi.mocked(userService.login).mockResolvedValueOnce(mockUser);
 
     render(<LoginForm />);

@@ -7,11 +7,12 @@ import {
 } from "@/utils/auth";
 
 describe("Auth Utilities & Security", () => {
-  it("creates and successfully verifies a valid signed JWT session token", async () => {
+  it("creates and successfully verifies a valid signed JWT session token with independent admin flag", async () => {
     const payload = {
       userId: "usr-12345",
       email: "maelgarnier5@gmail.com",
-      role: "ADMIN" as const,
+      role: "DIRECTOR",
+      isAdmin: true,
     };
 
     const token = await createSessionToken(payload);
@@ -22,14 +23,16 @@ describe("Auth Utilities & Security", () => {
     expect(verified).not.toBeNull();
     expect(verified?.sub).toBe("usr-12345");
     expect(verified?.email).toBe("maelgarnier5@gmail.com");
-    expect(verified?.role).toBe("ADMIN");
+    expect(verified?.role).toBe("DIRECTOR");
+    expect(verified?.isAdmin).toBe(true);
   });
 
   it("rejects an invalid or tampered token", async () => {
     const payload = {
       userId: "usr-12345",
       email: "maelgarnier5@gmail.com",
-      role: "ADMIN" as const,
+      role: "TEACHER",
+      isAdmin: false,
     };
 
     const token = await createSessionToken(payload);

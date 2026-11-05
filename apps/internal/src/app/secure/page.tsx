@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { getSchoolName } from "@/utils/env";
+import type { Metadata } from 'next';
+import { getSchoolName } from '@/utils/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function SecureDashboardPage() {
-  // Page blanche temporaire selon les spécifications
-  return <div className="min-h-screen bg-surface" />;
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="font-titre text-section text-encre">Tableau de bord</h1>
+    </div>
+  );
 }

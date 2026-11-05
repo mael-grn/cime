@@ -2,17 +2,19 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/utils/auth";
 import { query } from "@/utils/db";
-import { User, type UserRole } from "@/models/User";
+import { User } from "@/models/User";
 
 interface UserDbRow {
   id: string;
   email: string;
   first_name: string;
   last_name: string;
-  role: UserRole;
+  role: string;
+  is_admin: boolean;
   is_active: boolean;
   last_login_at: Date | null;
   created_at: Date;
+  role_label?: string;
 }
 
 export async function GET() {
@@ -42,7 +44,7 @@ export async function GET() {
     }
 
     const result = await query<UserDbRow>(
-      "SELECT id, email, first_name, last_name, role, is_active, last_login_at, created_at FROM users WHERE id = $1 LIMIT 1",
+      "SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1",
       [payload.sub],
     );
 
@@ -67,7 +69,7 @@ export async function GET() {
       { status: 200 },
     );
   } catch (err) {
-    console.error("Erreur API Me:", err);
+    console.error("Erreur API Auth Me:", err);
     return NextResponse.json(
       {
         success: false,

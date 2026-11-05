@@ -2,34 +2,54 @@ import { describe, it, expect } from 'vitest';
 import { User } from '@/models/User';
 
 describe('User POO Model', () => {
-  it('instantiates correctly and provides full name', () => {
-    const user = new User(
+  it('instantiates correctly and provides full name and independent admin status', () => {
+    // Une directrice avec titre administrateur
+    const directorAdmin = new User(
       'usr-1',
       'sophie.martin@ecole.fr',
       'Sophie',
       'Martin',
-      'ADMIN'
+      'DIRECTOR',
+      true // isAdmin
     );
 
-    expect(user.id).toBe('usr-1');
-    expect(user.email).toBe('sophie.martin@ecole.fr');
-    expect(user.getFullName()).toBe('Sophie Martin');
-    expect(user.role).toBe('ADMIN');
-    expect(user.isActive).toBe(true);
+    expect(directorAdmin.id).toBe('usr-1');
+    expect(directorAdmin.email).toBe('sophie.martin@ecole.fr');
+    expect(directorAdmin.getFullName()).toBe('Sophie Martin');
+    expect(directorAdmin.role).toBe('DIRECTOR');
+    expect(directorAdmin.isAdmin).toBe(true);
+    expect(directorAdmin.isActive).toBe(true);
   });
 
-  it('evaluates RBAC permissions strictly according to role', () => {
-    const admin = new User('usr-1', 'admin@ecole.fr', 'Ad', 'Min', 'ADMIN');
-    const teacher = new User('usr-2', 'prof@ecole.fr', 'Jean', 'Prof', 'TEACHER');
-    const student = new User('usr-3', 'etu@ecole.fr', 'Alice', 'Etu', 'STUDENT');
+  it('supports any school role with independent admin toggle (e.g. cook with admin rights)', () => {
+    // Un cuisinier avec le titre d'administrateur
+    const cookAdmin = new User('usr-cook', 'chef@ecole.fr', 'Pierre', 'Gagnaire', 'COOK', true);
+    // Un enseignant sans titre d'administrateur
+    const teacherStandard = new User('usr-prof', 'prof@ecole.fr', 'Jean', 'Prof', 'TEACHER', false);
 
-    // Admin has all permissions
-    expect(admin.hasPermission('MANAGE_USERS')).toBe(true);
-    expect(admin.hasPermission('SYSTEM_SETTINGS')).toBe(true);
+    expect(cookAdmin.role).toBe('COOK');
+    expect(cookAdmin.isAdmin).toBe(true);
+    // Le titre d'administrateur confère la gestion des utilisateurs peu importe son rôle métier
+    expect(cookAdmin.hasPermission('MANAGE_USERS')).toBe(true);
 
-    // Teacher has grade and course permissions, but not user management
-    expect(teacher.hasPermission('SUBMIT_GRADES')).toBe(true);
-    expect(teacher.hasPermission('MANAGE_USERS')).toBe(false);
+    expect(teacherStandard.role).toBe('TEACHER');
+    expect(teacherStandard.isAdmin).toBe(false);
+    expect(teacherStandard.hasPermission('MANAGE_USERS')).toBe(false);
+    expect(teacherStandard.hasPermission('SUBMIT_GRADES')).toBe(true);
+  });
+
+  it('evaluates RBAC permissions strictly according to role and admin toggle', () => {
+    const adminTeacher = new User('usr-1', 'admin@ecole.fr', 'Ad', 'Min', 'TEACHER', true);
+    const standardTeacher = new User('usr-2', 'prof@ecole.fr', 'Jean', 'Prof', 'TEACHER', false);
+    const student = new User('usr-3', 'etu@ecole.fr', 'Alice', 'Etu', 'STUDENT', false);
+
+    // Admin teacher has all permissions thanks to admin toggle
+    expect(adminTeacher.hasPermission('MANAGE_USERS')).toBe(true);
+    expect(adminTeacher.hasPermission('VIEW_USERS')).toBe(true);
+
+    // Standard teacher has grade and course permissions, but not user management
+    expect(standardTeacher.hasPermission('SUBMIT_GRADES')).toBe(true);
+    expect(standardTeacher.hasPermission('MANAGE_USERS')).toBe(false);
 
     // Student can only view grades
     expect(student.hasPermission('VIEW_GRADES')).toBe(true);
@@ -37,7 +57,7 @@ describe('User POO Model', () => {
   });
 
   it('denies all permissions when user is deactivated', () => {
-    const admin = new User('usr-1', 'admin@ecole.fr', 'Ad', 'Min', 'ADMIN');
+    const admin = new User('usr-1', 'admin@ecole.fr', 'Ad', 'Min', 'DIRECTOR', true);
     admin.deactivate();
 
     expect(admin.isActive).toBe(false);
@@ -49,7 +69,7 @@ describe('User POO Model', () => {
   });
 
   it('records login timestamp', () => {
-    const user = new User('usr-1', 'test@ecole.fr', 'Test', 'User', 'STUDENT');
+    const user = new User('usr-1', 'test@ecole.fr', 'Test', 'User', 'STUDENT', false);
     expect(user.lastLoginAt).toBeUndefined();
 
     const loginDate = new Date('2026-09-01T10:00:00Z');
@@ -63,14 +83,17 @@ describe('User POO Model', () => {
       'secret@ecole.fr',
       'Agent',
       'Secret',
-      'ADMIN',
-      true,
+      'DIRECTOR',
+      true, // isAdmin
+      true, // isActive
       '$2b$12$SUPER_SECRET_HASH_DO_NOT_EXPOSE'
     );
 
     const dto = user.toDTO();
     expect(dto.id).toBe('usr-secret');
     expect(dto.email).toBe('secret@ecole.fr');
+    expect(dto.role).toBe('DIRECTOR');
+    expect(dto.isAdmin).toBe(true);
     // Ensure the hash is NOT exposed in the DTO
     expect('passwordHash' in dto).toBe(false);
   });
@@ -81,7 +104,8 @@ describe('User POO Model', () => {
       'auth@ecole.fr',
       'Auth',
       'User',
-      'ADMIN',
+      'TEACHER',
+      false,
       true,
       'hashed_secret_123'
     );

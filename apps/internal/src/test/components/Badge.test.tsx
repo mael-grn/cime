@@ -3,19 +3,24 @@ import { render, screen } from '@testing-library/react';
 import { Badge } from '@/components/ui/Badge';
 
 describe('Badge Component', () => {
-  it('renders translated label for ADMIN role', () => {
-    render(<Badge role="ADMIN" />);
-    expect(screen.getByText('Administrateur')).toBeInTheDocument();
+  it('renders translated label for DIRECTOR role', () => {
+    render(<Badge role="DIRECTOR" />);
+    expect(screen.getByText('Direction')).toBeInTheDocument();
   });
 
   it('renders translated label for TEACHER role', () => {
     render(<Badge role="TEACHER" />);
-    expect(screen.getByText('Formateur')).toBeInTheDocument();
+    expect(screen.getByText('Enseignant')).toBeInTheDocument();
   });
 
-  it('renders translated label for STUDENT role', () => {
-    render(<Badge role="STUDENT" />);
-    expect(screen.getByText('Étudiant')).toBeInTheDocument();
+  it('renders translated label for COOK role', () => {
+    render(<Badge role="COOK" />);
+    expect(screen.getByText('Cuisinier')).toBeInTheDocument();
+  });
+
+  it('renders administrator badge when isAdmin is true', () => {
+    render(<Badge isAdmin={true} />);
+    expect(screen.getByText('Administrateur')).toBeInTheDocument();
   });
 
   it('renders custom label and variant', () => {

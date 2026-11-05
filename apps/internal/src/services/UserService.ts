@@ -1,4 +1,4 @@
-import { User, type UserDTO, type UserRole } from "@/models/User";
+import { User, type UserDTO } from "@/models/User";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -12,7 +12,8 @@ export interface CreateUserPayload {
   email: string;
   firstName: string;
   lastName: string;
-  role: UserRole;
+  role: string;
+  isAdmin?: boolean;
 }
 
 export interface LoginPayload {
@@ -100,6 +101,32 @@ export class UserService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Met à jour le profil de l'utilisateur connecté (seul un ADMIN a les droits d'édition).
+   */
+  public async updateProfile(payload: { firstName: string; lastName: string; email: string }): Promise<User> {
+    const response = await fetch(`${this.baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const result = (await response.json()) as ApiResponse<UserDTO>;
+
+    if (!response.ok || !result.success || !result.user) {
+      const errorMsg =
+        result.error ||
+        (result.errors && result.errors.length > 0
+          ? result.errors.join(', ')
+          : 'Erreur lors de la mise à jour du profil.');
+      throw new Error(errorMsg);
+    }
+
+    return User.fromDTO(result.user);
   }
 
   /**

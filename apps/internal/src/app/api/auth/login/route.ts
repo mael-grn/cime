@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { query } from "@/utils/db";
-import { User, type UserRole } from "@/models/User";
+import { User } from "@/models/User";
 import {
   createSessionToken,
   SESSION_COOKIE_NAME,
@@ -19,12 +19,14 @@ interface UserDbRow {
   password_hash: string;
   first_name: string;
   last_name: string;
-  role: UserRole;
+  role: string;
+  is_admin: boolean;
   is_active: boolean;
   failed_attempts: number;
   locked_until: Date | null;
   last_login_at: Date | null;
   created_at: Date;
+  role_label?: string;
 }
 
 export async function POST(request: Request) {
@@ -48,9 +50,9 @@ export async function POST(request: Request) {
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       "unknown";
 
-    // Recherche de l'utilisateur par requête strictement paramétrée
+    // Recherche de l'utilisateur par requête strictement paramétrée avec jointure sur les rôles
     const userResult = await query<UserDbRow>(
-      "SELECT id, email, password_hash, first_name, last_name, role, is_active, failed_attempts, locked_until, last_login_at, created_at FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1",
+      "SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.failed_attempts, u.locked_until, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE LOWER(u.email) = LOWER($1) LIMIT 1",
       [email],
     );
 
@@ -139,7 +141,12 @@ export async function POST(request: Request) {
     // Journalisation d'audit de sécurité
     await query(
       "INSERT INTO audit_logs (user_id, action, details, ip_address) VALUES ($1, $2, $3, $4)",
-      [user.id, "LOGIN_SUCCESS", JSON.stringify({ role: user.role }), clientIp],
+      [
+        user.id,
+        "LOGIN_SUCCESS",
+        JSON.stringify({ role: user.role, isAdmin: user.isAdmin }),
+        clientIp,
+      ],
     );
 
     // Génération du token JWT sécurisé
@@ -147,6 +154,7 @@ export async function POST(request: Request) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      isAdmin: user.isAdmin,
     });
 
     // Construction de la réponse avec cookie sécurisé httpOnly

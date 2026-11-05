@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { userService } from '@/services/UserService';
-import type { UserRole, User } from '@/models/User';
+import type { User } from '@/models/User';
 import { Button } from '@/components/ui/Button';
 
 interface UserFormProps {
@@ -14,7 +14,8 @@ export function UserForm({ onUserCreated }: UserFormProps) {
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [role, setRole] = useState<UserRole>('STUDENT');
+  const [role, setRole] = useState('TEACHER');
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -32,13 +33,15 @@ export function UserForm({ onUserCreated }: UserFormProps) {
         firstName,
         lastName,
         role,
+        isAdmin,
       });
 
       setSuccess(true);
       setEmail('');
       setFirstName('');
       setLastName('');
-      setRole('STUDENT');
+      setRole('TEACHER');
+      setIsAdmin(false);
 
       if (onUserCreated) {
         onUserCreated(newUser);
@@ -55,11 +58,13 @@ export function UserForm({ onUserCreated }: UserFormProps) {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
-      <h3 className="text-base font-semibold text-slate-900 mb-1">Ajouter un Utilisateur</h3>
-      <p className="text-xs text-slate-500 mb-5">
-        Création d’un compte avec attribution immédiate de rôle et droits d’accès.
-      </p>
+    <div className="bg-surface rounded-xl ring-2 ring-inset ring-trait p-6 flex flex-col gap-4">
+      <div>
+        <h3 className="font-titre text-section text-encre">Ajouter un Utilisateur</h3>
+        <p className="text-mini text-encre-2">
+          Création d’un compte avec attribution d’un rôle métier et statut administrateur optionnel.
+        </p>
+      </div>
 
       <AnimatePresence>
         {success && (
@@ -67,9 +72,9 @@ export function UserForm({ onUserCreated }: UserFormProps) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs"
+            className="p-3 rounded-m bg-menthe text-sur-menthe text-mini font-bold"
           >
-            ✓ Utilisateur créé avec succès.
+            Utilisateur créé avec succès.
           </motion.div>
         )}
 
@@ -78,17 +83,18 @@ export function UserForm({ onUserCreated }: UserFormProps) {
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs"
+            className="p-3 rounded-m bg-rose text-sur-rose text-mini font-bold"
+            role="alert"
           >
-            ✕ {error}
+            {error}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="userFirstName" className="block text-xs font-medium text-slate-700 mb-1">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="userFirstName" className="text-etiquette text-encre-2">
               Prénom *
             </label>
             <input
@@ -98,12 +104,12 @@ export function UserForm({ onUserCreated }: UserFormProps) {
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="Claire"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
             />
           </div>
 
-          <div>
-            <label htmlFor="userLastName" className="block text-xs font-medium text-slate-700 mb-1">
+          <div className="flex flex-col gap-1">
+            <label htmlFor="userLastName" className="text-etiquette text-encre-2">
               Nom *
             </label>
             <input
@@ -113,14 +119,14 @@ export function UserForm({ onUserCreated }: UserFormProps) {
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="Leroy"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+              className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
             />
           </div>
         </div>
 
-        <div>
-          <label htmlFor="userEmail" className="block text-xs font-medium text-slate-700 mb-1">
-            Email professionnel / institutionnel *
+        <div className="flex flex-col gap-1">
+          <label htmlFor="userEmail" className="text-etiquette text-encre-2">
+            Email professionnel *
           </label>
           <input
             id="userEmail"
@@ -129,28 +135,47 @@ export function UserForm({ onUserCreated }: UserFormProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="claire.leroy@ecole.fr"
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
           />
         </div>
 
-        <div>
-          <label htmlFor="userRole" className="block text-xs font-medium text-slate-700 mb-1">
-            Rôle applicatif (RBAC) *
+        <div className="flex flex-col gap-1">
+          <label htmlFor="userRole" className="text-etiquette text-encre-2">
+            Rôle métier dans l'établissement *
           </label>
           <select
             id="userRole"
             value={role}
-            onChange={(e) => setRole(e.target.value as UserRole)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 bg-white"
+            onChange={(e) => setRole(e.target.value)}
+            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
           >
-            <option value="STUDENT">Étudiant</option>
-            <option value="TEACHER">Formateur / Enseignant</option>
-            <option value="ADMIN">Administrateur</option>
-            <option value="STAFF">Personnel administratif</option>
+            <option value="DIRECTOR">Direction (Directeur / Directrice)</option>
+            <option value="TEACHER">Enseignant / Formateur</option>
+            <option value="COOK">Cuisinier / Restauration</option>
+            <option value="SECRETARY">Secrétaire / Accueil</option>
+            <option value="SUPERVISOR">Vie scolaire / Surveillant</option>
+            <option value="STAFF">Personnel administratif / technique</option>
+            <option value="STUDENT">Élève / Étudiant</option>
           </select>
         </div>
 
-        <Button type="submit" disabled={loading} className="w-full">
+        {/* Toggle Titre Administrateur (indépendant du rôle) */}
+        <label className="flex items-center gap-3 p-3 rounded-champ bg-surface-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={isAdmin}
+            onChange={(e) => setIsAdmin(e.target.checked)}
+            className="size-5 rounded-s accent-primaire cursor-pointer"
+          />
+          <div className="flex flex-col">
+            <span className="text-bouton font-bold text-encre">Titre d'administrateur</span>
+            <span className="text-mini text-encre-2">
+              Confère les droits de gestion et de configuration globale, indépendamment du rôle métier.
+            </span>
+          </div>
+        </label>
+
+        <Button type="submit" disabled={loading} variant="primary">
           {loading ? 'Création en cours...' : 'Enregistrer le compte'}
         </Button>
       </form>

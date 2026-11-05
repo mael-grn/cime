@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { User, type UserRole } from '@/models/User';
+import { User } from '@/models/User';
 
 const createUserSchema = z.object({
   email: z.string().email('Format d’adresse email invalide'),
   firstName: z.string().min(2, 'Le prénom doit contenir au moins 2 caractères'),
   lastName: z.string().min(2, 'Le nom doit contenir au moins 2 caractères'),
-  role: z.enum(['ADMIN', 'TEACHER', 'STUDENT', 'STAFF']),
+  role: z.string().min(1, 'Le rôle est obligatoire'),
+  isAdmin: z.boolean().default(false),
 });
 
 // Mock initial des utilisateurs pour le démarrage / démo
@@ -16,7 +17,8 @@ const initialUsers: User[] = [
     'direction@ecole.fr',
     'Hélène',
     'Vasseur',
-    'ADMIN',
+    'DIRECTOR',
+    true, // Administrateur
     true,
     '$2b$12$eX4mpL3HashD1r3ct10nS3cur3'
   ),
@@ -26,15 +28,27 @@ const initialUsers: User[] = [
     'Marc',
     'Dubois',
     'TEACHER',
+    false, // Non administrateur
     true,
     '$2b$12$eX4mpL3HashPr0f14S3cur3'
   ),
   new User(
     'usr-003',
+    'cuisinier@ecole.fr',
+    'Pierre',
+    'Gagnaire',
+    'COOK',
+    false, // Non administrateur
+    true,
+    '$2b$12$eX4mpL3HashCuisin13rS3cur3'
+  ),
+  new User(
+    'usr-004',
     'etudiant.1@ecole.fr',
     'Léa',
     'Moreau',
     'STUDENT',
+    false, // Non administrateur
     true,
     '$2b$12$eX4mpL3HashEtud14ntS3cur3'
   ),
@@ -78,7 +92,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, firstName, lastName, role } = parseResult.data;
+    const { email, firstName, lastName, role, isAdmin } = parseResult.data;
 
     // Vérification d'unicité
     const existing = initialUsers.find((u) => u.email.toLowerCase() === email.toLowerCase());
@@ -98,23 +112,10 @@ export async function POST(request: Request) {
       email,
       firstName,
       lastName,
-      role as UserRole,
-      true,
-      '$2b$12$GeneratedTempHashForNewAccount'
+      role,
+      isAdmin,
+      true
     );
-
-    // Validation métier via le modèle
-    const validation = newUser.validate();
-    if (!validation.isValid) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Règles métier non respectées',
-          errors: validation.errors,
-        },
-        { status: 422 }
-      );
-    }
 
     initialUsers.push(newUser);
 
@@ -129,7 +130,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Erreur interne du serveur lors de la création de l’utilisateur.',
+        error: 'Erreur lors de la création de l’utilisateur.',
       },
       { status: 500 }
     );

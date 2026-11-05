@@ -1,58 +1,136 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { motion } from 'framer-motion';
+import { LayoutDashboard, Settings } from 'lucide-react';
+import { ProfileModal } from '@/components/profile/ProfileModal';
+import { forme, type NomForme } from '@/utils/formes';
+import type { UserDTO } from '@/models/User';
 
-interface SidebarProps {
-  schoolName: string;
+export interface SidebarProps {
+  user: UserDTO;
 }
 
-const navItems = [
-  { label: 'Tableau de bord', href: '/', icon: '📊', active: true },
-  { label: 'Utilisateurs & Rôles', href: '#users', icon: '👥' },
-  { label: 'Formations & Modules', href: '#courses', icon: '📚' },
-  { label: 'Notes & Évaluations', href: '#grades', icon: '📝' },
-  { label: 'Paramètres Établissement', href: '#settings', icon: '⚙️' },
-];
+export function Sidebar({ user }: SidebarProps) {
+  const pathname = usePathname();
+  const [currentUser, setCurrentUser] = useState<UserDTO>(user);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-export function Sidebar({ schoolName }: SidebarProps) {
+  // Initiales de l'utilisateur
+  const initials = `${currentUser.firstName.charAt(0)}${currentUser.lastName.charAt(0)}`.toUpperCase();
+
+  // Ton et forme M3 Expressive selon le rôle métier de l'utilisateur
+  const roleConfig: Record<string, { tonFond: string; tonEncre: string; tonFill: string; forme: NomForme }> = {
+    DIRECTOR: { tonFond: 'bg-lilas', tonEncre: 'text-sur-lilas', tonFill: 'fill-lilas', forme: 'cookie9' },
+    TEACHER: { tonFond: 'bg-ciel', tonEncre: 'text-sur-ciel', tonFill: 'fill-ciel', forme: 'fleur' },
+    COOK: { tonFond: 'bg-peche', tonEncre: 'text-sur-peche', tonFill: 'fill-peche', forme: 'cookie4' },
+    SECRETARY: { tonFond: 'bg-citron', tonEncre: 'text-sur-citron', tonFill: 'fill-citron', forme: 'pentagone' },
+    SUPERVISOR: { tonFond: 'bg-ciel', tonEncre: 'text-sur-ciel', tonFill: 'fill-ciel', forme: 'soleil' },
+    STAFF: { tonFond: 'bg-peche', tonEncre: 'text-sur-peche', tonFill: 'fill-peche', forme: 'pentagone' },
+    STUDENT: { tonFond: 'bg-menthe', tonEncre: 'text-sur-menthe', tonFill: 'fill-menthe', forme: 'trefle' },
+    ADMIN: { tonFond: 'bg-lilas', tonEncre: 'text-sur-lilas', tonFill: 'fill-lilas', forme: 'cookie9' },
+  };
+
+  const config = roleConfig[currentUser.role] || roleConfig.STUDENT!;
+
+  const isDashboardActive = pathname === '/secure';
+  const isSettingsActive = pathname.startsWith('/secure/settings');
+
   return (
-    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0 min-h-screen">
-      <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-800">
-        <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">
-          {schoolName.charAt(0)}
-        </div>
-        <div className="overflow-hidden">
-          <p className="font-bold text-sm text-white truncate tracking-tight">{schoolName}</p>
-          <span className="text-[10px] text-indigo-400 font-medium">ERP & Intranet</span>
-        </div>
-      </div>
+    <>
+      <aside
+        aria-label="Menu latéral"
+        className="w-20 md:w-24 shrink-0 min-h-screen bg-surface border-r border-trait flex flex-col items-center justify-between py-6 z-20"
+      >
+        {/* TOUT EN HAUT : Photo de profil / Avatar cliquable */}
+        <div className="flex flex-col items-center gap-6">
+          <motion.button
+            type="button"
+            onClick={() => setIsProfileOpen(true)}
+            aria-label={`Profil de ${currentUser.firstName} ${currentUser.lastName}`}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+            className="group relative size-14 shrink-0 rounded-full flex items-center justify-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+          >
+            {/* Forme M3 Expressive selon DESIGN.md Section 8.11 */}
+            <svg
+              viewBox="0 0 100 100"
+              aria-hidden="true"
+              className={`absolute inset-0 size-full ${config.tonFill}`}
+            >
+              <path d={forme(config.forme)} />
+            </svg>
+            <span className={`relative font-titre text-carte font-extrabold ${config.tonEncre}`}>
+              {initials}
+            </span>
 
-      <nav className="flex-1 px-3 py-6 space-y-1">
-        {navItems.map((item) => (
+            {/* Pastille indiquant le titre d'administrateur */}
+            {currentUser.isAdmin && (
+              <span
+                title="Administrateur"
+                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-[10px] font-bold text-sur-lilas"
+              >
+                ★
+              </span>
+            )}
+          </motion.button>
+
+          {/* Navigation : Tableau de bord */}
+          <nav aria-label="Navigation principale" className="flex flex-col items-center gap-3">
+            <motion.div
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+            >
+              <Link
+                href="/secure"
+                aria-label="Tableau de bord"
+                aria-current={isDashboardActive ? 'page' : undefined}
+                className={`grid place-items-center size-12 rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                  isDashboardActive
+                    ? 'bg-primaire text-sur-primaire'
+                    : 'bg-surface-2 text-encre-2 hover:text-encre'
+                }`}
+              >
+                <LayoutDashboard className="size-6" />
+              </Link>
+            </motion.div>
+          </nav>
+        </div>
+
+        {/* TOUT EN BAS : Icône Paramètres */}
+        <div className="flex flex-col items-center gap-4">
           <motion.div
-            key={item.label}
-            whileHover={{ x: 3 }}
-            transition={{ duration: 0.15 }}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
           >
             <Link
-              href={item.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
-                item.active
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+              href="/secure/settings"
+              aria-label="Paramètres"
+              aria-current={isSettingsActive ? 'page' : undefined}
+              className={`grid place-items-center size-12 rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                isSettingsActive
+                  ? 'bg-primaire text-sur-primaire'
+                  : 'bg-surface-2 text-encre-2 hover:text-encre'
               }`}
             >
-              <span>{item.icon}</span>
-              <span>{item.label}</span>
+              <Settings className="size-6" />
             </Link>
           </motion.div>
-        ))}
-      </nav>
+        </div>
+      </aside>
 
-      <div className="p-4 border-t border-slate-800 text-[11px] text-slate-500 text-center">
-        Instance Dédiée Single-Tenant
-      </div>
-    </aside>
+      {/* Popup de détails du profil */}
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        user={currentUser}
+        onUserUpdated={(updated) => setCurrentUser(updated)}
+      />
+    </>
   );
 }

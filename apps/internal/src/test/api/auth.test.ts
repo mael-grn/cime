@@ -25,12 +25,14 @@ describe("Auth API Routes (/api/auth)", () => {
         password_hash: passwordHash,
         first_name: "Mael",
         last_name: "Garnier",
-        role: "ADMIN",
+        role: "DIRECTOR",
+        is_admin: true,
         is_active: true,
         failed_attempts: 0,
         locked_until: null,
         last_login_at: null,
         created_at: new Date(),
+        role_label: "Direction",
       };
 
       vi.mocked(db.query)
@@ -73,11 +75,12 @@ describe("Auth API Routes (/api/auth)", () => {
 
       const body = (await response.json()) as {
         success: boolean;
-        user: { email: string; role: string };
+        user: { email: string; role: string; isAdmin: boolean };
       };
       expect(body.success).toBe(true);
       expect(body.user.email).toBe("maelgarnier5@gmail.com");
-      expect(body.user.role).toBe("ADMIN");
+      expect(body.user.role).toBe("DIRECTOR");
+      expect(body.user.isAdmin).toBe(true);
 
       // Verify Set-Cookie header contains session token
       const setCookieHeader = response.headers.get("set-cookie");
@@ -94,7 +97,8 @@ describe("Auth API Routes (/api/auth)", () => {
         password_hash: passwordHash,
         first_name: "Mael",
         last_name: "Garnier",
-        role: "ADMIN",
+        role: "DIRECTOR",
+        is_admin: true,
         is_active: true,
         failed_attempts: 1,
         locked_until: null,
@@ -153,7 +157,8 @@ describe("Auth API Routes (/api/auth)", () => {
         password_hash: "anyhash",
         first_name: "Mael",
         last_name: "Garnier",
-        role: "ADMIN",
+        role: "DIRECTOR",
+        is_admin: true,
         is_active: true,
         failed_attempts: 5,
         locked_until: lockDate,
