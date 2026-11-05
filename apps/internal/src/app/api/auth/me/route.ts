@@ -15,7 +15,8 @@ interface UserDbRow {
   first_name: string;
   last_name: string;
   role: string;
-  is_admin: boolean;
+  droits?: boolean;
+  is_admin?: boolean;
   is_active: boolean;
   last_login_at: Date | null;
   created_at: Date;
@@ -49,7 +50,7 @@ export async function GET() {
     }
 
     const result = await query<UserDbRow>(
-      "SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1",
+      "SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1",
       [payload.sub],
     );
 

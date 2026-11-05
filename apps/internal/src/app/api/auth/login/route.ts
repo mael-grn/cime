@@ -20,7 +20,8 @@ interface UserDbRow {
   first_name: string;
   last_name: string;
   role: string;
-  is_admin: boolean;
+  droits?: boolean;
+  is_admin?: boolean;
   is_active: boolean;
   failed_attempts: number;
   locked_until: Date | null;
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
 
     // Recherche de l'utilisateur par requête strictement paramétrée avec jointure sur les rôles
     const userResult = await query<UserDbRow>(
-      "SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.failed_attempts, u.locked_until, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE LOWER(u.email) = LOWER($1) LIMIT 1",
+      "SELECT u.id, u.email, u.password_hash, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.failed_attempts, u.locked_until, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE LOWER(u.email) = LOWER($1) LIMIT 1",
       [email],
     );
 
@@ -154,6 +155,7 @@ export async function POST(request: Request) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      droits: user.droits,
       isAdmin: user.isAdmin,
     });
 

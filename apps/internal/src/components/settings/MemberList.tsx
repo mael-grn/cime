@@ -117,7 +117,7 @@ export function MemberList({
               </div>
             </div>
 
-            {/* Badges Rôle & Titre + Chevron */}
+            {/* Badges Rôle & Droits + Chevron */}
             <div className="flex items-center gap-3 shrink-0 ml-4">
               <div className="flex items-center gap-2">
                 <Badge role={member.role} label={member.roleLabel} />

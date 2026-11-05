@@ -30,6 +30,7 @@ export function UserForm({ onUserCreated }: UserFormProps) {
         firstName,
         lastName,
         role,
+        droits: isAdmin,
         isAdmin,
       });
 
@@ -117,7 +118,7 @@ export function UserForm({ onUserCreated }: UserFormProps) {
           disabled={loading}
         />
 
-        {/* Toggle Titre Administrateur (indépendant du rôle) */}
+        {/* Toggle Droits d'administrateur (indépendant du rôle) */}
         <label className="flex items-center gap-3 p-3 rounded-champ bg-surface-2 cursor-pointer select-none">
           <input
             type="checkbox"
@@ -126,7 +127,7 @@ export function UserForm({ onUserCreated }: UserFormProps) {
             className="size-5 rounded-s accent-primaire cursor-pointer"
           />
           <div className="flex flex-col">
-            <span className="text-bouton font-bold text-encre">Titre d'administrateur</span>
+            <span className="text-bouton font-bold text-encre">Droits d'administrateur</span>
             <span className="text-mini text-encre-2">
               Confère les droits de gestion et de configuration globale, indépendamment du rôle métier.
             </span>

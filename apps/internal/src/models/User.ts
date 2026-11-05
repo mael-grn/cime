@@ -24,6 +24,7 @@ export interface UserDTO {
   lastName: string;
   role: string;
   roleLabel?: string;
+  droits?: boolean;
   isAdmin: boolean;
   isActive: boolean;
   lastLoginAt?: string;
@@ -36,13 +37,14 @@ export interface CreateUserInput {
   firstName: string;
   lastName: string;
   role?: string;
+  droits?: boolean;
   isAdmin?: boolean;
 }
 
 /**
  * Modèle POO représentant un utilisateur interne de l'école (Intranet / ERP).
  * - Chaque utilisateur a un rôle métier dans l'établissement (prof, directrice, cuisinier, etc.).
- * - Le titre d'administrateur est un toggle indépendant conférant les droits d'administration.
+ * - Les droits d'administrateur sont un toggle indépendant conférant les permissions d'administration.
  * Encapsule l'état sensible (mot de passe haché) et intègre le contrôle d'accès RBAC
  * ainsi que la protection contre les attaques par force brute.
  */
@@ -53,7 +55,7 @@ export class User {
   private _firstName: string;
   private _lastName: string;
   private _role: string;
-  private _isAdmin: boolean;
+  private _droits: boolean;
   private _isActive: boolean;
   private _lastLoginAt?: Date;
   private readonly _createdAt: Date;
@@ -67,7 +69,7 @@ export class User {
     firstName: string,
     lastName: string,
     role: string = "TEACHER",
-    isAdmin: boolean = false,
+    droits: boolean = false,
     isActive: boolean = true,
     passwordHash?: string,
     lastLoginAt?: Date,
@@ -81,7 +83,7 @@ export class User {
     this._firstName = firstName;
     this._lastName = lastName;
     this._role = role;
-    this._isAdmin = isAdmin;
+    this._droits = droits;
     this._isActive = isActive;
     this._passwordHash = passwordHash;
     this._lastLoginAt = lastLoginAt;
@@ -122,12 +124,20 @@ export class User {
     }
   }
 
+  public get droits(): boolean {
+    return this._droits;
+  }
+
+  public setDroits(droits: boolean): void {
+    this._droits = droits;
+  }
+
   public get isAdmin(): boolean {
-    return this._isAdmin;
+    return this._droits;
   }
 
   public setAdmin(isAdmin: boolean): void {
-    this._isAdmin = isAdmin;
+    this._droits = isAdmin;
   }
 
   public get isActive(): boolean {
@@ -194,8 +204,8 @@ export class User {
       return false;
     }
 
-    // Le titre d'administrateur confère l'ensemble des privilèges d'administration
-    if (this._isAdmin) {
+    // Les droits d'administrateur confèrent l'ensemble des privilèges d'administration
+    if (this._droits) {
       return true;
     }
 
@@ -299,6 +309,7 @@ export class User {
     lastName?: string;
     email?: string;
     role?: string;
+    droits?: boolean;
     isAdmin?: boolean;
     roleLabel?: string;
   }): { isValid: boolean; errors: string[] } {
@@ -306,7 +317,8 @@ export class User {
     if (data.lastName !== undefined) this._lastName = data.lastName.trim();
     if (data.email !== undefined) this._email = data.email.trim().toLowerCase();
     if (data.role !== undefined) this._role = data.role.trim();
-    if (data.isAdmin !== undefined) this._isAdmin = data.isAdmin;
+    if (data.droits !== undefined) this._droits = data.droits;
+    else if (data.isAdmin !== undefined) this._droits = data.isAdmin;
     if (data.roleLabel !== undefined) this._roleLabel = data.roleLabel;
     return this.validate();
   }
@@ -345,7 +357,8 @@ export class User {
       lastName: this._lastName,
       role: this._role,
       roleLabel: this._roleLabel,
-      isAdmin: this._isAdmin,
+      droits: this._droits,
+      isAdmin: this._droits,
       isActive: this._isActive,
       lastLoginAt: this._lastLoginAt?.toISOString(),
       createdAt: this._createdAt.toISOString(),
@@ -360,13 +373,14 @@ export class User {
    * Reconstitue un modèle à partir d'un DTO (côté client ou service).
    */
   public static fromDTO(dto: UserDTO): User {
+    const userDroits = dto.droits !== undefined ? dto.droits : dto.isAdmin;
     return new User(
       dto.id,
       dto.email,
       dto.firstName,
       dto.lastName,
       dto.role,
-      dto.isAdmin,
+      userDroits,
       dto.isActive,
       undefined,
       dto.lastLoginAt ? new Date(dto.lastLoginAt) : undefined,
@@ -386,6 +400,7 @@ export class User {
     first_name: string;
     last_name: string;
     role: string;
+    droits?: boolean;
     is_admin?: boolean;
     is_active: boolean;
     password_hash?: string;
@@ -395,13 +410,14 @@ export class User {
     locked_until?: Date | string | null;
     role_label?: string;
   }): User {
+    const userDroits = row.droits !== undefined ? Boolean(row.droits) : Boolean(row.is_admin);
     return new User(
       row.id,
       row.email,
       row.first_name,
       row.last_name,
       row.role,
-      Boolean(row.is_admin),
+      userDroits,
       row.is_active,
       row.password_hash,
       row.last_login_at ? new Date(row.last_login_at) : undefined,

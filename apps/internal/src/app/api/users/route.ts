@@ -10,6 +10,7 @@ const createUserSchema = z.object({
   firstName: z.string().min(2, 'Le prénom doit contenir au moins 2 caractères'),
   lastName: z.string().min(2, 'Le nom doit contenir au moins 2 caractères'),
   role: z.string().min(1, 'Le rôle est obligatoire'),
+  droits: z.boolean().optional(),
   isAdmin: z.boolean().default(false),
   password: z.string().min(6, 'Le mot de passe doit comporter au moins 6 caractères').optional(),
 });
@@ -20,7 +21,8 @@ interface UserDbRow {
   first_name: string;
   last_name: string;
   role: string;
-  is_admin: boolean;
+  droits?: boolean;
+  is_admin?: boolean;
   is_active: boolean;
   password_hash?: string;
   last_login_at?: Date | string | null;
@@ -41,7 +43,7 @@ export async function GET() {
     }
 
     const result = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id ORDER BY u.created_at ASC'
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id ORDER BY u.created_at ASC'
     );
 
     const users = result.rows.map((row) => User.fromRow(row).toDTO());
@@ -86,7 +88,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, firstName, lastName, role, isAdmin, password } = parseResult.data;
+    const { email, firstName, lastName, role, droits, isAdmin, password } = parseResult.data;
+    const userDroits = droits !== undefined ? droits : (isAdmin || false);
 
     // Vérification d'unicité de l'email
     const existing = await query<{ id: string }>(
@@ -127,10 +130,10 @@ export async function POST(request: Request) {
     const passwordHash = await bcrypt.hash(initialPassword, 12);
 
     const insertResult = await query<UserDbRow>(
-      `INSERT INTO users (email, password_hash, first_name, last_name, role, is_admin, is_active)
+      `INSERT INTO users (email, password_hash, first_name, last_name, role, droits, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, true)
-       RETURNING id, email, first_name, last_name, role, is_admin, is_active, last_login_at, created_at`,
-      [email.toLowerCase().trim(), passwordHash, firstName.trim(), lastName.trim(), role, isAdmin]
+       RETURNING id, email, first_name, last_name, role, droits, is_active, last_login_at, created_at`,
+      [email.toLowerCase().trim(), passwordHash, firstName.trim(), lastName.trim(), role, userDroits]
     );
 
     const createdRow = insertResult.rows[0];

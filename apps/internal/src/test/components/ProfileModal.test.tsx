@@ -56,7 +56,7 @@ describe('ProfileModal Component', () => {
 
     // Read-only disclaimer
     expect(
-      screen.getByText(/Informations en lecture seule\. Seules les personnes disposant du titre Administrateur/i)
+      screen.getByText(/Informations en lecture seule\. Seules les personnes disposant des droits Administrateur/i)
     ).toBeInTheDocument();
 
     // No submit button

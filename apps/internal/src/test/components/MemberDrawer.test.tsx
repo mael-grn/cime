@@ -37,7 +37,7 @@ describe('MemberDrawer Component', () => {
     );
 
     expect(screen.getByLabelText("Rôle métier dans l'établissement *")).toBeDefined();
-    expect(screen.getByLabelText("Titre d'administrateur")).toBeDefined();
+    expect(screen.getByLabelText("Droits d'administrateur")).toBeDefined();
     expect(screen.getByLabelText('Prénom *')).toHaveProperty('value', 'Marc');
     expect(screen.getByLabelText('Nom *')).toHaveProperty('value', 'Dubois');
     expect(screen.getByLabelText('Email *')).toHaveProperty('value', 'marc.dubois@ecole.fr');
@@ -66,7 +66,7 @@ describe('MemberDrawer Component', () => {
     );
 
     // Toggle admin
-    const adminCheckbox = screen.getByLabelText("Titre d'administrateur");
+    const adminCheckbox = screen.getByLabelText("Droits d'administrateur");
     fireEvent.click(adminCheckbox);
 
     // Change role

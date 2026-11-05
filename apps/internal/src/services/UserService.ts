@@ -14,6 +14,7 @@ export interface CreateUserPayload {
   firstName: string;
   lastName: string;
   role: string;
+  droits?: boolean;
   isAdmin?: boolean;
 }
 
@@ -22,6 +23,7 @@ export interface UpdateUserPayload {
   lastName?: string;
   email?: string;
   role?: string;
+  droits?: boolean;
   isAdmin?: boolean;
   password?: string;
 }

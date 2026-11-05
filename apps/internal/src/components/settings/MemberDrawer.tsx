@@ -104,6 +104,7 @@ export function MemberDrawer({
         lastName,
         email,
         role,
+        droits: isAdmin,
         isAdmin,
         password: newPassword.trim().length > 0 ? newPassword.trim() : undefined,
       });
@@ -172,14 +173,14 @@ export function MemberDrawer({
           disabled={isSaving}
         />
 
-        {/* Toggle Titre Administrateur (indépendant du rôle) */}
+        {/* Toggle Droits d'administrateur (indépendant du rôle) */}
         <label
           htmlFor="member-isAdmin"
           className="flex items-start gap-3 p-4 rounded-champ bg-surface-2 border border-trait cursor-pointer select-none"
         >
           <input
             id="member-isAdmin"
-            aria-label="Titre d'administrateur"
+            aria-label="Droits d'administrateur"
             type="checkbox"
             checked={isAdmin}
             onChange={(e) => setIsAdmin(e.target.checked)}
@@ -187,7 +188,7 @@ export function MemberDrawer({
             className="size-5 mt-0.5 rounded-s accent-primaire cursor-pointer"
           />
           <div className="flex flex-col">
-            <span className="text-bouton font-bold text-encre">Titre d'administrateur</span>
+            <span className="text-bouton font-bold text-encre">Droits d'administrateur</span>
             <span className="text-mini text-encre-2">
               Confère les droits de modification et d'administration globale, indépendamment du rôle métier.
             </span>

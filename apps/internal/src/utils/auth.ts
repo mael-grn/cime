@@ -30,6 +30,7 @@ export interface SessionPayload extends JWTPayload {
   sub: string;
   email: string;
   role: string;
+  droits?: boolean;
   isAdmin: boolean;
 }
 
@@ -40,13 +41,16 @@ export async function createSessionToken(payload: {
   userId: string;
   email: string;
   role: string;
+  droits?: boolean;
   isAdmin: boolean;
 }): Promise<string> {
   const secretKey = await getJwtSecretKey();
+  const userDroits = payload.droits !== undefined ? payload.droits : payload.isAdmin;
   return new SignJWT({
     email: payload.email,
     role: payload.role,
-    isAdmin: payload.isAdmin,
+    droits: userDroits,
+    isAdmin: userDroits,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.userId)

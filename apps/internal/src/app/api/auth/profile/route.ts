@@ -17,7 +17,8 @@ interface UserDbRow {
   first_name: string;
   last_name: string;
   role: string;
-  is_admin: boolean;
+  droits?: boolean;
+  is_admin?: boolean;
   is_active: boolean;
   password_hash?: string;
   last_login_at: Date | string | null;
@@ -39,7 +40,7 @@ export async function GET() {
     }
 
     const result = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
       [authCheck.session.sub]
     );
 
@@ -65,7 +66,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Accès refusé : seules les personnes disposant du titre Administrateur peuvent modifier ces informations.',
+          error: 'Accès refusé : seules les personnes disposant des droits Administrateur peuvent modifier ces informations.',
         },
         { status: authCheck.status || 403 }
       );
@@ -105,7 +106,7 @@ export async function PATCH(request: Request) {
 
     // Récupérer l'utilisateur existant
     const currentResult = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
       [authCheck.session.sub]
     );
 
@@ -154,6 +155,7 @@ export async function PATCH(request: Request) {
       userId: user.id,
       email: user.email,
       role: user.role,
+      droits: user.droits,
       isAdmin: user.isAdmin,
     });
 

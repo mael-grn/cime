@@ -76,7 +76,7 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
               <Badge role={user.role} label={user.roleLabel} />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Titre :</span>
+              <span className="text-etiquette text-encre-2">Droits :</span>
               <Badge label="Administrateur" isAdmin />
             </div>
           </div>
@@ -142,7 +142,7 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
               <Badge role={user.role} label={user.roleLabel} />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Titre :</span>
+              <span className="text-etiquette text-encre-2">Droits :</span>
               <span className="text-mini font-bold text-encre-2">Utilisateur standard</span>
             </div>
           </div>
@@ -180,7 +180,7 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
           </div>
 
           <div className="p-3 rounded-m bg-surface-2 text-encre-2 text-mini">
-            Informations en lecture seule. Seules les personnes disposant du titre Administrateur peuvent modifier ces données.
+            Informations en lecture seule. Seules les personnes disposant des droits Administrateur peuvent modifier ces données.
           </div>
 
           <div className="flex justify-end pt-3">

@@ -110,19 +110,21 @@ export async function verifyAdminAccess(): Promise<AdminAuthResult> {
     // Réconciliation globale avec la base de données PostgreSQL (source de vérité)
     if (session.sub) {
       try {
-        const result = await query<{ is_admin: boolean; role: string; is_active: boolean }>(
-          'SELECT is_admin, role, is_active FROM users WHERE id = $1 LIMIT 1',
+        const result = await query<{ droits?: boolean; is_admin?: boolean; role: string; is_active: boolean }>(
+          'SELECT droits, role, is_active FROM users WHERE id = $1 LIMIT 1',
           [session.sub]
         );
 
         const dbUser = result?.rows?.[0];
-        if (dbUser && dbUser.is_active && (dbUser.is_admin === true || dbUser.role === 'ADMIN')) {
+        const isUserAdmin = dbUser?.droits === true || dbUser?.is_admin === true || dbUser?.role === 'ADMIN';
+        if (dbUser && dbUser.is_active && isUserAdmin) {
           let refreshedToken: string | undefined;
           try {
             refreshedToken = await createSessionToken({
               userId: session.sub,
               email: session.email,
               role: dbUser.role || session.role,
+              droits: true,
               isAdmin: true,
             });
           } catch {

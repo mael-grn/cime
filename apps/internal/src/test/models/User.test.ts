@@ -17,6 +17,7 @@ describe('User POO Model', () => {
     expect(directorAdmin.email).toBe('sophie.martin@ecole.fr');
     expect(directorAdmin.getFullName()).toBe('Sophie Martin');
     expect(directorAdmin.role).toBe('DIRECTOR');
+    expect(directorAdmin.droits).toBe(true);
     expect(directorAdmin.isAdmin).toBe(true);
     expect(directorAdmin.isActive).toBe(true);
   });
@@ -93,9 +94,26 @@ describe('User POO Model', () => {
     expect(dto.id).toBe('usr-secret');
     expect(dto.email).toBe('secret@ecole.fr');
     expect(dto.role).toBe('DIRECTOR');
+    expect(dto.droits).toBe(true);
     expect(dto.isAdmin).toBe(true);
     // Ensure the hash is NOT exposed in the DTO
     expect('passwordHash' in dto).toBe(false);
+  });
+
+  it('reconstructs correctly from database row using column droits', () => {
+    const user = User.fromRow({
+      id: 'usr-row',
+      email: 'row@ecole.fr',
+      first_name: 'Row',
+      last_name: 'Test',
+      role: 'TEACHER',
+      droits: true,
+      is_active: true,
+      created_at: new Date(),
+    });
+
+    expect(user.droits).toBe(true);
+    expect(user.isAdmin).toBe(true);
   });
 
   it('verifies password hash internally without exposing it', () => {

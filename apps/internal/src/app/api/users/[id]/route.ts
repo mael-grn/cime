@@ -10,6 +10,7 @@ const updateUserSchema = z.object({
   lastName: z.string().min(2, 'Le nom doit comporter au moins 2 caractères').optional(),
   email: z.string().email('Format d’adresse email invalide').optional(),
   role: z.string().min(1, 'Le rôle métier est obligatoire').optional(),
+  droits: z.boolean().optional(),
   isAdmin: z.boolean().optional(),
   password: z.string().min(6, 'Le mot de passe doit comporter au moins 6 caractères').optional(),
 });
@@ -20,7 +21,8 @@ interface UserDbRow {
   first_name: string;
   last_name: string;
   role: string;
-  is_admin: boolean;
+  droits?: boolean;
+  is_admin?: boolean;
   is_active: boolean;
   password_hash?: string;
   last_login_at?: Date | string | null;
@@ -46,7 +48,7 @@ export async function GET(
     }
 
     const result = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
       [id]
     );
 
@@ -96,11 +98,11 @@ export async function PATCH(
       );
     }
 
-    const { firstName, lastName, email, role, isAdmin, password } = parseResult.data;
+    const { firstName, lastName, email, role, droits, isAdmin, password } = parseResult.data;
 
     // Récupérer l'utilisateur existant
     const currentResult = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
       [id]
     );
 
@@ -142,7 +144,8 @@ export async function PATCH(
     const updatedLastName = lastName !== undefined ? lastName.trim() : currentUserRow.last_name;
     const updatedEmail = email !== undefined ? email.toLowerCase().trim() : currentUserRow.email;
     const updatedRole = role !== undefined ? role : currentUserRow.role;
-    const updatedIsAdmin = isAdmin !== undefined ? isAdmin : currentUserRow.is_admin;
+    const currentDroits = currentUserRow.droits !== undefined ? currentUserRow.droits : Boolean(currentUserRow.is_admin);
+    const updatedDroits = droits !== undefined ? droits : (isAdmin !== undefined ? isAdmin : currentDroits);
 
     // Hachage du mot de passe si réinitialisation demandée
     let newPasswordHash: string | undefined;
@@ -153,21 +156,21 @@ export async function PATCH(
     if (newPasswordHash) {
       await query(
         `UPDATE users 
-         SET first_name = $1, last_name = $2, email = $3, role = $4, is_admin = $5, password_hash = $6, failed_attempts = 0, locked_until = NULL, updated_at = NOW() 
+         SET first_name = $1, last_name = $2, email = $3, role = $4, droits = $5, password_hash = $6, failed_attempts = 0, locked_until = NULL, updated_at = NOW() 
          WHERE id = $7`,
-        [updatedFirstName, updatedLastName, updatedEmail, updatedRole, updatedIsAdmin, newPasswordHash, id]
+        [updatedFirstName, updatedLastName, updatedEmail, updatedRole, updatedDroits, newPasswordHash, id]
       );
     } else {
       await query(
         `UPDATE users 
-         SET first_name = $1, last_name = $2, email = $3, role = $4, is_admin = $5, updated_at = NOW() 
+         SET first_name = $1, last_name = $2, email = $3, role = $4, droits = $5, updated_at = NOW() 
          WHERE id = $6`,
-        [updatedFirstName, updatedLastName, updatedEmail, updatedRole, updatedIsAdmin, id]
+        [updatedFirstName, updatedLastName, updatedEmail, updatedRole, updatedDroits, id]
       );
     }
 
     const updatedRowResult = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.is_admin, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
+      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id WHERE u.id = $1 LIMIT 1',
       [id]
     );
 
@@ -189,7 +192,8 @@ export async function PATCH(
           targetUserId: id,
           updatedFields: {
             role: updatedRole,
-            isAdmin: updatedIsAdmin,
+            droits: updatedDroits,
+            isAdmin: updatedDroits,
             name: `${updatedFirstName} ${updatedLastName}`,
             passwordReset: Boolean(newPasswordHash),
           },
