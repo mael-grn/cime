@@ -25,7 +25,10 @@ export function EstablishmentSettings({
   onSchoolNameUpdated,
 }: EstablishmentSettingsProps) {
   const [schoolName, setSchoolName] = useState(initialSchoolName);
+  const [savedSchoolName, setSavedSchoolName] = useState(initialSchoolName);
   const [isSavingName, setIsSavingName] = useState(false);
+
+  const isNameChanged = schoolName.trim() !== savedSchoolName.trim();
 
   const [members, setMembers] = useState<UserDTO[]>(initialMembers);
   const [selectedMember, setSelectedMember] = useState<UserDTO | null>(null);
@@ -56,6 +59,7 @@ export function EstablishmentSettings({
     try {
       const res = await establishmentService.updateSettings({ name: schoolName.trim() });
       setSchoolName(res.name);
+      setSavedSchoolName(res.name);
       notify.success('Nom de l’établissement enregistré.');
       if (onSchoolNameUpdated) {
         onSchoolNameUpdated(res.name);
@@ -104,7 +108,11 @@ export function EstablishmentSettings({
                 className="flex-1"
               />
               {currentUser.isAdmin && (
-                <Button type="submit" variant="primary" disabled={isSavingName}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={isSavingName || !isNameChanged || schoolName.trim().length < 2}
+                >
                   {isSavingName ? 'Enregistrement...' : 'Enregistrer'}
                 </Button>
               )}

@@ -51,7 +51,7 @@ describe('EstablishmentSettings Component', () => {
     expect(screen.getByText('Marc Dubois')).toBeDefined();
   });
 
-  it('allows administrator to update establishment name', async () => {
+  it('allows administrator to update establishment name and disables button when unchanged', async () => {
     const handleUpdated = vi.fn();
     vi.spyOn(establishmentService, 'updateSettings').mockResolvedValueOnce({
       name: 'Nouveau Campus 2026',
@@ -66,10 +66,20 @@ describe('EstablishmentSettings Component', () => {
       />
     );
 
-    const input = screen.getByLabelText('Dénomination officielle');
-    fireEvent.change(input, { target: { value: 'Nouveau Campus 2026' } });
-
     const submitBtn = screen.getByRole('button', { name: 'Enregistrer' });
+    const input = screen.getByLabelText('Dénomination officielle');
+
+    // Initially disabled because name is unchanged
+    expect(submitBtn).toBeDisabled();
+
+    // Type same name (with whitespace) -> still disabled
+    fireEvent.change(input, { target: { value: 'École des Métiers  ' } });
+    expect(submitBtn).toBeDisabled();
+
+    // Type a new name -> becomes enabled
+    fireEvent.change(input, { target: { value: 'Nouveau Campus 2026' } });
+    expect(submitBtn).not.toBeDisabled();
+
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -80,6 +90,9 @@ describe('EstablishmentSettings Component', () => {
     });
 
     expect(await screen.findByText('Nom de l’établissement enregistré.')).toBeDefined();
+
+    // After successful save, button is disabled again because input matches new saved name
+    expect(submitBtn).toBeDisabled();
   });
 
   it('opens member drawer when clicking on a member', async () => {
