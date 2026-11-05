@@ -77,6 +77,10 @@ src/
 #### B. Composants & Réutilisabilité (`src/components/`)
 - **Emplacement unique :** Tous les composants, sans aucune exception, doivent être placés dans `src/components/` et sous-divisés par thématique (`ui/`, `forms/`, `layout/`, etc.). Aucun composant ne doit être créé à la volée dans le dossier `app/`.
 - **Principe DRY strict (Don't Repeat Yourself) :** Avant de créer un composant, **toujours vérifier s'il existe déjà un composant pouvant répondre au besoin**, même partiellement. Si un composant existant s'en approche, l'étendre proprement via des props ou des variantes plutôt que d'en créer un nouveau.
+- **Retours utilisateurs & Notifications Toast (En bas à droite) :**
+  - **INTERDICTION FORMELLE** d'insérer des encadrés ou divs de statut/alerte (« ... enregistré », erreurs de formulaires globaux, messages de succès ou d'échec) directement dans le flux HTML de la page (`<div className="p-3 bg-menthe ...">`).
+  - Tous les retours d'action utilisateur (succès, erreurs, avertissements, informations) doivent obligatoirement utiliser le système de notification dédié (`notify` / `NotificationToast`) affiché sous forme de notification flottante en bas à droite de l'écran (`bottom-right`).
+  - Ces notifications doivent respecter les paires de couleur de `DESIGN.md` (`menthe` pour succès, `rose` pour erreur, `citron` pour avertissement, `ciel` pour information), comporter des animations et transitions soignées en Framer Motion, et être refermables (dismissibles).
 
 #### C. Modèles & Programmation Orientée Objet (`src/models/`)
 - **1 fichier = 1 Modèle** (ex: `Student.ts`, `Course.ts`, `Grade.ts`).
@@ -172,4 +176,5 @@ Avant de considérer une tâche comme terminée, l'agent doit valider les points
 - [ ] Le nom de l'école provient-il exclusivement des variables d'environnement ?
 - [ ] Si le schéma DB a changé, ai-je validé la conformité 3FN (schéma propre et élégant) avant de créer et appliquer une migration numérotée dans `migrations/` (sans identifiant d'école) ?
 - [ ] Les tests unitaires et d'intégration (avec mocks) ont-ils été écrits dans `src/test/` et passent-ils avec succès ?
+- [ ] Les retours d'actions (succès, erreurs) utilisent-ils bien les notifications toast en bas à droite plutôt que des encadrés insérés dans le flux HTML ?
 - [ ] Ai-je effectué un commit propre sur `develop` **SANS** faire de `git push` ?

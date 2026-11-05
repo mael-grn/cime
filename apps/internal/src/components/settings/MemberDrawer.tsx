@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { forme, type NomForme } from '@/utils/formes';
 import { userService, type RoleDTO } from '@/services/UserService';
+import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
 
 export interface MemberDrawerProps {
@@ -41,8 +42,6 @@ export function MemberDrawer({
 
   const [roles, setRoles] = useState<RoleDTO[]>(DEFAULT_ROLES);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
 
   // Initialisation à l'ouverture pour le membre sélectionné
   useEffect(() => {
@@ -53,8 +52,6 @@ export function MemberDrawer({
       setRole(member.role);
       setIsAdmin(member.isAdmin);
       setNewPassword('');
-      setError(null);
-      setSuccess(null);
     }
   }, [member]);
 
@@ -98,8 +95,6 @@ export function MemberDrawer({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
-    setSuccess(null);
     setIsSaving(true);
 
     try {
@@ -112,14 +107,14 @@ export function MemberDrawer({
         password: newPassword.trim().length > 0 ? newPassword.trim() : undefined,
       });
 
-      setSuccess('Membre mis à jour avec succès.');
+      notify.success('Membre mis à jour avec succès.');
       onMemberUpdated(updatedUser.toDTO());
       setNewPassword('');
     } catch (err) {
       if (err instanceof Error) {
-        setError(err.message);
+        notify.error(err.message);
       } else {
-        setError('Impossible de mettre à jour ce membre.');
+        notify.error('Impossible de mettre à jour ce membre.');
       }
     } finally {
       setIsSaving(false);
@@ -264,18 +259,6 @@ export function MemberDrawer({
           </span>
         </div>
 
-        {error && (
-          <div className="p-3 rounded-m bg-rose text-sur-rose text-mini font-bold" role="alert">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="p-3 rounded-m bg-menthe text-sur-menthe text-mini font-bold" role="status">
-            {success}
-          </div>
-        )}
-
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-trait">
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
             Fermer
@@ -285,6 +268,7 @@ export function MemberDrawer({
           </Button>
         </div>
       </form>
+      <NotificationContainer />
     </RightDrawer>
   );
 }

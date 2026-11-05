@@ -5,6 +5,7 @@ import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./global.css";
 import { getSchoolName } from "@/utils/env";
 import { THEME_COOKIE_NAME } from "@/utils/theme";
+import { NotificationProvider } from "@/components/ui/NotificationProvider";
 
 const titre = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -42,7 +43,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       className={`${titre.variable} ${texte.variable} h-full`}
     >
       <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">
-        {children}
+        <NotificationProvider>{children}</NotificationProvider>
       </body>
     </html>
   );

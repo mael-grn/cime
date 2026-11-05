@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { MemberList } from '@/components/settings/MemberList';
 import { MemberDrawer } from '@/components/settings/MemberDrawer';
 import { establishmentService } from '@/services/EstablishmentService';
+import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
 
 export interface EstablishmentSettingsProps {
@@ -23,8 +24,6 @@ export function EstablishmentSettings({
 }: EstablishmentSettingsProps) {
   const [schoolName, setSchoolName] = useState(initialSchoolName);
   const [isSavingName, setIsSavingName] = useState(false);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [nameSuccess, setNameSuccess] = useState<string | null>(null);
 
   const [members, setMembers] = useState<UserDTO[]>(initialMembers);
   const [selectedMember, setSelectedMember] = useState<UserDTO | null>(null);
@@ -34,22 +33,20 @@ export function EstablishmentSettings({
     e.preventDefault();
     if (!currentUser.isAdmin) return;
 
-    setNameError(null);
-    setNameSuccess(null);
     setIsSavingName(true);
 
     try {
       const res = await establishmentService.updateSettings({ name: schoolName.trim() });
       setSchoolName(res.name);
-      setNameSuccess('Nom de l’établissement enregistré.');
+      notify.success('Nom de l’établissement enregistré.');
       if (onSchoolNameUpdated) {
         onSchoolNameUpdated(res.name);
       }
     } catch (err) {
       if (err instanceof Error) {
-        setNameError(err.message);
+        notify.error(err.message);
       } else {
-        setNameError('Erreur lors de la mise à jour du nom.');
+        notify.error('Erreur lors de la mise à jour du nom.');
       }
     } finally {
       setIsSavingName(false);
@@ -95,18 +92,6 @@ export function EstablishmentSettings({
               )}
             </div>
           </div>
-
-          {nameError && (
-            <div className="p-3 rounded-m bg-rose text-sur-rose text-mini font-bold" role="alert">
-              {nameError}
-            </div>
-          )}
-
-          {nameSuccess && (
-            <div className="p-3 rounded-m bg-menthe text-sur-menthe text-mini font-bold" role="status">
-              {nameSuccess}
-            </div>
-          )}
         </form>
       </Card>
 
@@ -126,6 +111,9 @@ export function EstablishmentSettings({
         member={selectedMember}
         onMemberUpdated={handleMemberUpdated}
       />
+
+      {/* Conteneur de notifications pour l'affichage en bas à droite */}
+      <NotificationContainer />
     </div>
   );
 }

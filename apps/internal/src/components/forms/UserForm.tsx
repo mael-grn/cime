@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { userService } from '@/services/UserService';
 import type { User } from '@/models/User';
 import { Button } from '@/components/ui/Button';
 import { Dropdown } from '@/components/ui/Dropdown';
+import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
 
 interface UserFormProps {
   onUserCreated?: (user: User) => void;
@@ -17,16 +17,11 @@ export function UserForm({ onUserCreated }: UserFormProps) {
   const [lastName, setLastName] = useState('');
   const [role, setRole] = useState('TEACHER');
   const [isAdmin, setIsAdmin] = useState(false);
-
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setError(null);
-    setSuccess(false);
 
     try {
       const newUser = await userService.createUser({
@@ -37,7 +32,7 @@ export function UserForm({ onUserCreated }: UserFormProps) {
         isAdmin,
       });
 
-      setSuccess(true);
+      notify.success('Utilisateur créé avec succès.');
       setEmail('');
       setFirstName('');
       setLastName('');
@@ -49,9 +44,9 @@ export function UserForm({ onUserCreated }: UserFormProps) {
       }
     } catch (err: unknown) {
       if (err instanceof Error) {
-        setError(err.message);
+        notify.error(err.message);
       } else {
-        setError('Une erreur est survenue.');
+        notify.error('Une erreur est survenue.');
       }
     } finally {
       setLoading(false);
@@ -66,31 +61,6 @@ export function UserForm({ onUserCreated }: UserFormProps) {
           Création d’un compte avec attribution d’un rôle métier et statut administrateur optionnel.
         </p>
       </div>
-
-      <AnimatePresence>
-        {success && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            className="p-3 rounded-m bg-menthe text-sur-menthe text-mini font-bold"
-          >
-            Utilisateur créé avec succès.
-          </motion.div>
-        )}
-
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            className="p-3 rounded-m bg-rose text-sur-rose text-mini font-bold"
-            role="alert"
-          >
-            {error}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -178,6 +148,8 @@ export function UserForm({ onUserCreated }: UserFormProps) {
           {loading ? 'Création en cours...' : 'Enregistrer le compte'}
         </Button>
       </form>
+
+      <NotificationContainer />
     </div>
   );
 }

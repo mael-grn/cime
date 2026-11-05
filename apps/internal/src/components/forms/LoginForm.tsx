@@ -2,20 +2,21 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { userService } from "@/services/UserService";
 import { Button } from "@/components/ui/Button";
+import { notify, NotificationContainer } from "@/components/ui/NotificationToast";
 
 export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
+    setHasError(false);
     setIsLoading(true);
 
     try {
@@ -23,11 +24,9 @@ export function LoginForm() {
       router.push("/secure");
       router.refresh();
     } catch (err) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError("Identifiants incorrects.");
-      }
+      setHasError(true);
+      const msg = err instanceof Error ? err.message : "Identifiants incorrects.";
+      notify.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -55,7 +54,7 @@ export function LoginForm() {
             onChange={(e) => setEmail(e.target.value)}
             disabled={isLoading}
             required
-            aria-invalid={!!error}
+            aria-invalid={hasError}
             className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none placeholder:text-encre-2 focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire aria-invalid:bg-rose aria-invalid:ring-2 aria-invalid:ring-inset aria-invalid:ring-sur-rose"
           />
         </div>
@@ -72,25 +71,10 @@ export function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
             disabled={isLoading}
             required
-            aria-invalid={!!error}
+            aria-invalid={hasError}
             className="h-14 px-5 rounded-champ bg-surface-2 text-corps-l font-bold text-encre outline-none placeholder:text-encre-2 focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire aria-invalid:bg-rose aria-invalid:ring-2 aria-invalid:ring-inset aria-invalid:ring-sur-rose"
           />
         </div>
-
-        <AnimatePresence mode="wait">
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2 }}
-              className="p-4 rounded-m bg-rose text-sur-rose text-mini font-bold"
-              role="alert"
-            >
-              {error}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         <Button
           type="submit"
@@ -101,6 +85,8 @@ export function LoginForm() {
           {isLoading ? "Connexion..." : "Connexion"}
         </Button>
       </form>
+
+      <NotificationContainer />
     </motion.div>
   );
 }
