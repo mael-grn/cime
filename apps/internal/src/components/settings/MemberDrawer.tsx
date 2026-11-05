@@ -4,6 +4,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { RightDrawer } from '@/components/layout/RightDrawer';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { forme, type NomForme } from '@/utils/formes';
 import { userService, type RoleDTO } from '@/services/UserService';
 import type { UserDTO } from '@/models/User';
@@ -160,25 +161,20 @@ export function MemberDrawer({
           </div>
         </div>
 
-        {/* Champs de modification */}
-        <div className="flex flex-col gap-1">
-          <label htmlFor="member-role" className="text-etiquette text-encre-2">
-            Rôle métier dans l'établissement *
-          </label>
-          <select
-            id="member-role"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            disabled={isSaving}
-            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-          >
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Choix du rôle via le composant Dropdown custom M3 Expressive */}
+        <Dropdown
+          id="member-role"
+          name="role"
+          label="Rôle métier dans l'établissement *"
+          value={role}
+          onChange={(newRole) => setRole(newRole)}
+          options={roles.map((r) => ({
+            value: r.id,
+            label: r.label,
+            description: r.description || undefined,
+          }))}
+          disabled={isSaving}
+        />
 
         {/* Toggle Titre Administrateur (indépendant du rôle) */}
         <label

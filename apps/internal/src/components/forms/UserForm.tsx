@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { userService } from '@/services/UserService';
 import type { User } from '@/models/User';
 import { Button } from '@/components/ui/Button';
+import { Dropdown } from '@/components/ui/Dropdown';
 
 interface UserFormProps {
   onUserCreated?: (user: User) => void;
@@ -139,25 +140,23 @@ export function UserForm({ onUserCreated }: UserFormProps) {
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="userRole" className="text-etiquette text-encre-2">
-            Rôle métier dans l'établissement *
-          </label>
-          <select
-            id="userRole"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="h-12 px-4 rounded-champ bg-surface-2 text-encre outline-none focus:rounded-xl focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primaire font-texte"
-          >
-            <option value="DIRECTOR">Direction (Directeur / Directrice)</option>
-            <option value="TEACHER">Enseignant / Formateur</option>
-            <option value="COOK">Cuisinier / Restauration</option>
-            <option value="SECRETARY">Secrétaire / Accueil</option>
-            <option value="SUPERVISOR">Vie scolaire / Surveillant</option>
-            <option value="STAFF">Personnel administratif / technique</option>
-            <option value="STUDENT">Élève / Étudiant</option>
-          </select>
-        </div>
+        <Dropdown
+          id="userRole"
+          name="role"
+          label="Rôle métier dans l'établissement *"
+          value={role}
+          onChange={(newRole) => setRole(newRole)}
+          options={[
+            { value: 'DIRECTOR', label: 'Direction (Directeur / Directrice)' },
+            { value: 'TEACHER', label: 'Enseignant / Formateur' },
+            { value: 'COOK', label: 'Cuisinier / Restauration' },
+            { value: 'SECRETARY', label: 'Secrétaire / Accueil' },
+            { value: 'SUPERVISOR', label: 'Vie scolaire / Surveillant' },
+            { value: 'STAFF', label: 'Personnel administratif / technique' },
+            { value: 'STUDENT', label: 'Élève / Étudiant' },
+          ]}
+          disabled={loading}
+        />
 
         {/* Toggle Titre Administrateur (indépendant du rôle) */}
         <label className="flex items-center gap-3 p-3 rounded-champ bg-surface-2 cursor-pointer select-none">

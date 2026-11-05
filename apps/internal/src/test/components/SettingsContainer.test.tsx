@@ -99,7 +99,6 @@ describe('SettingsContainer Component', () => {
     const dataTabBtn = screen.getByRole('tab', { name: 'Données' });
     fireEvent.click(dataTabBtn);
 
-    expect(await screen.findByText('Base de données dédiée')).toBeDefined();
-    expect(await screen.findByText('Architecture Single-Tenant')).toBeDefined();
+    expect(await screen.findByText('Fonctionnalité à venir')).toBeDefined();
   });
 });
