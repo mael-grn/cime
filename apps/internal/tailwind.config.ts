@@ -1,7 +1,41 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  content: ["./src/app/**/*.{ts,tsx}", "./src/components/**/*.{ts,tsx}"],
+  content: [
+    "./src/app/**/*.{ts,tsx}",
+    "./src/components/**/*.{ts,tsx}",
+    "./src/utils/**/*.{ts,tsx}",
+  ],
+  safelist: [
+    "bg-lilas",
+    "bg-menthe",
+    "bg-peche",
+    "bg-citron",
+    "bg-ciel",
+    "bg-rose",
+    "bg-accent",
+    "text-sur-lilas",
+    "text-sur-menthe",
+    "text-sur-peche",
+    "text-sur-citron",
+    "text-sur-ciel",
+    "text-sur-rose",
+    "text-sur-accent",
+    "fill-vif-lilas",
+    "fill-vif-menthe",
+    "fill-vif-peche",
+    "fill-vif-citron",
+    "fill-vif-ciel",
+    "fill-vif-rose",
+    "fill-vif-accent",
+    "fill-lilas",
+    "fill-menthe",
+    "fill-peche",
+    "fill-citron",
+    "fill-ciel",
+    "fill-rose",
+    "fill-accent",
+  ],
   theme: {
     extend: {
       colors: {

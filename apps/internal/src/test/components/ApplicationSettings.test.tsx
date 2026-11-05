@@ -19,7 +19,7 @@ describe('ApplicationSettings Component', () => {
     expect(screen.getByRole('radio', { name: /Système/i })).toBeDefined();
   });
 
-  it('renders all 6 Material Expressive accent color options', () => {
+  it('renders all 6 Material Expressive accent color options without subtitles', () => {
     render(<ApplicationSettings />);
 
     expect(screen.getByRole('radio', { name: /Couleur d'accent Lilas/i })).toBeInTheDocument();
@@ -28,9 +28,13 @@ describe('ApplicationSettings Component', () => {
     expect(screen.getByRole('radio', { name: /Couleur d'accent Citron/i })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Couleur d'accent Ciel/i })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Couleur d'accent Rose/i })).toBeInTheDocument();
+
+    // Vérifie que les sous-titres superflus ont bien été retirés
+    expect(screen.queryByText(/Identité & institution/i)).toBeNull();
+    expect(screen.queryByText(/Succès & progression/i)).toBeNull();
   });
 
-  it('switches accent color when clicking an accent color option', () => {
+  it('switches accent color and saves to localStorage and data-accent attribute', () => {
     render(<ApplicationSettings />);
 
     const mentheBtn = screen.getByRole('radio', { name: /Couleur d'accent Menthe/i });
@@ -38,17 +42,32 @@ describe('ApplicationSettings Component', () => {
 
     expect(document.documentElement.getAttribute('data-accent')).toBe('menthe');
     expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('menthe');
-    expect(screen.getByText(/Accent Menthe/i)).toBeInTheDocument();
+    expect(mentheBtn.getAttribute('aria-checked')).toBe('true');
+    expect(mentheBtn).toHaveClass('bg-menthe');
 
     const roseBtn = screen.getByRole('radio', { name: /Couleur d'accent Rose/i });
     fireEvent.click(roseBtn);
 
     expect(document.documentElement.getAttribute('data-accent')).toBe('rose');
     expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('rose');
-    expect(screen.getByText(/Accent Rose/i)).toBeInTheDocument();
+    expect(roseBtn.getAttribute('aria-checked')).toBe('true');
+    expect(roseBtn).toHaveClass('bg-rose');
   });
 
-  it('switches to dark mode when clicking on Sombre radio button', () => {
+  it('applies bg-lilas background and persists in localStorage when Lilas accent is selected', () => {
+    render(<ApplicationSettings />);
+
+    const lilasBtn = screen.getByRole('radio', { name: /Couleur d'accent Lilas/i });
+    fireEvent.click(lilasBtn);
+
+    expect(document.documentElement.getAttribute('data-accent')).toBe('lilas');
+    expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('lilas');
+    expect(lilasBtn.getAttribute('aria-checked')).toBe('true');
+    expect(lilasBtn).toHaveClass('bg-lilas');
+    expect(lilasBtn).toHaveClass('text-sur-lilas');
+  });
+
+  it('switches to dark mode and saves to localStorage', () => {
     render(<ApplicationSettings />);
 
     const darkBtn = screen.getByRole('radio', { name: /Sombre/i });
@@ -56,10 +75,10 @@ describe('ApplicationSettings Component', () => {
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-    expect(screen.getByText(/Mode sombre actif/i)).toBeDefined();
+    expect(darkBtn.getAttribute('aria-checked')).toBe('true');
   });
 
-  it('switches to light mode when clicking on Clair radio button', () => {
+  it('switches to light mode and saves to localStorage', () => {
     render(<ApplicationSettings />);
 
     const lightBtn = screen.getByRole('radio', { name: /Clair/i });
@@ -67,7 +86,7 @@ describe('ApplicationSettings Component', () => {
 
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    expect(screen.getByText(/Mode clair actif/i)).toBeDefined();
+    expect(lightBtn.getAttribute('aria-checked')).toBe('true');
   });
 
   it('toggles animations preference switch', () => {

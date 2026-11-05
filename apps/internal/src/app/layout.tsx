@@ -43,8 +43,31 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       lang="fr"
       data-theme={dataTheme}
       data-accent={dataAccent}
+      suppressHydrationWarning
       className={`${titre.variable} ${texte.variable} h-full`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var t = localStorage.getItem('cime-theme');
+                  if (t === 'dark' || t === 'light') {
+                    document.documentElement.setAttribute('data-theme', t);
+                  } else if (t === 'system') {
+                    document.documentElement.removeAttribute('data-theme');
+                  }
+                  var a = localStorage.getItem('cime-accent');
+                  if (a && ['lilas','menthe','peche','citron','ciel','rose'].indexOf(a) !== -1) {
+                    document.documentElement.setAttribute('data-accent', a);
+                  }
+                } catch(e) {}
+              })();
+            `,
+          }}
+        />
+      </head>
       <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">
         <NotificationProvider>{children}</NotificationProvider>
       </body>

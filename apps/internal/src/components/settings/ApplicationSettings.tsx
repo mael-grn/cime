@@ -1,9 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import {
   getStoredTheme,
   applyTheme,
@@ -14,7 +13,7 @@ import {
   type AccentColor,
 } from '@/utils/theme';
 import { forme, type NomForme } from '@/utils/formes';
-import { Sun, Moon, Laptop, Sparkles, Check } from 'lucide-react';
+import { Sun, Moon, Laptop, Check } from 'lucide-react';
 
 interface ThemeOption {
   id: ThemeMode;
@@ -30,10 +29,53 @@ const THEME_OPTIONS: ThemeOption[] = [
 ];
 
 /**
+ * Classes Tailwind spécifiques pour chaque tuile d'accent
+ * afin de garantir que chaque couleur est compilée et appliquée.
+ */
+const ACCENT_TILE_THEMES: Record<
+  AccentColor,
+  {
+    bgActive: string;
+    textActive: string;
+    fillVif: string;
+  }
+> = {
+  lilas: {
+    bgActive: 'bg-lilas',
+    textActive: 'text-sur-lilas',
+    fillVif: 'fill-vif-lilas',
+  },
+  menthe: {
+    bgActive: 'bg-menthe',
+    textActive: 'text-sur-menthe',
+    fillVif: 'fill-vif-menthe',
+  },
+  peche: {
+    bgActive: 'bg-peche',
+    textActive: 'text-sur-peche',
+    fillVif: 'fill-vif-peche',
+  },
+  citron: {
+    bgActive: 'bg-citron',
+    textActive: 'text-sur-citron',
+    fillVif: 'fill-vif-citron',
+  },
+  ciel: {
+    bgActive: 'bg-ciel',
+    textActive: 'text-sur-ciel',
+    fillVif: 'fill-vif-ciel',
+  },
+  rose: {
+    bgActive: 'bg-rose',
+    textActive: 'text-sur-rose',
+    fillVif: 'fill-vif-rose',
+  },
+};
+
+/**
  * Réglages de l'application :
  * - Sélecteur de mode sombre / clair / système avec transition d'arrière-plan glissant (layoutId).
  * - Sélecteur de couleur d'accent Material Expressive parmi les 6 familles du thème.
- * - Prévisualisation dynamique des formes et des teintes pastel selon le thème et l'accent actifs.
  * - Préférence d'animation avec interrupteur à ressort physique Framer Motion.
  */
 export function ApplicationSettings() {
@@ -59,9 +101,6 @@ export function ApplicationSettings() {
     setAccent(newAccent);
     applyAccent(newAccent);
   };
-
-  const currentOption = THEME_OPTIONS.find((opt) => opt.id === theme) || THEME_OPTIONS[2]!;
-  const currentAccent = ACCENT_OPTIONS.find((opt) => opt.id === accent) || ACCENT_OPTIONS[0]!;
 
   return (
     <div className="w-full flex flex-col gap-6">
@@ -133,6 +172,7 @@ export function ApplicationSettings() {
               {ACCENT_OPTIONS.map((opt) => {
                 const isSelected = mounted && accent === opt.id;
                 const isHovered = hoveredAccent === opt.id;
+                const tileTheme = ACCENT_TILE_THEMES[opt.id];
 
                 return (
                   <motion.button
@@ -153,11 +193,11 @@ export function ApplicationSettings() {
                     transition={{ type: 'spring', stiffness: 450, damping: 25 }}
                     className={`relative p-4 flex flex-col items-center gap-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
                       isSelected
-                        ? `${opt.tonFond} ${opt.tonEncre}`
+                        ? `${tileTheme.bgActive} ${tileTheme.textActive}`
                         : 'bg-surface-2 text-encre hover:bg-surface'
                     }`}
                   >
-                    {/* Forme Material Expressive morphable */}
+                    {/* Forme Material Expressive morphable avec la couleur du thème */}
                     <div className="relative size-12 shrink-0 flex items-center justify-center">
                       <svg
                         viewBox="0 0 100 100"
@@ -172,7 +212,7 @@ export function ApplicationSettings() {
                             scale: isSelected ? 1.08 : 1,
                           }}
                           transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                          className={opt.tonVif}
+                          className={tileTheme.fillVif}
                         />
                       </svg>
 
@@ -191,61 +231,13 @@ export function ApplicationSettings() {
                       )}
                     </div>
 
-                    {/* Libellé et description */}
-                    <div className="flex flex-col items-center text-center">
-                      <span className="font-titre text-corps font-extrabold select-none">
-                        {opt.label}
-                      </span>
-                      <span className="text-mini opacity-75 select-none line-clamp-1">
-                        {opt.description}
-                      </span>
-                    </div>
+                    {/* Libellé seul sans sous-titre */}
+                    <span className="font-titre text-corps font-extrabold select-none">
+                      {opt.label}
+                    </span>
                   </motion.button>
                 );
               })}
-            </div>
-          </div>
-
-          {/* 3. Prévisualisation des palettes et formes du thème actif */}
-          <div className="p-6 rounded-xl bg-surface-2 border border-trait flex flex-col sm:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-5">
-              {/* Forme M3 animée avec rotation et morphing de transition */}
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${theme}-${accent}`}
-                  initial={{ scale: 0.8, rotate: -20, opacity: 0 }}
-                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                  exit={{ scale: 0.8, rotate: 20, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 22 }}
-                  className="relative size-14 shrink-0 flex items-center justify-center"
-                >
-                  <svg
-                    viewBox="0 0 100 100"
-                    aria-hidden="true"
-                    className={`absolute inset-0 size-full ${currentAccent.tonVif}`}
-                  >
-                    <path d={forme(currentAccent.forme)} />
-                  </svg>
-                  <Sparkles className="relative size-6 text-sur-primaire" />
-                </motion.div>
-              </AnimatePresence>
-
-              <div className="flex flex-col gap-1">
-                <span className="font-bold text-corps-l text-encre">
-                  Mode {currentOption.label.toLowerCase()} actif • Accent {currentAccent.label}
-                </span>
-                <span className="text-etiquette text-encre-2">
-                  Variables de teintes pastel expressives et contrastes actifs
-                </span>
-              </div>
-            </div>
-
-            {/* Échantillons de teintes du thème */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge label="Accent actif" isAdmin />
-              <Badge label="Menthe" role="STUDENT" />
-              <Badge label="Ciel" role="TEACHER" />
-              <Badge label="Pêche" role="COOK" />
             </div>
           </div>
         </div>
