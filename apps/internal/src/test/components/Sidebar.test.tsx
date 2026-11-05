@@ -90,4 +90,55 @@ describe('Sidebar Component', () => {
       expect(screen.queryByRole('heading', { level: 2, name: 'Profil' })).not.toBeInTheDocument();
     });
   });
+
+  it('displays hover hints (tooltips) for sidebar buttons', async () => {
+    render(<Sidebar user={mockUser} />);
+
+    // Initially no tooltips are shown
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    // Hover over dashboard link
+    const dashboardLink = screen.getByRole('link', { name: 'Tableau de bord' });
+    fireEvent.mouseEnter(dashboardLink.closest('.relative')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Tableau de bord');
+
+    // Mouse leave
+    fireEvent.mouseLeave(dashboardLink.closest('.relative')!);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    // Hover over eleves link
+    const elevesLink = screen.getByRole('link', { name: 'Élèves' });
+    fireEvent.mouseEnter(elevesLink.closest('.relative')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Élèves');
+
+    // Mouse leave
+    fireEvent.mouseLeave(elevesLink.closest('.relative')!);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    // Hover over parents link
+    const parentsLink = screen.getByRole('link', { name: 'Parents' });
+    fireEvent.mouseEnter(parentsLink.closest('.relative')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Parents');
+
+    // Mouse leave
+    fireEvent.mouseLeave(parentsLink.closest('.relative')!);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    // Hover over settings link
+    const settingsLink = screen.getByRole('link', { name: 'Paramètres' });
+    fireEvent.mouseEnter(settingsLink.closest('.relative')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Paramètres');
+
+    // Mouse leave
+    fireEvent.mouseLeave(settingsLink.closest('.relative')!);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+  });
 });
