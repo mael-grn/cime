@@ -43,10 +43,12 @@ export function MemberDrawer({
 
   const [roles, setRoles] = useState<RoleDTO[]>(DEFAULT_ROLES);
   const [isSaving, setIsSaving] = useState(false);
+  const [displayedMember, setDisplayedMember] = useState<UserDTO | null>(member);
 
   // Initialisation à l'ouverture pour le membre sélectionné
   useEffect(() => {
     if (member) {
+      setDisplayedMember(member);
       setFirstName(member.firstName);
       setLastName(member.lastName);
       setEmail(member.email);
@@ -77,7 +79,9 @@ export function MemberDrawer({
     }
   }, [isOpen]);
 
-  if (!member) {
+  const activeMember = member || displayedMember;
+
+  if (!activeMember) {
     return null;
   }
 
@@ -99,7 +103,7 @@ export function MemberDrawer({
     setIsSaving(true);
 
     try {
-      const updatedUser = await userService.updateUser(member.id, {
+      const updatedUser = await userService.updateUser(activeMember.id, {
         firstName,
         lastName,
         email,
@@ -128,7 +132,7 @@ export function MemberDrawer({
       isOpen={isOpen}
       onClose={onClose}
       title="Fiche du membre"
-      subtitle={`${member.firstName} ${member.lastName}`}
+      subtitle={`${activeMember.firstName} ${activeMember.lastName}`}
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-6">
         {/* Résumé de l'avatar avec forme M3 Expressive */}
