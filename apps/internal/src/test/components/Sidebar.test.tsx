@@ -34,10 +34,12 @@ describe('Sidebar Component', () => {
     expect(aside).toHaveClass('left-0');
     expect(aside).toHaveClass('h-screen');
 
-    // Avatar button with initials
+    // Avatar button with initials (no star badge)
     const avatarBtn = screen.getByRole('button', { name: 'Profil de Maël Garnier' });
     expect(avatarBtn).toBeInTheDocument();
     expect(avatarBtn).toHaveTextContent('MG');
+    expect(screen.queryByTitle('Administrateur')).not.toBeInTheDocument();
+    expect(avatarBtn).not.toHaveTextContent('★');
 
     // Dashboard link
     const dashboardLink = screen.getByRole('link', { name: 'Tableau de bord' });

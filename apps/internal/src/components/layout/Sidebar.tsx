@@ -79,16 +79,6 @@ export function Sidebar({ user }: SidebarProps) {
             <span className={`relative font-titre text-carte font-extrabold select-none ${config.tonEncre}`}>
               {initials}
             </span>
-
-            {/* Pastille indiquant le titre d'administrateur */}
-            {currentUser.isAdmin && (
-              <span
-                title="Administrateur"
-                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-mini font-bold text-sur-lilas select-none"
-              >
-                ★
-              </span>
-            )}
           </motion.button>
 
           {/* Navigation : Tableau de bord */}
