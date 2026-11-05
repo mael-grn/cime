@@ -1,0 +1,10 @@
+node_modules
+.next
+.turbo
+.git
+.gemini
+.env
+.env.local
+.env.development
+.env.production
+*.log

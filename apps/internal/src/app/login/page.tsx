@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { getSchoolName } from "@/utils/env";
 import { LoginForm } from "@/components/forms/LoginForm";
 
+export const dynamic = 'force-dynamic';
+
 export async function generateMetadata(): Promise<Metadata> {
   const schoolName = getSchoolName();
   return {

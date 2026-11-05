@@ -1,0 +1,39 @@
+# ==============================================================================
+# Docker Compose - Application Backoffice (apps/internal)
+# Conteneur dédié exposé sur le port 3055
+# ==============================================================================
+
+services:
+  backoffice:
+    build:
+      context: ../..
+      dockerfile: apps/internal/Dockerfile
+    container_name: cime-backoffice
+    restart: unless-stopped
+    ports:
+      - "3055:3055"
+    environment:
+      NODE_ENV: production
+      PORT: 3055
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: ${INTERNAL_DATABASE_URL:-postgresql://cime_user:cime_password@cime-postgres:5432/cime_db?schema=public}
+      POSTGRES_USER: ${POSTGRES_USER:-cime_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cime_password}
+      POSTGRES_DB: ${POSTGRES_DB:-cime_db}
+      POSTGRES_PORT: 5432
+      POSTGRES_HOST: cime-postgres
+      NEXT_PUBLIC_SCHOOL_NAME: ${NEXT_PUBLIC_SCHOOL_NAME:-Campus des Métiers & de l'Excellence}
+      SCHOOL_NAME: ${SCHOOL_NAME:-Campus des Métiers & de l'Excellence}
+      NEXT_PUBLIC_SCHOOL_TAGLINE: ${NEXT_PUBLIC_SCHOOL_TAGLINE:-L'école des talents et du futur}
+      NEXT_PUBLIC_SCHOOL_CONTACT_EMAIL: ${NEXT_PUBLIC_SCHOOL_CONTACT_EMAIL:-contact@cime-campus.fr}
+      NEXT_PUBLIC_MARKETING_URL: ${NEXT_PUBLIC_MARKETING_URL:-http://localhost:3000}
+      NEXT_PUBLIC_INTERNAL_URL: ${NEXT_PUBLIC_INTERNAL_URL:-http://localhost:3055}
+      AUTH_SECRET: ${AUTH_SECRET:-votre-cle-secrete-production-au-moins-32-caracteres}
+      JWT_SECRET: ${JWT_SECRET:-votre-cle-jwt-secrete-au-moins-32-caracteres}
+    networks:
+      - cime-network
+
+networks:
+  cime-network:
+    name: cime_default
+    external: true
