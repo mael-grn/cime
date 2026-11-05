@@ -4,7 +4,7 @@
 
 :root {
   /* Neutres */
-  --fond: #ece3f8;
+  --fond: #f3ecfa;
   --surface: #ffffff;
   --surface-2: #f2edfa;
   --trait: #ddd6f0;
@@ -94,7 +94,7 @@
 }
 
 :root[data-theme="light"] {
-  --fond: #ece3f8;
+  --fond: #f3ecfa;
   --surface: #ffffff;
   --surface-2: #f2edfa;
   --trait: #ddd6f0;
@@ -124,7 +124,7 @@
    ========================================================= */
 :root[data-accent="lilas"],
 :root:not([data-accent]) {
-  --fond: #ece3f8;
+  --fond: #f3ecfa;
   --surface: #ffffff;
   --surface-2: #f2edfa;
   --trait: #ddd6f0;
@@ -138,7 +138,7 @@
 }
 
 :root[data-accent="menthe"] {
-  --fond: #dcf4e8;
+  --fond: #e7f7ef;
   --surface: #ffffff;
   --surface-2: #edfbf3;
   --trait: #bfe9d2;
@@ -152,7 +152,7 @@
 }
 
 :root[data-accent="peche"] {
-  --fond: #fde8dc;
+  --fond: #fef0e7;
   --surface: #ffffff;
   --surface-2: #fff2eb;
   --trait: #fad1be;
@@ -166,7 +166,7 @@
 }
 
 :root[data-accent="citron"] {
-  --fond: #fcf2bc;
+  --fond: #fdf7d6;
   --surface: #ffffff;
   --surface-2: #fef9df;
   --trait: #f4e48e;
@@ -180,7 +180,7 @@
 }
 
 :root[data-accent="ciel"] {
-  --fond: #d8edff;
+  --fond: #e5f3ff;
   --surface: #ffffff;
   --surface-2: #eff7ff;
   --trait: #bfe0ff;
@@ -194,7 +194,7 @@
 }
 
 :root[data-accent="rose"] {
-  --fond: #fde2ec;
+  --fond: #feebf2;
   --surface: #ffffff;
   --surface-2: #fff0f5;
   --trait: #f9cadb;
