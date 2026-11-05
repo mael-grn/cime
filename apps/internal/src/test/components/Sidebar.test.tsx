@@ -27,6 +27,13 @@ describe('Sidebar Component', () => {
   it('renders avatar with initials at the top and settings link at the bottom', () => {
     render(<Sidebar user={mockUser} />);
 
+    // Fixed sidebar layout
+    const aside = screen.getByRole('complementary', { name: 'Menu latéral' });
+    expect(aside).toBeInTheDocument();
+    expect(aside).toHaveClass('fixed');
+    expect(aside).toHaveClass('left-0');
+    expect(aside).toHaveClass('h-screen');
+
     // Avatar button with initials
     const avatarBtn = screen.getByRole('button', { name: 'Profil de Maël Garnier' });
     expect(avatarBtn).toBeInTheDocument();

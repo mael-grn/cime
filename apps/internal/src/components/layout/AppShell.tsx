@@ -16,12 +16,12 @@ export interface AppShellProps {
  */
 export function AppShell({ user, children }: AppShellProps) {
   return (
-    <div className="min-h-screen w-full flex bg-fond text-encre">
+    <div className="min-h-screen w-full bg-fond text-encre">
       {/* Menu latéral gauche permanent */}
       <Sidebar user={user} />
 
       {/* Zone de contenu principal occupant toute la largeur restante */}
-      <main className="flex-1 w-full p-6 md:p-10 overflow-y-auto min-w-0">{children}</main>
+      <main className="ml-20 md:ml-24 p-6 md:p-10 min-w-0">{children}</main>
     </div>
   );
 }
