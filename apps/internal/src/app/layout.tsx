@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./global.css";
 import { getSchoolName } from "@/utils/env";
+import { THEME_COOKIE_NAME } from "@/utils/theme";
 
 const titre = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -28,9 +30,17 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const cookieStore = await cookies();
+  const theme = cookieStore.get(THEME_COOKIE_NAME)?.value;
+  const dataTheme = theme && theme !== "system" ? theme : undefined;
+
   return (
-    <html lang="fr" className={`${titre.variable} ${texte.variable} h-full`}>
+    <html
+      lang="fr"
+      data-theme={dataTheme}
+      className={`${titre.variable} ${texte.variable} h-full`}
+    >
       <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">
         {children}
       </body>

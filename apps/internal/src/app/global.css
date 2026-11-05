@@ -84,6 +84,29 @@
   --sur-rose: #ffd1e1;
 }
 
+:root[data-theme="light"] {
+  --fond: #f8f5ff;
+  --surface: #ffffff;
+  --surface-2: #f0ecfa;
+  --trait: #ddd6f0;
+  --encre: #1d1a2b;
+  --encre-2: #57526b;
+  --primaire: #5b45d6;
+  --sur-primaire: #ffffff;
+  --lilas: #e4ddff;
+  --sur-lilas: #3a2a8f;
+  --menthe: #c8f1db;
+  --sur-menthe: #0e5534;
+  --peche: #ffd8c2;
+  --sur-peche: #8a3311;
+  --citron: #ffefa3;
+  --sur-citron: #5e4a00;
+  --ciel: #cbe6ff;
+  --sur-ciel: #0a4371;
+  --rose: #ffd1e1;
+  --sur-rose: #8a1846;
+}
+
 @layer base {
   body {
     background-color: var(--fond);

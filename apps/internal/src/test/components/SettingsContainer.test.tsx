@@ -53,8 +53,8 @@ describe('SettingsContainer Component', () => {
 
     expect(screen.getByRole('heading', { name: 'Paramètres' })).toBeDefined();
     // Default active tab is Application
-    expect(screen.getByText('Interface & Thème')).toBeDefined();
-    expect(screen.getByText('Sécurité des sessions')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Thème' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Animations' })).toBeDefined();
   });
 
   it('restricts non-admin users to only Application tab (Établissement and Données hidden)', () => {
@@ -86,7 +86,7 @@ describe('SettingsContainer Component', () => {
     );
 
     // Initial state: Application tab
-    expect(screen.getByText('Interface & Thème')).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Thème' })).toBeDefined();
 
     // Switch to Établissement tab
     const etabTabBtn = screen.getByRole('tab', { name: 'Établissement' });
