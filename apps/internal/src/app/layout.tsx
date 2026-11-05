@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./global.css";
 import { getSchoolName } from "@/utils/env";
-import { THEME_COOKIE_NAME } from "@/utils/theme";
+import { THEME_COOKIE_NAME, ACCENT_COOKIE_NAME } from "@/utils/theme";
 import { NotificationProvider } from "@/components/ui/NotificationProvider";
 
 const titre = Bricolage_Grotesque({
@@ -35,11 +35,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const cookieStore = await cookies();
   const theme = cookieStore.get(THEME_COOKIE_NAME)?.value;
   const dataTheme = theme && theme !== "system" ? theme : undefined;
+  const accent = cookieStore.get(ACCENT_COOKIE_NAME)?.value;
+  const dataAccent = accent && ['lilas', 'menthe', 'peche', 'citron', 'ciel', 'rose'].includes(accent) ? accent : undefined;
 
   return (
     <html
       lang="fr"
       data-theme={dataTheme}
+      data-accent={dataAccent}
       className={`${titre.variable} ${texte.variable} h-full`}
     >
       <body className="h-full min-h-screen bg-fond text-encre font-texte antialiased">

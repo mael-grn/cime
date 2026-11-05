@@ -1,10 +1,19 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getStoredTheme, applyTheme, THEME_STORAGE_KEY } from '@/utils/theme';
+import {
+  getStoredTheme,
+  applyTheme,
+  THEME_STORAGE_KEY,
+  getStoredAccent,
+  applyAccent,
+  ACCENT_STORAGE_KEY,
+  DEFAULT_ACCENT,
+} from '@/utils/theme';
 
 describe('theme utility', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
+    document.documentElement.removeAttribute('data-accent');
   });
 
   it('defaults to system when no theme is stored', () => {
@@ -36,5 +45,23 @@ describe('theme utility', () => {
     applyTheme('system');
     expect(document.documentElement.getAttribute('data-theme')).toBeNull();
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+  });
+
+  it('defaults to lilas when no accent is stored', () => {
+    expect(getStoredAccent()).toBe(DEFAULT_ACCENT);
+  });
+
+  it('reads stored accent from localStorage', () => {
+    localStorage.setItem(ACCENT_STORAGE_KEY, 'menthe');
+    expect(getStoredAccent()).toBe('menthe');
+
+    localStorage.setItem(ACCENT_STORAGE_KEY, 'rose');
+    expect(getStoredAccent()).toBe('rose');
+  });
+
+  it('applies accent to document root and saves in storage', () => {
+    applyAccent('ciel');
+    expect(document.documentElement.getAttribute('data-accent')).toBe('ciel');
+    expect(localStorage.getItem(ACCENT_STORAGE_KEY)).toBe('ciel');
   });
 });
