@@ -223,7 +223,7 @@ autorisées.** Copier tel quel.
    ========================================================= */
 :root {
   /* Neutres */
-  --fond: #f8f5ff;
+  --fond: #ece3f8;
   --surface: #ffffff;
   --surface-2: #f0ecfa;
   --trait: #ddd6f0;
