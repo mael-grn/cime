@@ -23,7 +23,7 @@ export function RightDrawer({
   title,
   subtitle,
   children,
-  width = 'max-w-md',
+  width = 'max-w-xl',
 }: RightDrawerProps) {
   // Fermeture par touche Echap
   useEffect(() => {

@@ -53,4 +53,28 @@ describe('RightDrawer Component', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  it('applies default wider width class max-w-xl', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test">
+        <p>Contenu</p>
+      </RightDrawer>
+    );
+
+    const drawer = screen.getByRole('dialog', { name: 'Tiroir test' });
+    expect(drawer.className).toContain('max-w-xl');
+  });
+
+  it('allows overriding width via width prop', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer isOpen={true} onClose={handleClose} title="Tiroir test" width="max-w-2xl">
+        <p>Contenu</p>
+      </RightDrawer>
+    );
+
+    const drawer = screen.getByRole('dialog', { name: 'Tiroir test' });
+    expect(drawer.className).toContain('max-w-2xl');
+  });
 });
