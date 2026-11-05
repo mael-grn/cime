@@ -99,10 +99,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
       initial={false}
       animate={{
         borderRadius: isFocused ? radiusConfig.focus : radiusConfig.resting,
-        scale: isFocused ? 1.008 : 1,
       }}
-      whileHover={disabled ? undefined : { scale: isFocused ? 1.008 : 1.003 }}
-      whileTap={disabled ? undefined : { scale: 0.995 }}
       transition={{ type: 'spring', stiffness: 450, damping: 26 }}
       className={`w-full font-texte font-bold outline-none placeholder:text-encre-2 placeholder:font-normal resize-y select-text ${sizeClasses} ${stateClasses} ${className}`}
       {...rest}
