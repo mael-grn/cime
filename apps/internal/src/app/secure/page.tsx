@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { getSchoolName } from '@/utils/env';
+import { WelcomeBanner } from '@/components/dashboard/WelcomeBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function SecureDashboardPage() {
+  const schoolName = getSchoolName();
+
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="font-titre text-section text-encre">Tableau de bord</h1>
+    <div className="flex flex-col gap-8">
+      <WelcomeBanner schoolName={schoolName} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { userService } from "@/services/UserService";
+import { Button } from "@/components/ui/Button";
 
 export function LoginForm() {
   const router = useRouter();
@@ -91,20 +92,14 @@ export function LoginForm() {
           )}
         </AnimatePresence>
 
-        <motion.button
+        <Button
           type="submit"
+          size="lg"
           disabled={isLoading}
-          whileHover={
-            isLoading ? undefined : { scale: 1.02, borderRadius: "1rem" }
-          }
-          whileTap={
-            isLoading ? undefined : { scale: 0.94, borderRadius: "0.75rem" }
-          }
-          transition={{ type: "spring", stiffness: 400, damping: 25 }}
-          className="group inline-flex items-center justify-center h-14 px-6 rounded-full font-texte text-bouton bg-primaire text-sur-primaire cursor-pointer disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primaire w-full mt-2"
+          className="w-full mt-2"
         >
-          Connexion
-        </motion.button>
+          {isLoading ? "Connexion..." : "Connexion"}
+        </Button>
       </form>
     </motion.div>
   );

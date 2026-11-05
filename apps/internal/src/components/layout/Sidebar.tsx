@@ -17,20 +17,24 @@ export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
   const [currentUser, setCurrentUser] = useState<UserDTO>(user);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isAvatarHovered, setIsAvatarHovered] = useState(false);
 
   // Initiales de l'utilisateur
   const initials = `${currentUser.firstName.charAt(0)}${currentUser.lastName.charAt(0)}`.toUpperCase();
 
-  // Ton et forme M3 Expressive selon le rôle métier de l'utilisateur
-  const roleConfig: Record<string, { tonFond: string; tonEncre: string; tonFill: string; forme: NomForme }> = {
-    DIRECTOR: { tonFond: 'bg-lilas', tonEncre: 'text-sur-lilas', tonFill: 'fill-lilas', forme: 'cookie9' },
-    TEACHER: { tonFond: 'bg-ciel', tonEncre: 'text-sur-ciel', tonFill: 'fill-ciel', forme: 'fleur' },
-    COOK: { tonFond: 'bg-peche', tonEncre: 'text-sur-peche', tonFill: 'fill-peche', forme: 'cookie4' },
-    SECRETARY: { tonFond: 'bg-citron', tonEncre: 'text-sur-citron', tonFill: 'fill-citron', forme: 'pentagone' },
-    SUPERVISOR: { tonFond: 'bg-ciel', tonEncre: 'text-sur-ciel', tonFill: 'fill-ciel', forme: 'soleil' },
-    STAFF: { tonFond: 'bg-peche', tonEncre: 'text-sur-peche', tonFill: 'fill-peche', forme: 'pentagone' },
-    STUDENT: { tonFond: 'bg-menthe', tonEncre: 'text-sur-menthe', tonFill: 'fill-menthe', forme: 'trefle' },
-    ADMIN: { tonFond: 'bg-lilas', tonEncre: 'text-sur-lilas', tonFill: 'fill-lilas', forme: 'cookie9' },
+  // Configuration M3 Expressive : forme au repos + forme morphée au survol
+  const roleConfig: Record<
+    string,
+    { tonFill: string; tonEncre: string; base: NomForme; hover: NomForme }
+  > = {
+    DIRECTOR: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', base: 'cookie9', hover: 'soleil' },
+    TEACHER: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', base: 'fleur', hover: 'cookie7' },
+    COOK: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', base: 'cookie4', hover: 'trefle' },
+    SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', base: 'pentagone', hover: 'cookie7' },
+    SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', base: 'soleil', hover: 'cookie9' },
+    STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', base: 'pentagone', hover: 'fleur' },
+    STUDENT: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', base: 'trefle', hover: 'soleil' },
+    ADMIN: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', base: 'cookie9', hover: 'soleil' },
   };
 
   const config = roleConfig[currentUser.role] || roleConfig.STUDENT!;
@@ -44,26 +48,35 @@ export function Sidebar({ user }: SidebarProps) {
         aria-label="Menu latéral"
         className="w-20 md:w-24 shrink-0 min-h-screen bg-surface border-r border-trait flex flex-col items-center justify-between py-6 z-20"
       >
-        {/* TOUT EN HAUT : Photo de profil / Avatar cliquable */}
+        {/* TOUT EN HAUT : Photo de profil / Avatar cliquable avec morphing SVG */}
         <div className="flex flex-col items-center gap-6">
           <motion.button
             type="button"
             onClick={() => setIsProfileOpen(true)}
+            onMouseEnter={() => setIsAvatarHovered(true)}
+            onMouseLeave={() => setIsAvatarHovered(false)}
             aria-label={`Profil de ${currentUser.firstName} ${currentUser.lastName}`}
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-            className="group relative size-14 shrink-0 rounded-full flex items-center justify-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+            initial={{ scale: 1 }}
+            whileHover={{ scale: 1.08, rotate: 6 }}
+            whileTap={{ scale: 0.94, rotate: -4 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+            className="group relative size-14 shrink-0 flex items-center justify-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
           >
-            {/* Forme M3 Expressive selon DESIGN.md Section 8.11 */}
+            {/* Forme morphable M3 Expressive animée par Framer Motion (interpolation de d) */}
             <svg
               viewBox="0 0 100 100"
               aria-hidden="true"
-              className={`absolute inset-0 size-full ${config.tonFill}`}
+              className={`absolute inset-0 size-full ${config.tonFill} pointer-events-none`}
             >
-              <path d={forme(config.forme)} />
+              <motion.path
+                d={forme(config.base)}
+                animate={{
+                  d: isAvatarHovered ? forme(config.hover) : forme(config.base),
+                }}
+                transition={{ type: 'spring', stiffness: 350, damping: 22 }}
+              />
             </svg>
-            <span className={`relative font-titre text-carte font-extrabold ${config.tonEncre}`}>
+            <span className={`relative font-titre text-carte font-extrabold select-none ${config.tonEncre}`}>
               {initials}
             </span>
 
@@ -71,7 +84,7 @@ export function Sidebar({ user }: SidebarProps) {
             {currentUser.isAdmin && (
               <span
                 title="Administrateur"
-                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-[10px] font-bold text-sur-lilas"
+                className="absolute -top-1 -right-1 size-4 rounded-full bg-lilas ring-2 ring-surface flex items-center justify-center text-[10px] font-bold text-sur-lilas select-none"
               >
                 ★
               </span>
@@ -81,19 +94,22 @@ export function Sidebar({ user }: SidebarProps) {
           {/* Navigation : Tableau de bord */}
           <nav aria-label="Navigation principale" className="flex flex-col items-center gap-3">
             <motion.div
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.92 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+              initial={{ borderRadius: isDashboardActive ? 16 : 24 }}
+              animate={{ borderRadius: isDashboardActive ? 16 : 24 }}
+              whileHover={{ scale: 1.08, borderRadius: 14 }}
+              whileTap={{ scale: 0.92, borderRadius: 10 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+              className={`overflow-hidden ${
+                isDashboardActive
+                  ? 'bg-primaire text-sur-primaire'
+                  : 'bg-surface-2 text-encre-2 hover:text-encre'
+              }`}
             >
               <Link
                 href="/secure"
                 aria-label="Tableau de bord"
                 aria-current={isDashboardActive ? 'page' : undefined}
-                className={`grid place-items-center size-12 rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
-                  isDashboardActive
-                    ? 'bg-primaire text-sur-primaire'
-                    : 'bg-surface-2 text-encre-2 hover:text-encre'
-                }`}
+                className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
               >
                 <LayoutDashboard className="size-6" />
               </Link>
@@ -104,19 +120,22 @@ export function Sidebar({ user }: SidebarProps) {
         {/* TOUT EN BAS : Icône Paramètres */}
         <div className="flex flex-col items-center gap-4">
           <motion.div
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.92 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+            initial={{ borderRadius: isSettingsActive ? 16 : 24 }}
+            animate={{ borderRadius: isSettingsActive ? 16 : 24 }}
+            whileHover={{ scale: 1.08, borderRadius: 14 }}
+            whileTap={{ scale: 0.92, borderRadius: 10 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+            className={`overflow-hidden ${
+              isSettingsActive
+                ? 'bg-primaire text-sur-primaire'
+                : 'bg-surface-2 text-encre-2 hover:text-encre'
+            }`}
           >
             <Link
               href="/secure/settings"
               aria-label="Paramètres"
               aria-current={isSettingsActive ? 'page' : undefined}
-              className={`grid place-items-center size-12 rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
-                isSettingsActive
-                  ? 'bg-primaire text-sur-primaire'
-                  : 'bg-surface-2 text-encre-2 hover:text-encre'
-              }`}
+              className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
             >
               <Settings className="size-6" />
             </Link>
