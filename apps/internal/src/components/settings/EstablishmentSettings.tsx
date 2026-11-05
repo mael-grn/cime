@@ -108,7 +108,10 @@ export function EstablishmentSettings({
       {/* Menu latéral à droite pour l'édition du membre */}
       <MemberDrawer
         isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        onClose={() => {
+          setIsDrawerOpen(false);
+          setSelectedMember(null);
+        }}
         member={selectedMember}
         onMemberUpdated={handleMemberUpdated}
       />

@@ -30,7 +30,6 @@ const roleVisualConfig: Record<
 export function MemberList({
   members,
   onSelectMember,
-  selectedMemberId,
   isLoading = false,
 }: MemberListProps) {
   if (isLoading) {
@@ -61,14 +60,11 @@ export function MemberList({
       {members.map((member) => {
         const visual = roleVisualConfig[member.role] || roleVisualConfig.STUDENT!;
         const initials = `${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase();
-        const isSelected = selectedMemberId === member.id;
-
         return (
           <ListItem
             key={member.id}
             ariaLabel={`Membre ${member.firstName} ${member.lastName}`}
             onClick={() => onSelectMember(member)}
-            isSelected={isSelected}
             leading={
               <ListItemAvatar
                 shape={visual.forme}

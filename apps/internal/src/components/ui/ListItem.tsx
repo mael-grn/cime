@@ -104,18 +104,23 @@ export function ListItem({
       disabled={disabled}
       aria-label={ariaLabel}
       aria-selected={isSelected ? true : undefined}
-      onClick={isInteractive ? onClick : undefined}
+      onClick={
+        isInteractive
+          ? (e) => {
+              (e.currentTarget as HTMLButtonElement).blur();
+              onClick?.();
+            }
+          : undefined
+      }
       initial={{ borderRadius: 16 }}
       animate={{
-        borderRadius: isSelected ? 12 : 16,
+        borderRadius: 16,
         scale: 1,
       }}
       whileHover={
         isInteractive
           ? {
-              scale: 1.01,
-              x: 4,
-              borderRadius: 12,
+              borderRadius: 32,
             }
           : undefined
       }
@@ -123,17 +128,17 @@ export function ListItem({
         isInteractive
           ? {
               scale: 0.98,
-              borderRadius: 10,
+              borderRadius: 16,
             }
           : undefined
       }
-      transition={{ type: 'spring', stiffness: 450, damping: 26 }}
+      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
       className={`w-full p-4 flex items-center justify-between text-left outline-none select-none ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
       } focus-visible:ring-2 focus-visible:ring-primaire ${
         isSelected
-          ? 'bg-surface ring-2 ring-inset ring-primaire'
-          : 'bg-surface-2 hover:bg-surface ring-1 ring-inset ring-trait'
+          ? 'bg-surface-2 ring-2 ring-inset ring-primaire'
+          : 'bg-surface hover:bg-surface-2 ring-1 ring-inset ring-trait'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       {/* Contenu principal : Leading + Titre/Sous-titre */}
