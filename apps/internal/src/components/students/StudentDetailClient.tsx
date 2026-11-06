@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, Users } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
+import { MorphingForme } from '@/components/animations/MorphingForme';
 import { notify } from '@/components/ui/NotificationToast';
 import { studentService } from '@/services/StudentService';
 import {
@@ -114,11 +115,11 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
         </Link>
       </div>
 
-      {/* Section bandeau colorée en haut (identité élève et avatar agrandi) */}
-      <section className="relative overflow-hidden p-8 md:p-10 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-        <div className="relative z-10 flex items-center gap-6">
+      {/* Section bandeau colorée en haut (identité élève et avatar agrandi, padding réduit) */}
+      <section className="relative overflow-hidden p-6 md:p-7 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="relative z-10 flex items-center gap-5 sm:gap-6">
           {/* Conteneur avec la forme pour la pp : plus grand, texte des initiales plus petit et équilibré */}
-          <div className="relative size-28 sm:size-36 md:size-40 shrink-0 flex items-center justify-center">
+          <div className="relative size-24 sm:size-32 md:size-36 shrink-0 flex items-center justify-center">
             <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-surface">
               <path d={forme('cookie9')} />
             </svg>
@@ -127,7 +128,7 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
             </span>
           </div>
 
-          <div className="flex flex-col min-w-0 gap-1.5">
+          <div className="flex flex-col min-w-0 gap-1">
             <h1 className="font-titre text-section sm:text-titre md:text-affiche font-black text-sur-accent tracking-tight leading-tight truncate">
               {student.fullName}
             </h1>
@@ -140,14 +141,50 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
           </div>
         </div>
 
-        {/* Décor animé discret en arrière-plan */}
+        {/* Décor animé continu avec plusieurs formes M3 Expressive à droite */}
         <div
           aria-hidden="true"
-          className="absolute right-0 top-0 bottom-0 w-1/3 min-w-48 pointer-events-none overflow-hidden flex items-center justify-end pr-4 opacity-30 max-sm:hidden"
+          className="relative sm:h-36 sm:w-80 max-sm:h-24 max-sm:w-full pointer-events-none overflow-hidden flex items-center justify-end"
         >
-          <svg viewBox="0 0 100 100" className="size-52 fill-vif-accent opacity-25 transform translate-x-12">
-            <path d={forme('fleur')} />
-          </svg>
+          {/* Forme 1 : Morphing continu fluide en boucle */}
+          <div className="absolute -right-4 -top-6 size-44 max-sm:size-28">
+            <MorphingForme
+              suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
+              dureeMorph={12}
+              tourne={true}
+              dureeTourne={28}
+              className="size-full fill-peche opacity-80"
+            />
+          </div>
+
+          {/* Forme 2 : Soleil ciel tournant */}
+          <div className="absolute right-28 bottom-1 size-16 max-sm:size-10">
+            <MorphingForme
+              nom="soleil"
+              tourne={true}
+              dureeTourne={18}
+              className="size-full fill-ciel opacity-85"
+            />
+          </div>
+
+          {/* Forme 3 : Trèfle menthe avec flottement doux */}
+          <motion.div
+            animate={{ y: [-4, 5, -4], rotate: [0, 8, 0] }}
+            transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute right-44 top-2 size-12 max-sm:size-8"
+          >
+            <MorphingForme
+              nom="trefle"
+              className="size-full fill-menthe opacity-80"
+            />
+          </motion.div>
+
+          {/* Forme 4 : Pastille flottante citron */}
+          <motion.div
+            animate={{ y: [4, -5, 4], scale: [0.95, 1.05, 0.95] }}
+            transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
+            className="absolute right-64 bottom-4 size-8 max-sm:hidden rounded-full bg-citron opacity-85"
+          />
         </div>
       </section>
 
