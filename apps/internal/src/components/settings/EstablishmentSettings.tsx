@@ -79,6 +79,7 @@ export function EstablishmentSettings({
         <MemberList
           members={filteredMembers}
           onSelectMember={handleSelectMember}
+          selectedMemberId={selectedMember?.id}
           emptyMessage={
             searchQuery
               ? `Aucun membre ne correspond à « ${searchQuery} ».`

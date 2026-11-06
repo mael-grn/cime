@@ -18,18 +18,19 @@ const roleVisualConfig: Record<
   string,
   { tonFill: string; tonEncre: string; forme: NomForme }
 > = {
-  DIRECTOR: { tonFill: 'fill-vif-accent', tonEncre: 'text-sur-primaire', forme: 'cookie9' },
+  DIRECTOR: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', forme: 'cookie9' },
   TEACHER: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', forme: 'fleur' },
   COOK: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', forme: 'cookie4' },
   SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', forme: 'pentagone' },
   SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', forme: 'soleil' },
-  STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', forme: 'pentagone' },
-  ADMIN: { tonFill: 'fill-vif-accent', tonEncre: 'text-sur-primaire', forme: 'cookie9' },
+  STAFF: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', forme: 'pentagone' },
+  ADMIN: { tonFill: 'fill-lilas', tonEncre: 'text-sur-lilas', forme: 'cookie9' },
 };
 
 export function MemberList({
   members,
   onSelectMember,
+  selectedMemberId,
   isLoading = false,
   emptyMessage,
 }: MemberListProps) {
@@ -89,6 +90,7 @@ export function MemberList({
               <ListItem
                 ariaLabel={`Membre ${member.firstName} ${member.lastName}`}
                 onClick={() => onSelectMember(member)}
+                isSelected={selectedMemberId === member.id}
                 leading={
                   <ListItemAvatar
                     shape={visual.forme}

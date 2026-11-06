@@ -77,8 +77,8 @@ describe('ListItem & ListItemAvatar Components', () => {
     );
 
     const item = screen.getByRole('button');
-    expect(item.className).toContain('bg-accent');
-    expect(item.className).not.toContain('ring-trait');
+    expect(item.className).toContain('bg-surface');
+    expect(item.className).toContain('hover:bg-surface-2');
 
     rerender(
       <ListItem
@@ -87,6 +87,7 @@ describe('ListItem & ListItemAvatar Components', () => {
       />
     );
 
+    expect(item.className).toContain('bg-surface-2');
     expect(item.className).toContain('ring-primaire');
     expect(item.getAttribute('aria-selected')).toBe('true');
   });

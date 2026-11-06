@@ -20,15 +20,15 @@ export interface ListItemAvatarProps {
  */
 export function ListItemAvatar({
   shape = 'cookie9',
-  tonFill = 'fill-accent',
-  tonEncre = 'text-sur-accent',
+  tonFill = 'fill-lilas',
+  tonEncre = 'text-sur-lilas',
   initials,
   icon: Icon,
   className = '',
 }: ListItemAvatarProps) {
   return (
     <div
-      className={`relative size-12 shrink-0 flex items-center justify-center ${className}`}
+      className={`relative size-11 shrink-0 flex items-center justify-center ${className}`}
       aria-hidden="true"
     >
       <svg
@@ -40,7 +40,7 @@ export function ListItemAvatar({
       </svg>
       {initials && (
         <span
-          className={`relative font-titre text-corps-l font-bold select-none ${tonEncre}`}
+          className={`relative font-titre text-corps font-bold select-none ${tonEncre}`}
         >
           {initials}
         </span>
@@ -120,25 +120,25 @@ export function ListItem({
       whileHover={
         isInteractive
           ? {
-              borderRadius: 32,
+              borderRadius: 24,
             }
           : undefined
       }
       whileTap={
         isInteractive
           ? {
-              scale: 0.98,
+              scale: 0.99,
               borderRadius: 16,
             }
           : undefined
       }
-      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-      className={`w-full p-4 flex items-center justify-between text-left outline-none select-none ${
+      transition={{ type: 'spring', stiffness: 450, damping: 30 }}
+      className={`w-full p-3.5 flex items-center justify-between text-left outline-none select-none ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
       } ${
         isSelected
-          ? 'bg-accent ring-2 ring-inset ring-primaire'
-          : 'bg-accent hover:brightness-95'
+          ? 'bg-surface-2 ring-2 ring-inset ring-primaire'
+          : 'bg-surface hover:bg-surface-2 ring-1 ring-inset ring-trait/60 hover:ring-trait'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       {/* Contenu principal : Leading + Titre/Sous-titre */}
