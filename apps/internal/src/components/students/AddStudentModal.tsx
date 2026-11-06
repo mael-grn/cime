@@ -25,6 +25,7 @@ export interface AddStudentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onStudentAdded: (student: StudentDTO) => void;
+  layoutId?: string;
 }
 
 interface GuardianSelection {
@@ -52,6 +53,7 @@ export function AddStudentModal({
   isOpen,
   onClose,
   onStudentAdded,
+  layoutId,
 }: AddStudentModalProps) {
   // Étape courante (1, 2 ou 3) et direction de transition (1 ou -1)
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -243,7 +245,12 @@ export function AddStudentModal({
 
   return (
     <>
-      <Modal isOpen={isOpen && !showCelebration} onClose={onClose} maxWidth="max-w-2xl">
+      <Modal
+        isOpen={isOpen && !showCelebration}
+        onClose={onClose}
+        maxWidth="max-w-2xl"
+        layoutId={layoutId}
+      >
         <div className="flex flex-col gap-6">
           {/* En-tête avec indicateur d'étapes animé et réutilisable */}
           <div className="flex flex-col gap-3">

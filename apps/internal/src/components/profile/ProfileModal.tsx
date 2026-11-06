@@ -14,9 +14,16 @@ export interface ProfileModalProps {
   onClose: () => void;
   user: UserDTO;
   onUserUpdated?: (updatedUser: UserDTO) => void;
+  layoutId?: string;
 }
 
-export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileModalProps) {
+export function ProfileModal({
+  isOpen,
+  onClose,
+  user,
+  onUserUpdated,
+  layoutId,
+}: ProfileModalProps) {
   const isAdmin = user.isAdmin;
 
   const [firstName, setFirstName] = useState(user.firstName);
@@ -67,7 +74,7 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Profil">
+    <Modal isOpen={isOpen} onClose={onClose} title="Profil" layoutId={layoutId}>
       {isAdmin ? (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-trait">
