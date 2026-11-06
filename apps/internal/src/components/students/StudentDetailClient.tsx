@@ -7,7 +7,7 @@ import { ArrowLeft, Calendar, Users } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
-import { MorphingForme } from '@/components/animations/MorphingForme';
+import { HeroShapesDecor } from '@/components/animations/HeroShapesDecor';
 import { notify } from '@/components/ui/NotificationToast';
 import { studentService } from '@/services/StudentService';
 import {
@@ -141,51 +141,8 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
           </div>
         </div>
 
-        {/* Décor animé continu avec plusieurs formes M3 Expressive à droite */}
-        <div
-          aria-hidden="true"
-          className="relative sm:h-36 sm:w-80 max-sm:h-24 max-sm:w-full pointer-events-none overflow-hidden flex items-center justify-end"
-        >
-          {/* Forme 1 : Morphing continu fluide en boucle */}
-          <div className="absolute -right-4 -top-6 size-44 max-sm:size-28">
-            <MorphingForme
-              suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
-              dureeMorph={12}
-              tourne={true}
-              dureeTourne={28}
-              className="size-full fill-peche opacity-80"
-            />
-          </div>
-
-          {/* Forme 2 : Soleil ciel tournant */}
-          <div className="absolute right-28 bottom-1 size-16 max-sm:size-10">
-            <MorphingForme
-              nom="soleil"
-              tourne={true}
-              dureeTourne={18}
-              className="size-full fill-ciel opacity-85"
-            />
-          </div>
-
-          {/* Forme 3 : Trèfle menthe avec flottement doux */}
-          <motion.div
-            animate={{ y: [-4, 5, -4], rotate: [0, 8, 0] }}
-            transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute right-44 top-2 size-12 max-sm:size-8"
-          >
-            <MorphingForme
-              nom="trefle"
-              className="size-full fill-menthe opacity-80"
-            />
-          </motion.div>
-
-          {/* Forme 4 : Pastille flottante citron */}
-          <motion.div
-            animate={{ y: [4, -5, 4], scale: [0.95, 1.05, 0.95] }}
-            transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute right-64 bottom-4 size-8 max-sm:hidden rounded-full bg-citron opacity-85"
-          />
-        </div>
+        {/* Décor animé continu avec plusieurs formes M3 Expressive à droite (composant partagé) */}
+        <HeroShapesDecor compact />
       </section>
 
       {/* Conteneur principal du formulaire */}
