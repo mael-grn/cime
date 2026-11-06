@@ -7,6 +7,26 @@ export interface CreateGuardianPayload {
   phone?: string;
 }
 
+export interface UpdateGuardianPayload {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  phone?: string | null;
+}
+
+export interface GuardianWithStudentsDTO extends GuardianDTO {
+  students: Array<{
+    studentId: string;
+    firstName: string;
+    lastName: string;
+    fullName: string;
+    birthDate: string;
+    relationship: string;
+    relationshipCustom?: string | null;
+    isPrimary: boolean;
+  }>;
+}
+
 export class GuardianService {
   private readonly baseUrl: string;
 
@@ -48,6 +68,27 @@ export class GuardianService {
   }
 
   /**
+   * Récupère un responsable légal par son ID (avec ses élèves rattachés).
+   */
+  public async getGuardianById(id: string): Promise<GuardianWithStudentsDTO> {
+    const res = await fetch(`${this.baseUrl}/api/guardians/${id}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error(json.error || 'Erreur lors de la récupération du responsable');
+    }
+
+    const json = await res.json();
+    return json.guardian;
+  }
+
+  /**
    * Enregistre un nouveau responsable légal.
    */
   public async createGuardian(payload: CreateGuardianPayload): Promise<Guardian> {
@@ -75,6 +116,27 @@ export class GuardianService {
       dto.createdAt,
       dto.updatedAt
     );
+  }
+
+  /**
+   * Met à jour les informations d'un responsable légal.
+   */
+  public async updateGuardian(id: string, payload: UpdateGuardianPayload): Promise<GuardianDTO> {
+    const res = await fetch(`${this.baseUrl}/api/guardians/${id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const json = await res.json();
+
+    if (!res.ok) {
+      throw new Error(json.error || 'Erreur lors de la modification du responsable légal');
+    }
+
+    return json.guardian;
   }
 }
 

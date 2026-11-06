@@ -15,18 +15,22 @@ export interface AppShellProps {
 /**
  * Shell applicatif global unifiant le menu latéral gauche (Sidebar)
  * et la zone de contenu principal.
- * Masque automatiquement la barre de navigation sur la page détail d'un élève (/secure/eleves/[id] ou /eleves/[id])
+ * Masque automatiquement la barre de navigation sur les pages de détails plein écran
+ * (élèves /secure/eleves/[id] ou parents /secure/parents/[id])
  * et anime l'apparition de chaque page / sous-page avec un fondu depuis la droite.
  */
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
-  const isStudentDetailPage =
-    /^\/secure\/eleves\/[^/]+$/.test(pathname) || /^\/eleves\/[^/]+$/.test(pathname);
+  const isDetailPage =
+    /^\/secure\/eleves\/[^/]+$/.test(pathname) ||
+    /^\/eleves\/[^/]+$/.test(pathname) ||
+    /^\/secure\/parents\/[^/]+$/.test(pathname) ||
+    /^\/parents\/[^/]+$/.test(pathname);
 
   return (
     <div className="min-h-screen w-full flex bg-fond text-encre relative overflow-x-hidden">
-      {/* Menu latéral gauche affiché sur toutes les pages sauf la fiche détail élève */}
-      {!isStudentDetailPage && (
+      {/* Menu latéral gauche affiché sur toutes les pages sauf les fiches détails plein écran */}
+      {!isDetailPage && (
         <aside className="shrink-0">
           <div className="w-28 md:w-32 h-screen p-4 sticky top-0 flex flex-col">
             <Sidebar

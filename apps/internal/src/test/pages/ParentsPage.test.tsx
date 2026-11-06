@@ -1,29 +1,37 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import ParentsPage, { generateMetadata } from '@/app/secure/parents/page';
+import { GuardianServerService } from '@/services/server/GuardianServerService';
+import { Guardian } from '@/models/Guardian';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+  }),
+}));
 
 describe('ParentsPage', () => {
-  const originalSchoolName = process.env.NEXT_PUBLIC_SCHOOL_NAME;
-
   beforeEach(() => {
+    vi.clearAllMocks();
     process.env.NEXT_PUBLIC_SCHOOL_NAME = 'École Test';
   });
 
-  afterEach(() => {
-    if (originalSchoolName) {
-      process.env.NEXT_PUBLIC_SCHOOL_NAME = originalSchoolName;
-    } else {
-      delete process.env.NEXT_PUBLIC_SCHOOL_NAME;
-    }
-  });
+  const mockGuardians = [
+    new Guardian('g-1', 'Sophie', 'Dubois', 'sophie.d@example.fr', '0600000000'),
+  ];
 
   it('generates proper metadata using environment school name', async () => {
     const meta = await generateMetadata();
-    expect(meta.title).toBe('Parents | École Test');
+    expect(meta.title).toBe('Parents & Responsables | École Test');
   });
 
-  it('renders empty container without throwing', () => {
-    const { container } = render(<ParentsPage />);
-    expect(container).toBeInTheDocument();
+  it('renders SSR list with guardians from GuardianServerService', async () => {
+    vi.spyOn(GuardianServerService, 'getAll').mockResolvedValue(mockGuardians);
+
+    const Page = await ParentsPage();
+    render(Page);
+
+    expect(screen.getByText('Responsables légaux')).toBeInTheDocument();
+    expect(screen.getByText('Sophie Dubois')).toBeInTheDocument();
   });
 });
