@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query, getDbPool } from '@/utils/db';
-import { Student, type StudentDbRow } from '@/models/Student';
+import { StudentServerService } from '@/services/server/StudentServerService';
 import { verifyAuthSession } from '@/utils/serverAuth';
 
 const createStudentSchema = z.object({
@@ -29,43 +28,11 @@ export async function GET() {
       );
     }
 
-    const sql = `
-      SELECT 
-        s.id, 
-        s.first_name, 
-        s.last_name, 
-        s.birth_date, 
-        s.created_at, 
-        s.updated_at,
-        COALESCE(
-          json_agg(
-            json_build_object(
-              'guardian_id', g.id,
-              'first_name', g.first_name,
-              'last_name', g.last_name,
-              'email', g.email,
-              'phone', g.phone,
-              'relationship', sg.relationship,
-              'relationship_custom', sg.relationship_custom,
-              'is_primary', sg.is_primary,
-              'created_at', g.created_at
-            )
-          ) FILTER (WHERE g.id IS NOT NULL),
-          '[]'::json
-        ) AS guardians_json
-      FROM students s
-      LEFT JOIN student_guardians sg ON s.id = sg.student_id
-      LEFT JOIN guardians g ON sg.guardian_id = g.id
-      GROUP BY s.id
-      ORDER BY s.last_name ASC, s.first_name ASC
-    `;
-
-    const result = await query<StudentDbRow>(sql);
-    const students = result.rows.map((row) => Student.fromRow(row).toDTO());
+    const students = await StudentServerService.getAll();
 
     return NextResponse.json({
       success: true,
-      students,
+      students: students.map((s) => s.toDTO()),
     });
   } catch (error) {
     console.error('Erreur GET /api/students:', error);
@@ -107,94 +74,24 @@ export async function POST(request: Request) {
       );
     }
 
-    // Transaction PostgreSQL pour insérer l'élève et ses liaisons responsables
-    const client = await getDbPool().connect();
-    try {
-      await client.query('BEGIN');
+    const student = await StudentServerService.create({
+      firstName,
+      lastName,
+      birthDate,
+      guardians: guardians.map((g) => ({
+        guardianId: g.guardianId,
+        relationship: g.relationship,
+        relationshipCustom: g.relationshipCustom ?? undefined,
+      })),
+    });
 
-      const studentInsertResult = await client.query<{ id: string }>(
-        `INSERT INTO students (first_name, last_name, birth_date)
-         VALUES ($1, $2, $3)
-         RETURNING id`,
-        [firstName.trim(), lastName.trim(), birthDate]
-      );
-
-      const studentId = studentInsertResult.rows[0]?.id;
-      if (!studentId) {
-        throw new Error('Échec de la création de l’élève.');
-      }
-
-      for (let i = 0; i < guardians.length; i++) {
-        const g = guardians[i]!;
-        await client.query(
-          `INSERT INTO student_guardians (student_id, guardian_id, relationship, relationship_custom, is_primary)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [
-            studentId,
-            g.guardianId,
-            g.relationship,
-            g.relationship === 'AUTRE' ? g.relationshipCustom || null : null,
-            i === 0, // le premier responsable est marqué comme contact principal
-          ]
-        );
-      }
-
-      await client.query('COMMIT');
-
-      // Récupération complète de l'élève créé
-      const fetchSql = `
-        SELECT 
-          s.id, 
-          s.first_name, 
-          s.last_name, 
-          s.birth_date, 
-          s.created_at, 
-          s.updated_at,
-          COALESCE(
-            json_agg(
-              json_build_object(
-                'guardian_id', g.id,
-                'first_name', g.first_name,
-                'last_name', g.last_name,
-                'email', g.email,
-                'phone', g.phone,
-                'relationship', sg.relationship,
-                'relationship_custom', sg.relationship_custom,
-                'is_primary', sg.is_primary,
-                'created_at', g.created_at
-              )
-            ) FILTER (WHERE g.id IS NOT NULL),
-            '[]'::json
-          ) AS guardians_json
-        FROM students s
-        LEFT JOIN student_guardians sg ON s.id = sg.student_id
-        LEFT JOIN guardians g ON sg.guardian_id = g.id
-        WHERE s.id = $1
-        GROUP BY s.id
-      `;
-
-      const fetched = await query<StudentDbRow>(fetchSql, [studentId]);
-      const createdRow = fetched.rows[0];
-
-      if (!createdRow) {
-        throw new Error('Impossible de charger l’élève nouvellement créé.');
-      }
-
-      const createdStudent = Student.fromRow(createdRow);
-
-      return NextResponse.json(
-        {
-          success: true,
-          student: createdStudent.toDTO(),
-        },
-        { status: 201 }
-      );
-    } catch (txError) {
-      await client.query('ROLLBACK');
-      throw txError;
-    } finally {
-      client.release();
-    }
+    return NextResponse.json(
+      {
+        success: true,
+        student: student.toDTO(),
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Erreur POST /api/students:', error);
     return NextResponse.json(

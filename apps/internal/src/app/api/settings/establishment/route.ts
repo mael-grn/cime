@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/utils/db';
-import { getSchoolName } from '@/utils/env';
+import { EstablishmentServerService } from '@/services/server/EstablishmentServerService';
 import { verifyAdminAccess, attachRefreshedToken } from '@/utils/serverAuth';
 
 const updateEstablishmentSchema = z.object({
@@ -18,11 +18,7 @@ export async function GET() {
       );
     }
 
-    const result = await query<{ value: string }>(
-      "SELECT value FROM establishment_settings WHERE key = 'name' LIMIT 1"
-    );
-
-    const name = result.rows[0]?.value || getSchoolName();
+    const name = await EstablishmentServerService.getName();
 
     const response = NextResponse.json({
       success: true,
@@ -67,13 +63,8 @@ export async function PATCH(request: Request) {
 
     const { name } = parseResult.data;
 
-    // Mise à jour ou insertion dans establishment_settings (3FN & Single-tenant)
-    await query(
-      `INSERT INTO establishment_settings (key, value, updated_at) 
-       VALUES ('name', $1, NOW()) 
-       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-      [name]
-    );
+    // Mise à jour via le service serveur
+    await EstablishmentServerService.updateName(name);
 
     // Audit de sécurité
     const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';

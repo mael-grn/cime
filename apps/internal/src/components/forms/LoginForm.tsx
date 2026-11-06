@@ -6,7 +6,7 @@ import { motion } from "framer-motion";
 import { userService } from "@/services/UserService";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { notify, NotificationContainer } from "@/components/ui/NotificationToast";
+import { notify } from "@/components/ui/NotificationToast";
 
 export function LoginForm() {
   const router = useRouter();
@@ -78,8 +78,6 @@ export function LoginForm() {
           {isLoading ? "Connexion..." : "Connexion"}
         </Button>
       </form>
-
-      <NotificationContainer />
     </motion.div>
   );
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { query } from '@/utils/db';
+import { UserServerService } from '@/services/server/UserServerService';
 import { User } from '@/models/User';
 import { verifyAdminAccess, attachRefreshedToken } from '@/utils/serverAuth';
 
@@ -42,15 +43,11 @@ export async function GET() {
       );
     }
 
-    const result = await query<UserDbRow>(
-      'SELECT u.id, u.email, u.first_name, u.last_name, u.role, u.droits, u.is_active, u.last_login_at, u.created_at, r.label as role_label FROM users u LEFT JOIN roles r ON u.role = r.id ORDER BY u.created_at ASC'
-    );
-
-    const users = result.rows.map((row) => User.fromRow(row).toDTO());
+    const users = await UserServerService.findAll();
 
     const response = NextResponse.json({
       success: true,
-      data: users,
+      data: users.map((u) => u.toDTO()),
     });
 
     return attachRefreshedToken(response, authCheck.refreshedToken);

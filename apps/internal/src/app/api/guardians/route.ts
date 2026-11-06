@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query } from '@/utils/db';
-import { Guardian, type GuardianDbRow } from '@/models/Guardian';
+import { GuardianServerService } from '@/services/server/GuardianServerService';
 import { verifyAuthSession } from '@/utils/serverAuth';
 
 const createGuardianSchema = z.object({
@@ -21,15 +20,11 @@ export async function GET() {
       );
     }
 
-    const result = await query<GuardianDbRow>(
-      'SELECT id, first_name, last_name, email, phone, created_at, updated_at FROM guardians ORDER BY last_name ASC, first_name ASC'
-    );
-
-    const guardians = result.rows.map((row) => Guardian.fromRow(row).toDTO());
+    const guardians = await GuardianServerService.getAll();
 
     return NextResponse.json({
       success: true,
-      guardians,
+      guardians: guardians.map((g) => g.toDTO()),
     });
   } catch (error) {
     console.error('Erreur GET /api/guardians:', error);
@@ -61,34 +56,22 @@ export async function POST(request: Request) {
     }
 
     const { firstName, lastName, email, phone } = parsed.data;
-    const cleanEmail = email.trim().toLowerCase();
 
     // Vérifier l'unicité de l'email
-    const existing = await query<GuardianDbRow>(
-      'SELECT id FROM guardians WHERE email = $1 LIMIT 1',
-      [cleanEmail]
-    );
-
-    if (existing.rows.length > 0) {
+    const exists = await GuardianServerService.existsByEmail(email);
+    if (exists) {
       return NextResponse.json(
         { success: false, error: 'Un responsable légal avec cette adresse email existe déjà.' },
         { status: 409 }
       );
     }
 
-    const insertResult = await query<GuardianDbRow>(
-      `INSERT INTO guardians (first_name, last_name, email, phone)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, first_name, last_name, email, phone, created_at, updated_at`,
-      [firstName.trim(), lastName.trim(), cleanEmail, phone ? phone.trim() : null]
-    );
-
-    const row = insertResult.rows[0];
-    if (!row) {
-      throw new Error('Échec de la création du responsable légal.');
-    }
-
-    const guardian = Guardian.fromRow(row);
+    const guardian = await GuardianServerService.create({
+      firstName,
+      lastName,
+      email,
+      phone,
+    });
 
     return NextResponse.json(
       {

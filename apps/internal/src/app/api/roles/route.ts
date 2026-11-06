@@ -1,12 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/utils/db';
+import { UserServerService } from '@/services/server/UserServerService';
 import { verifyAuthSession } from '@/utils/serverAuth';
-
-interface RoleDbRow {
-  id: string;
-  label: string;
-  description: string | null;
-}
 
 export async function GET() {
   try {
@@ -19,13 +13,11 @@ export async function GET() {
       );
     }
 
-    const result = await query<RoleDbRow>(
-      'SELECT id, label, description FROM roles ORDER BY label ASC'
-    );
+    const roles = await UserServerService.getRoles();
 
     return NextResponse.json({
       success: true,
-      roles: result.rows,
+      roles,
     });
   } catch (err) {
     console.error('Erreur GET /api/roles:', err);

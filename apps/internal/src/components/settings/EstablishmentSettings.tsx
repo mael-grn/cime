@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { MemberList } from '@/components/settings/MemberList';
 import { MemberDrawer } from '@/components/settings/MemberDrawer';
 import { establishmentService } from '@/services/EstablishmentService';
-import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
+import { notify } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
 
 export interface EstablishmentSettingsProps {
@@ -166,9 +166,6 @@ export function EstablishmentSettings({
         member={selectedMember}
         onMemberUpdated={handleMemberUpdated}
       />
-
-      {/* Conteneur de notifications pour l'affichage en bas à droite */}
-      <NotificationContainer />
     </div>
   );
 }

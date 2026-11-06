@@ -2,8 +2,6 @@ import type { Metadata } from 'next';
 import { getSchoolName } from '@/utils/env';
 import { WelcomeBanner } from '@/components/dashboard/WelcomeBanner';
 
-export const dynamic = 'force-dynamic';
-
 export async function generateMetadata(): Promise<Metadata> {
   const schoolName = getSchoolName();
   return {

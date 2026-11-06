@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { query, getDbPool } from '@/utils/db';
-import { Student, type StudentDbRow } from '@/models/Student';
+import { StudentServerService } from '@/services/server/StudentServerService';
 import { verifyAuthSession } from '@/utils/serverAuth';
 
 const updateStudentSchema = z.object({
@@ -34,49 +33,14 @@ export async function GET(
       );
     }
 
-    const sql = `
-      SELECT 
-        s.id, 
-        s.first_name, 
-        s.last_name, 
-        s.birth_date, 
-        s.created_at, 
-        s.updated_at,
-        COALESCE(
-          json_agg(
-            json_build_object(
-              'guardian_id', g.id,
-              'first_name', g.first_name,
-              'last_name', g.last_name,
-              'email', g.email,
-              'phone', g.phone,
-              'relationship', sg.relationship,
-              'relationship_custom', sg.relationship_custom,
-              'is_primary', sg.is_primary,
-              'created_at', g.created_at
-            )
-          ) FILTER (WHERE g.id IS NOT NULL),
-          '[]'::json
-        ) AS guardians_json
-      FROM students s
-      LEFT JOIN student_guardians sg ON s.id = sg.student_id
-      LEFT JOIN guardians g ON sg.guardian_id = g.id
-      WHERE s.id = $1
-      GROUP BY s.id
-      LIMIT 1
-    `;
-
-    const result = await query<StudentDbRow>(sql, [id]);
-    const row = result.rows[0];
-
-    if (!row) {
+    const student = await StudentServerService.getById(id);
+    if (!student) {
       return NextResponse.json(
         { success: false, error: 'Élève introuvable.' },
         { status: 404 }
       );
     }
 
-    const student = Student.fromRow(row);
     return NextResponse.json({
       success: true,
       student: student.toDTO(),
@@ -126,116 +90,32 @@ export async function PATCH(
       }
     }
 
-    // Vérifier l'existence de l'élève
-    const existingResult = await query<{ id: string }>(
-      'SELECT id FROM students WHERE id = $1 LIMIT 1',
-      [id]
-    );
-
-    if (existingResult.rows.length === 0) {
+    // Vérifier l'existence de l'élève via le service serveur
+    const exists = await StudentServerService.exists(id);
+    if (!exists) {
       return NextResponse.json(
         { success: false, error: 'Élève introuvable.' },
         { status: 404 }
       );
     }
 
-    const client = await getDbPool().connect();
-    try {
-      await client.query('BEGIN');
+    const updatedStudent = await StudentServerService.update(id, {
+      firstName,
+      lastName,
+      birthDate,
+      guardians: guardians
+        ? guardians.map((g) => ({
+            guardianId: g.guardianId,
+            relationship: g.relationship,
+            relationshipCustom: g.relationshipCustom ?? undefined,
+          }))
+        : undefined,
+    });
 
-      // Mise à jour de l'élève si champs fournis
-      if (firstName !== undefined || lastName !== undefined || birthDate !== undefined) {
-        await client.query(
-          `UPDATE students 
-           SET 
-             first_name = COALESCE($1, first_name),
-             last_name = COALESCE($2, last_name),
-             birth_date = COALESCE($3, birth_date),
-             updated_at = NOW()
-           WHERE id = $4`,
-          [
-            firstName ? firstName.trim() : null,
-            lastName ? lastName.trim() : null,
-            birthDate || null,
-            id,
-          ]
-        );
-      }
-
-      // Mise à jour des responsables légaux rattachés si fournis
-      if (guardians !== undefined) {
-        await client.query('DELETE FROM student_guardians WHERE student_id = $1', [id]);
-
-        for (let i = 0; i < guardians.length; i++) {
-          const g = guardians[i]!;
-          await client.query(
-            `INSERT INTO student_guardians (student_id, guardian_id, relationship, relationship_custom, is_primary)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [
-              id,
-              g.guardianId,
-              g.relationship,
-              g.relationship === 'AUTRE' ? g.relationshipCustom || null : null,
-              i === 0,
-            ]
-          );
-        }
-      }
-
-      await client.query('COMMIT');
-
-      // Récupérer l'élève mis à jour
-      const fetchSql = `
-        SELECT 
-          s.id, 
-          s.first_name, 
-          s.last_name, 
-          s.birth_date, 
-          s.created_at, 
-          s.updated_at,
-          COALESCE(
-            json_agg(
-              json_build_object(
-                'guardian_id', g.id,
-                'first_name', g.first_name,
-                'last_name', g.last_name,
-                'email', g.email,
-                'phone', g.phone,
-                'relationship', sg.relationship,
-                'relationship_custom', sg.relationship_custom,
-                'is_primary', sg.is_primary,
-                'created_at', g.created_at
-              )
-            ) FILTER (WHERE g.id IS NOT NULL),
-            '[]'::json
-          ) AS guardians_json
-        FROM students s
-        LEFT JOIN student_guardians sg ON s.id = sg.student_id
-        LEFT JOIN guardians g ON sg.guardian_id = g.id
-        WHERE s.id = $1
-        GROUP BY s.id
-        LIMIT 1
-      `;
-
-      const updatedResult = await client.query<StudentDbRow>(fetchSql, [id]);
-      const updatedRow = updatedResult.rows[0];
-
-      if (!updatedRow) {
-        throw new Error('Impossible de charger l’élève mis à jour.');
-      }
-
-      const updatedStudent = Student.fromRow(updatedRow);
-
-      return NextResponse.json({
-        success: true,
-        student: updatedStudent.toDTO(),
-      });
-    } catch (txError) {
-      await client.query('ROLLBACK');
-      throw txError;
-    } finally {
-      client.release();
-    }
+    return NextResponse.json({
+      success: true,
+      student: updatedStudent.toDTO(),
+    });
   } catch (error) {
     console.error('Erreur PATCH /api/students/[id]:', error);
     return NextResponse.json(

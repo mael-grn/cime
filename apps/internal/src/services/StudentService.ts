@@ -23,11 +23,17 @@ export interface UpdateStudentPayload {
 }
 
 export class StudentService {
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string = '') {
+    this.baseUrl = baseUrl;
+  }
+
   /**
    * Récupère la liste de tous les élèves avec leurs responsables légaux rattachés.
    */
   public async getStudents(): Promise<Student[]> {
-    const res = await fetch('/api/students', {
+    const res = await fetch(`${this.baseUrl}/api/students`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -60,7 +66,7 @@ export class StudentService {
    * Crée un nouvel élève et l'associe à ses responsables légaux.
    */
   public async createStudent(payload: CreateStudentPayload): Promise<Student> {
-    const res = await fetch('/api/students', {
+    const res = await fetch(`${this.baseUrl}/api/students`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -90,7 +96,7 @@ export class StudentService {
    * Met à jour les informations d'un élève existant.
    */
   public async updateStudent(id: string, payload: UpdateStudentPayload): Promise<Student> {
-    const res = await fetch(`/api/students/${id}`, {
+    const res = await fetch(`${this.baseUrl}/api/students/${id}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',

@@ -8,7 +8,7 @@ import { Dropdown } from '@/components/ui/Dropdown';
 import { Input } from '@/components/ui/Input';
 import { forme, type NomForme } from '@/utils/formes';
 import { userService, type RoleDTO } from '@/services/UserService';
-import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
+import { notify } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
 
 export interface MemberDrawerProps {
@@ -254,7 +254,6 @@ export function MemberDrawer({
           </Button>
         </div>
       </form>
-      <NotificationContainer />
     </RightDrawer>
   );
 }

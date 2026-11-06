@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EstablishmentSettings } from '@/components/settings/EstablishmentSettings';
+import { NotificationProvider } from '@/components/ui/NotificationProvider';
 import { establishmentService } from '@/services/EstablishmentService';
 import type { UserDTO } from '@/models/User';
 
@@ -58,12 +59,14 @@ describe('EstablishmentSettings Component', () => {
     });
 
     render(
-      <EstablishmentSettings
-        initialSchoolName="École des Métiers"
-        initialMembers={mockMembers}
-        currentUser={mockCurrentUser}
-        onSchoolNameUpdated={handleUpdated}
-      />
+      <NotificationProvider>
+        <EstablishmentSettings
+          initialSchoolName="École des Métiers"
+          initialMembers={mockMembers}
+          currentUser={mockCurrentUser}
+          onSchoolNameUpdated={handleUpdated}
+        />
+      </NotificationProvider>
     );
 
     const submitBtn = screen.getByRole('button', { name: 'Enregistrer' });

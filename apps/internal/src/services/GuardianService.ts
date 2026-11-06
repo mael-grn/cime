@@ -8,11 +8,17 @@ export interface CreateGuardianPayload {
 }
 
 export class GuardianService {
+  private readonly baseUrl: string;
+
+  constructor(baseUrl: string = '') {
+    this.baseUrl = baseUrl;
+  }
+
   /**
    * Récupère la liste de tous les responsables légaux enregistrés.
    */
   public async getGuardians(): Promise<Guardian[]> {
-    const res = await fetch('/api/guardians', {
+    const res = await fetch(`${this.baseUrl}/api/guardians`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -45,7 +51,7 @@ export class GuardianService {
    * Enregistre un nouveau responsable légal.
    */
   public async createGuardian(payload: CreateGuardianPayload): Promise<Guardian> {
-    const res = await fetch('/api/guardians', {
+    const res = await fetch(`${this.baseUrl}/api/guardians`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

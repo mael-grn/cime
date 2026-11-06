@@ -1,7 +1,3 @@
-'use client';
-
-import { motion } from 'framer-motion';
-
 interface BadgeProps {
   role?: string;
   isAdmin?: boolean;
@@ -9,6 +5,10 @@ interface BadgeProps {
   variant?: 'success' | 'warning' | 'danger' | 'info';
 }
 
+/**
+ * Composant d'affichage de pastille / badge respectant la charte graphique DESIGN.md.
+ * Composant de présentation pur compatible Server Component (SSR).
+ */
 export function Badge({ role, isAdmin, label, variant }: BadgeProps) {
   let displayLabel = label || role || '';
   let colorClasses = 'bg-surface-2 text-encre';
@@ -73,12 +73,10 @@ export function Badge({ role, isAdmin, label, variant }: BadgeProps) {
   }
 
   return (
-    <motion.span
-      initial={{ scale: 0.9, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
+    <span
       className={`inline-flex items-center px-3 py-1 rounded-full text-mini font-bold font-texte ${colorClasses}`}
     >
       {displayLabel}
-    </motion.span>
+    </span>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { LoginForm } from "@/components/forms/LoginForm";
+import { NotificationProvider } from "@/components/ui/NotificationProvider";
 import { userService } from "@/services/UserService";
 import { User } from "@/models/User";
 
@@ -26,7 +27,11 @@ describe("LoginForm Component", () => {
   });
 
   it("renders minimal required elements according to DESIGN.md", () => {
-    render(<LoginForm />);
+    render(
+      <NotificationProvider>
+        <LoginForm />
+      </NotificationProvider>
+    );
 
     // Minimal text: Connexion, Email, Mot de passe, Connexion button
     expect(
@@ -47,7 +52,11 @@ describe("LoginForm Component", () => {
     const mockUser = new User("usr-1", "admin@ecole.fr", "Ad", "Min", "DIRECTOR", true);
     vi.mocked(userService.login).mockResolvedValueOnce(mockUser);
 
-    render(<LoginForm />);
+    render(
+      <NotificationProvider>
+        <LoginForm />
+      </NotificationProvider>
+    );
 
     const emailInput = screen.getByLabelText("Email");
     const passwordInput = screen.getByLabelText("Mot de passe");
@@ -74,7 +83,11 @@ describe("LoginForm Component", () => {
       new Error("Identifiants incorrects."),
     );
 
-    render(<LoginForm />);
+    render(
+      <NotificationProvider>
+        <LoginForm />
+      </NotificationProvider>
+    );
 
     const emailInput = screen.getByLabelText("Email");
     const passwordInput = screen.getByLabelText("Mot de passe");

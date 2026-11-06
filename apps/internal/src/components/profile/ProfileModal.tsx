@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { userService } from '@/services/UserService';
-import { notify, NotificationContainer } from '@/components/ui/NotificationToast';
+import { notify } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
 
 export interface ProfileModalProps {
@@ -190,7 +190,6 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
           </div>
         </div>
       )}
-      <NotificationContainer />
     </Modal>
   );
 }

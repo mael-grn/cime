@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ProfileModal } from '@/components/profile/ProfileModal';
+import { NotificationProvider } from '@/components/ui/NotificationProvider';
 import { userService } from '@/services/UserService';
 import { User, type UserDTO } from '@/models/User';
 
@@ -88,12 +89,14 @@ describe('ProfileModal Component', () => {
     vi.mocked(userService.updateProfile).mockResolvedValueOnce(updatedUserInstance);
 
     render(
-      <ProfileModal
-        isOpen={true}
-        onClose={handleClose}
-        user={cookAdminUser}
-        onUserUpdated={handleUpdated}
-      />
+      <NotificationProvider>
+        <ProfileModal
+          isOpen={true}
+          onClose={handleClose}
+          user={cookAdminUser}
+          onUserUpdated={handleUpdated}
+        />
+      </NotificationProvider>
     );
 
     // Displays role and admin badge
@@ -133,7 +136,11 @@ describe('ProfileModal Component', () => {
       new Error('Cette adresse email est déjà utilisée.')
     );
 
-    render(<ProfileModal isOpen={true} onClose={vi.fn()} user={cookAdminUser} />);
+    render(
+      <NotificationProvider>
+        <ProfileModal isOpen={true} onClose={vi.fn()} user={cookAdminUser} />
+      </NotificationProvider>
+    );
 
     const saveButton = screen.getByRole('button', { name: 'Enregistrer' });
     fireEvent.click(saveButton);
