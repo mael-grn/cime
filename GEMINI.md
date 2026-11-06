@@ -135,10 +135,12 @@ Les données manipulées (informations personnelles d'élèves, notes, dossiers 
 
 ---
 
-## 8. SYNCHRONISATION CONTENEURS DOCKER (LE PLUS RAPIDEMENT POSSIBLE)
-- **Synchronisation immédiate :** Dès qu'une modification est effectuée sur le code de l'application (notamment `apps/internal`), elle doit être **synchronisée avec le conteneur Docker actif le plus rapidement possible**.
-- **Environnement conteneurisé :** Si le conteneur tourne sur une image de production standalone sans bind mount (ex: `cime-backoffice`), il est impératif de relancer la reconstruction/redémarrage du service sans attendre (ex: `docker compose -f apps/internal/docker-compose.yml up -d --build`) afin que le serveur en cours d'exécution reflète toujours l'état réel du code.
-- **Vérification :** S'assurer que le conteneur redémarre correctement et écoute sur le port prévu (ex: `3055` pour le backoffice).
+## 8. SYNCHRONISATION CONTENEURS DOCKER (SI ET SEULEMENT SI DÉJÀ ACTIF)
+- **Contrôle préalable obligatoire :** L'agent IA ne doit **JAMAIS** démarrer ou relancer un conteneur Docker si aucun conteneur correspondant n'est déjà en cours d'exécution (`docker ps`). C'est **exclusivement l'utilisateur** qui décide et gère les instances en cours d'exécution.
+- **Règle stricte d'alignement :**
+  - Si le conteneur applicatif (ex: `cime-backoffice`) est **arrêté / absent** de `docker ps`, l'agent **ne doit pas** exécuter de commande `docker compose ... up` ni tenter de le relancer. L'utilisateur travaille alors en serveur local (ex: `pnpm run dev`).
+  - **Uniquement si** le conteneur est **déjà actif et en cours d'exécution** dans `docker ps`, alors l'agent doit le reconstruire/synchroniser au plus vite (`docker compose -f apps/internal/docker-compose.yml up -d --build`) pour refléter le code.
+- **Vérification :** Toujours vérifier au préalable l'état via `docker ps` avant toute action Docker.
 
 ---
 
@@ -163,7 +165,7 @@ Les données manipulées (informations personnelles d'élèves, notes, dossiers 
 Avant de considérer une tâche comme terminée, l'agent doit valider les points suivants :
 - [ ] Suis-je bien sur la branche `develop` ?
 - [ ] Ai-je prêté attention aux modifications des autres agents éventuels (aucun `git add .` aveugle, fichiers tiers préservés) ?
-- [ ] Mes modifications sont-elles bien synchronisées dans le conteneur Docker actif le plus rapidement possible ?
+- [ ] Si et seulement si le conteneur Docker était déjà actif (`docker ps`), mes modifications y sont-elles bien synchronisées ? (Ne jamais démarrer de conteneur de son propre chef)
 - [ ] Pour les petites modifications, ai-je vérifié l'essentiel sans relancer inutilement tous les tests du monorepo ?
 - [ ] Tous les fichiers créés sont-ils bien en `.ts` ou `.tsx` sans aucun type `any` ?
 - [ ] Mes fichiers `page.tsx` et `layout.tsx` sont-ils bien dépourvus de `'use client'` (SSR préservé) ?
