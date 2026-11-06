@@ -3,11 +3,12 @@
 import { useState, useMemo, type FormEvent } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Calendar, Users, Pencil, X, Check } from 'lucide-react';
+import { ArrowLeft, Calendar, Users, Pencil, X, Check, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
 import { HeroShapesDecor } from '@/components/animations/HeroShapesDecor';
+import { AttachGuardiansModal } from './AttachGuardiansModal';
 import { notify } from '@/components/ui/NotificationToast';
 import { studentService } from '@/services/StudentService';
 import {
@@ -33,6 +34,7 @@ const RELATIONSHIPS: GuardianRelationship[] = [
 export function StudentDetailClient({ initialStudent, canEdit = true }: StudentDetailClientProps) {
   const [student, setStudent] = useState<StudentDTO>(initialStudent);
   const [isEditing, setIsEditing] = useState(false);
+  const [isAttachModalOpen, setIsAttachModalOpen] = useState(false);
   const [firstName, setFirstName] = useState(initialStudent.firstName);
   const [lastName, setLastName] = useState(initialStudent.lastName);
   const [birthDate, setBirthDate] = useState(initialStudent.birthDate);
@@ -74,6 +76,27 @@ export function StudentDetailClient({ initialStudent, canEdit = true }: StudentD
 
     return false;
   }, [firstName, lastName, birthDate, guardians, student]);
+
+  const handleRemoveGuardian = (guardianId: string) => {
+    if (guardians.length <= 1) {
+      notify.warning('Un élève doit obligatoirement conserver au moins un responsable légal.');
+      return;
+    }
+    setGuardians((prev) => prev.filter((g) => g.guardianId !== guardianId));
+  };
+
+  const handleAddGuardians = (
+    newGuardians: Array<{
+      guardianId: string;
+      fullName: string;
+      email: string;
+      initials: string;
+      relationship: GuardianRelationship;
+      relationshipCustom: string;
+    }>
+  ) => {
+    setGuardians((prev) => [...prev, ...newGuardians]);
+  };
 
   const handleCancel = () => {
     setFirstName(student.firstName);
@@ -378,11 +401,26 @@ export function StudentDetailClient({ initialStudent, canEdit = true }: StudentD
 
           {/* Section Responsables légaux */}
           <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <Users className="size-5 text-encre" />
-              <h2 className="font-titre text-carte font-bold text-encre">
-                Responsables légaux rattachés ({guardians.length})
-              </h2>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Users className="size-5 text-encre" />
+                <h2 className="font-titre text-carte font-bold text-encre">
+                  Responsables légaux rattachés ({guardians.length})
+                </h2>
+              </div>
+
+              {/* Bouton Ajouter visible en mode édition */}
+              {isEditing && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsAttachModalOpen(true)}
+                >
+                  <Plus className="size-4" />
+                  <span>Ajouter</span>
+                </Button>
+              )}
             </div>
 
             <div className="flex flex-col gap-3">
@@ -420,12 +458,28 @@ export function StudentDetailClient({ initialStudent, canEdit = true }: StudentD
                         </div>
                       </div>
 
-                      {/* Affichage du lien sous forme de badge en mode consultation */}
-                      {!isEditing && (
-                        <span className="px-3 py-1 rounded-full bg-surface text-encre font-texte text-etiquette font-bold">
-                          {currentLabel}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {/* Affichage du lien sous forme de badge en mode consultation */}
+                        {!isEditing && (
+                          <span className="px-3 py-1 rounded-full bg-surface text-encre font-texte text-etiquette font-bold">
+                            {currentLabel}
+                          </span>
+                        )}
+
+                        {/* Bouton pour enlever ce responsable en mode édition */}
+                        {isEditing && (
+                          <motion.button
+                            type="button"
+                            whileHover={{ scale: 1.08 }}
+                            whileTap={{ scale: 0.92 }}
+                            onClick={() => handleRemoveGuardian(g.guardianId)}
+                            aria-label={`Retirer ${g.fullName}`}
+                            className="size-9 rounded-full bg-surface text-encre-2 hover:text-rose hover:bg-rose/20 flex items-center justify-center cursor-pointer outline-none"
+                          >
+                            <Trash2 className="size-4" />
+                          </motion.button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Choix et modification du lien de parenté en mode édition */}
@@ -495,6 +549,14 @@ export function StudentDetailClient({ initialStudent, canEdit = true }: StudentD
           </div>
         </form>
       </div>
+
+      {/* Modal d'ajout de responsables légaux */}
+      <AttachGuardiansModal
+        isOpen={isAttachModalOpen}
+        onClose={() => setIsAttachModalOpen(false)}
+        alreadyAttachedIds={guardians.map((g) => g.guardianId)}
+        onConfirm={handleAddGuardians}
+      />
     </div>
   );
 }

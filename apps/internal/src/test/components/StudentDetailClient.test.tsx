@@ -103,6 +103,11 @@ describe('StudentDetailClient Component', () => {
     const editBtn = screen.getByRole('button', { name: /Modifier/i });
     fireEvent.click(editBtn);
 
+    // Bouton Ajouter pour les responsables légaux
+    expect(screen.getByRole('button', { name: /Ajouter/i })).toBeInTheDocument();
+    // Bouton de suppression pour le responsable légal
+    expect(screen.getByRole('button', { name: /Retirer Sophie Martin/i })).toBeInTheDocument();
+
     // Vérifier les boutons Annuler et Valider
     const cancelBtn = screen.getByRole('button', { name: /Annuler/i });
     const validateBtn = screen.getByRole('button', { name: /Valider/i });
