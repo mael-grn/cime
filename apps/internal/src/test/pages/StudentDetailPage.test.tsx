@@ -5,6 +5,19 @@ import { NotificationProvider } from '@/components/ui/NotificationProvider';
 import { StudentServerService } from '@/services/server/StudentServerService';
 import { Student } from '@/models/Student';
 
+vi.mock('next/headers', () => ({
+  cookies: vi.fn(() =>
+    Promise.resolve({
+      get: vi.fn(() => ({ value: 'test-token' })),
+    })
+  ),
+}));
+
+vi.mock('@/utils/auth', () => ({
+  SESSION_COOKIE_NAME: 'session',
+  verifySessionToken: vi.fn(() => Promise.resolve({ sub: 'user-admin', isAdmin: true })),
+}));
+
 vi.mock('@/services/server/StudentServerService', () => ({
   StudentServerService: {
     getById: vi.fn(),

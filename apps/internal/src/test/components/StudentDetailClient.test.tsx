@@ -45,10 +45,10 @@ describe('StudentDetailClient Component', () => {
     initials: 'LM',
   };
 
-  it('renders student detail form and back button', () => {
+  it('renders student detail in read-only mode by default without inputs', () => {
     render(
       <NotificationProvider>
-        <StudentDetailClient initialStudent={mockStudent} />
+        <StudentDetailClient initialStudent={mockStudent} canEdit={true} />
       </NotificationProvider>
     );
 
@@ -57,12 +57,28 @@ describe('StudentDetailClient Component', () => {
       'href',
       '/secure/eleves'
     );
-    expect(screen.getByDisplayValue('Lucas')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Martin')).toBeInTheDocument();
+    // En mode lecture, les textes sont affichés directement et non dans des inputs
+    expect(screen.queryByDisplayValue('Lucas')).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Martin')).not.toBeInTheDocument();
+    expect(screen.getByText('Lucas')).toBeInTheDocument();
+    expect(screen.getByText('Martin')).toBeInTheDocument();
     expect(screen.getByText('Sophie Martin')).toBeInTheDocument();
+
+    // Bouton modifier présent pour un admin
+    expect(screen.getByRole('button', { name: /Modifier/i })).toBeInTheDocument();
   });
 
-  it('submits updated student information', async () => {
+  it('hides edit button when canEdit is false', () => {
+    render(
+      <NotificationProvider>
+        <StudentDetailClient initialStudent={mockStudent} canEdit={false} />
+      </NotificationProvider>
+    );
+
+    expect(screen.queryByRole('button', { name: /Modifier/i })).not.toBeInTheDocument();
+  });
+
+  it('toggles edit mode, enables validate button only on modification, and submits', async () => {
     const updatedStudentInstance = new Student(
       's-1',
       'Lucas Modifié',
@@ -79,15 +95,32 @@ describe('StudentDetailClient Component', () => {
 
     render(
       <NotificationProvider>
-        <StudentDetailClient initialStudent={mockStudent} />
+        <StudentDetailClient initialStudent={mockStudent} canEdit={true} />
       </NotificationProvider>
     );
 
+    // Clic sur Modifier
+    const editBtn = screen.getByRole('button', { name: /Modifier/i });
+    fireEvent.click(editBtn);
+
+    // Vérifier les boutons Annuler et Valider
+    const cancelBtn = screen.getByRole('button', { name: /Annuler/i });
+    const validateBtn = screen.getByRole('button', { name: /Valider/i });
+    expect(cancelBtn).toBeInTheDocument();
+    expect(validateBtn).toBeInTheDocument();
+
+    // Au départ sans changement, le bouton Valider est désactivé
+    expect(validateBtn).toBeDisabled();
+
+    // Modification d'un champ
     const firstNameInput = screen.getByDisplayValue('Lucas');
     fireEvent.change(firstNameInput, { target: { value: 'Lucas Modifié' } });
 
-    const submitBtn = screen.getByRole('button', { name: /Enregistrer les modifications/i });
-    fireEvent.click(submitBtn);
+    // Le bouton Valider devient actif
+    expect(validateBtn).not.toBeDisabled();
+
+    // Validation
+    fireEvent.click(validateBtn);
 
     await waitFor(() => {
       expect(studentServiceModule.studentService.updateStudent).toHaveBeenCalledWith(

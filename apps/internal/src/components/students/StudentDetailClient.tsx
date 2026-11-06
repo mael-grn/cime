@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, useMemo, type FormEvent } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { ArrowLeft, Calendar, Users } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowLeft, Calendar, Users, Pencil, X, Check } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
@@ -18,6 +18,7 @@ import {
 
 export interface StudentDetailClientProps {
   initialStudent: StudentDTO;
+  canEdit?: boolean;
 }
 
 const RELATIONSHIPS: GuardianRelationship[] = [
@@ -29,8 +30,9 @@ const RELATIONSHIPS: GuardianRelationship[] = [
   'AUTRE',
 ];
 
-export function StudentDetailClient({ initialStudent }: StudentDetailClientProps) {
+export function StudentDetailClient({ initialStudent, canEdit = true }: StudentDetailClientProps) {
   const [student, setStudent] = useState<StudentDTO>(initialStudent);
+  const [isEditing, setIsEditing] = useState(false);
   const [firstName, setFirstName] = useState(initialStudent.firstName);
   const [lastName, setLastName] = useState(initialStudent.lastName);
   const [birthDate, setBirthDate] = useState(initialStudent.birthDate);
@@ -55,8 +57,50 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
   );
   const [isSaving, setIsSaving] = useState(false);
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  // Détection précise d'au moins une modification
+  const isDirty = useMemo(() => {
+    if (firstName.trim() !== student.firstName) return true;
+    if (lastName.trim() !== student.lastName) return true;
+    if (birthDate !== student.birthDate) return true;
+
+    if (guardians.length !== student.guardians.length) return true;
+    for (let i = 0; i < guardians.length; i++) {
+      const g = guardians[i]!;
+      const orig = student.guardians[i];
+      if (!orig) return true;
+      if (g.relationship !== orig.relationship) return true;
+      if ((g.relationshipCustom || '') !== (orig.relationshipCustom || '')) return true;
+    }
+
+    return false;
+  }, [firstName, lastName, birthDate, guardians, student]);
+
+  const handleCancel = () => {
+    setFirstName(student.firstName);
+    setLastName(student.lastName);
+    setBirthDate(student.birthDate);
+    setGuardians(
+      student.guardians.map((g) => ({
+        guardianId: g.guardian.id,
+        fullName: g.guardian.fullName,
+        email: g.guardian.email,
+        initials: g.guardian.initials,
+        relationship: g.relationship,
+        relationshipCustom: g.relationshipCustom || '',
+      }))
+    );
+    setIsEditing(false);
+  };
+
+  const handleSubmit = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+
+    if (!canEdit) {
+      notify.error('Seuls les administrateurs sont autorisés à modifier un élève.');
+      return;
+    }
+
+    if (!isDirty) return;
 
     if (!firstName.trim() || !lastName.trim() || !birthDate) {
       notify.warning('Veuillez renseigner le nom, le prénom et la date de naissance.');
@@ -86,6 +130,7 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
 
       const dto = updated.toDTO();
       setStudent(dto);
+      setIsEditing(false);
       notify.success('Informations de l’élève mises à jour avec succès.');
     } catch (err: unknown) {
       const msg =
@@ -98,7 +143,7 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
 
   return (
     <div className="w-full flex flex-col gap-8 pb-12">
-      {/* Bouton retour en haut à gauche */}
+      {/* Barre supérieure : Bouton retour à gauche & Bouton(s) d'action à droite */}
       <div className="flex items-center justify-between">
         <Link
           href="/secure/eleves"
@@ -113,6 +158,59 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
           </motion.div>
           <span>Retour aux élèves</span>
         </Link>
+
+        {/* Boutons d'action conditionnés aux droits admin avec transition fluide */}
+        {canEdit && (
+          <div className="flex items-center gap-2">
+            {!isEditing ? (
+              <motion.div
+                key="btn-edit"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+              >
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setIsEditing(true)}
+                >
+                  <Pencil className="size-4" />
+                  <span>Modifier</span>
+                </Button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="btn-actions"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+                className="flex items-center gap-2"
+              >
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleCancel}
+                  disabled={isSaving}
+                >
+                  <X className="size-4" />
+                  <span>Annuler</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => handleSubmit()}
+                  disabled={!isDirty || isSaving}
+                >
+                  <Check className="size-4" />
+                  <span>{isSaving ? 'Enregistrement...' : 'Valider'}</span>
+                </Button>
+              </motion.div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Section bandeau colorée en haut (identité élève et avatar agrandi, padding réduit) */}
@@ -145,9 +243,8 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
         <HeroShapesDecor compact />
       </section>
 
-      {/* Conteneur principal du formulaire */}
+      {/* Conteneur principal de la fiche : consultation texte ou formulaire d'édition */}
       <div className="bg-surface rounded-xl p-7 md:p-9 flex flex-col gap-8">
-        {/* Formulaire de consultation et modification */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-8">
           {/* Section Identité */}
           <div className="flex flex-col gap-4">
@@ -156,51 +253,126 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Prénom */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="detail-student-first-name"
-                  className="font-texte text-etiquette font-bold text-encre"
+                  className="font-texte text-etiquette font-bold text-encre-2"
                 >
                   Prénom
                 </label>
-                <Input
-                  id="detail-student-first-name"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  disabled={isSaving}
-                />
+                <div className="min-h-12 flex items-center">
+                  {isEditing ? (
+                    <motion.div
+                      key="edit-first-name"
+                      initial={{ opacity: 0, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.15 }}
+                      className="w-full"
+                    >
+                      <Input
+                        id="detail-student-first-name"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        disabled={isSaving}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.p
+                      key="view-first-name"
+                      initial={{ opacity: 0, y: -3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 3 }}
+                      transition={{ duration: 0.15 }}
+                      className="font-texte text-corps-l font-bold text-encre py-2.5"
+                    >
+                      {student.firstName}
+                    </motion.p>
+                  )}
+                </div>
               </div>
 
+              {/* Nom */}
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="detail-student-last-name"
-                  className="font-texte text-etiquette font-bold text-encre"
+                  className="font-texte text-etiquette font-bold text-encre-2"
                 >
                   Nom
                 </label>
-                <Input
-                  id="detail-student-last-name"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  disabled={isSaving}
-                />
+                <div className="min-h-12 flex items-center">
+                  {isEditing ? (
+                    <motion.div
+                      key="edit-last-name"
+                      initial={{ opacity: 0, y: 3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -3 }}
+                      transition={{ duration: 0.15 }}
+                      className="w-full"
+                    >
+                      <Input
+                        id="detail-student-last-name"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        disabled={isSaving}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.p
+                      key="view-last-name"
+                      initial={{ opacity: 0, y: -3 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 3 }}
+                      transition={{ duration: 0.15 }}
+                      className="font-texte text-corps-l font-bold text-encre py-2.5"
+                    >
+                      {student.lastName}
+                    </motion.p>
+                  )}
+                </div>
               </div>
             </div>
 
+            {/* Date de naissance */}
             <div className="flex flex-col gap-1.5 max-w-sm">
               <label
                 htmlFor="detail-student-birth-date"
-                className="font-texte text-etiquette font-bold text-encre"
+                className="font-texte text-etiquette font-bold text-encre-2"
               >
                 Date de naissance
               </label>
-              <Input
-                id="detail-student-birth-date"
-                type="date"
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                disabled={isSaving}
-              />
+              <div className="min-h-12 flex items-center">
+                {isEditing ? (
+                  <motion.div
+                    key="edit-birth-date"
+                    initial={{ opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -3 }}
+                    transition={{ duration: 0.15 }}
+                    className="w-full"
+                  >
+                    <Input
+                      id="detail-student-birth-date"
+                      type="date"
+                      value={birthDate}
+                      onChange={(e) => setBirthDate(e.target.value)}
+                      disabled={isSaving}
+                    />
+                  </motion.div>
+                ) : (
+                  <motion.p
+                    key="view-birth-date"
+                    initial={{ opacity: 0, y: -3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 3 }}
+                    transition={{ duration: 0.15 }}
+                    className="font-texte text-corps-l font-bold text-encre py-2.5"
+                  >
+                    {student.formattedBirthDate} ({student.age} ans)
+                  </motion.p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -214,90 +386,112 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
             </div>
 
             <div className="flex flex-col gap-3">
-              {guardians.map((g, index) => (
-                <div
-                  key={g.guardianId}
-                  className="p-4 rounded-xl bg-surface-2 flex flex-col gap-3"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="relative size-10 shrink-0 flex items-center justify-center">
-                        <svg
-                          viewBox="0 0 100 100"
-                          className="absolute inset-0 size-full fill-accent"
-                        >
-                          <path d={forme('trefle')} />
-                        </svg>
-                        <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
-                          {g.initials}
-                        </span>
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-texte text-corps font-bold text-encre truncate">
-                          {g.fullName}
-                        </span>
-                        <span className="font-texte text-etiquette text-encre-2 truncate">
-                          {g.email}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+              {guardians.map((g, index) => {
+                const currentLabel =
+                  g.relationship === 'AUTRE' && g.relationshipCustom
+                    ? g.relationshipCustom
+                    : RELATIONSHIP_LABELS[g.relationship] || 'Responsable légal';
 
-                  {/* Choix du lien de parenté */}
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {RELATIONSHIPS.map((rel) => {
-                      const isSelected = g.relationship === rel;
-                      return (
-                        <motion.button
-                          key={rel}
-                          type="button"
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          onClick={() => {
-                            setGuardians((prev) =>
-                              prev.map((item, idx) =>
-                                idx === index ? { ...item, relationship: rel } : item
-                              )
-                            );
-                          }}
-                          className={`px-3 py-1 rounded-full font-texte text-etiquette font-bold cursor-pointer outline-none ${
-                            isSelected
-                              ? 'bg-primaire text-sur-primaire'
-                              : 'bg-surface text-encre-2 hover:text-encre'
-                          }`}
-                        >
-                          {RELATIONSHIP_LABELS[rel]}
-                        </motion.button>
-                      );
-                    })}
-                  </div>
+                return (
+                  <div
+                    key={g.guardianId}
+                    className="p-5 rounded-xl bg-surface-2 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3.5">
+                        <div className="relative size-11 shrink-0 flex items-center justify-center">
+                          <svg
+                            viewBox="0 0 100 100"
+                            className="absolute inset-0 size-full fill-accent"
+                          >
+                            <path d={forme('trefle')} />
+                          </svg>
+                          <span className="relative font-titre text-etiquette font-extrabold text-sur-accent select-none">
+                            {g.initials}
+                          </span>
+                        </div>
+                        <div className="flex flex-col min-w-0">
+                          <span className="font-texte text-corps font-bold text-encre truncate">
+                            {g.fullName}
+                          </span>
+                          <span className="font-texte text-etiquette text-encre-2 truncate">
+                            {g.email}
+                          </span>
+                        </div>
+                      </div>
 
-                  {g.relationship === 'AUTRE' && (
-                    <div className="pt-1">
-                      <Input
-                        placeholder="Préciser le lien..."
-                        value={g.relationshipCustom}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setGuardians((prev) =>
-                            prev.map((item, idx) =>
-                              idx === index ? { ...item, relationshipCustom: val } : item
-                            )
-                          );
-                        }}
-                      />
+                      {/* Affichage du lien sous forme de badge en mode consultation */}
+                      {!isEditing && (
+                        <span className="px-3 py-1 rounded-full bg-surface text-encre font-texte text-etiquette font-bold">
+                          {currentLabel}
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+
+                    {/* Choix et modification du lien de parenté en mode édition */}
+                    <AnimatePresence>
+                      {isEditing && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="flex flex-col gap-2 pt-2 border-t border-trait/50"
+                        >
+                          <span className="font-texte text-mini font-bold text-encre-2">
+                            Lien de parenté :
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {RELATIONSHIPS.map((rel) => {
+                              const isSelected = g.relationship === rel;
+                              return (
+                                <motion.button
+                                  key={rel}
+                                  type="button"
+                                  whileHover={{ scale: 1.02 }}
+                                  whileTap={{ scale: 0.98 }}
+                                  onClick={() => {
+                                    setGuardians((prev) =>
+                                      prev.map((item, idx) =>
+                                        idx === index ? { ...item, relationship: rel } : item
+                                      )
+                                    );
+                                  }}
+                                  className={`px-3 py-1 rounded-full font-texte text-etiquette font-bold cursor-pointer outline-none ${
+                                    isSelected
+                                      ? 'bg-primaire text-sur-primaire'
+                                      : 'bg-surface text-encre-2 hover:text-encre'
+                                  }`}
+                                >
+                                  {RELATIONSHIP_LABELS[rel]}
+                                </motion.button>
+                              );
+                            })}
+                          </div>
+
+                          {g.relationship === 'AUTRE' && (
+                            <div className="pt-1">
+                              <Input
+                                placeholder="Préciser le lien..."
+                                value={g.relationshipCustom}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setGuardians((prev) =>
+                                    prev.map((item, idx) =>
+                                      idx === index ? { ...item, relationshipCustom: val } : item
+                                    )
+                                  );
+                                }}
+                              />
+                            </div>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-
-          {/* Bouton d'enregistrement */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-trait">
-            <Button type="submit" disabled={isSaving}>
-              {isSaving ? 'Enregistrement...' : 'Enregistrer les modifications'}
-            </Button>
           </div>
         </form>
       </div>

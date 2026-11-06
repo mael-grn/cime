@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { StudentServerService } from '@/services/server/StudentServerService';
-import { verifyAuthSession } from '@/utils/serverAuth';
+import { verifyAuthSession, verifyAdminAccess, attachRefreshedToken } from '@/utils/serverAuth';
 
 const updateStudentSchema = z.object({
   firstName: z.string().min(1, 'Le prénom est obligatoire').optional(),
@@ -60,11 +60,12 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const auth = await verifyAuthSession();
-    if (!auth.isAuthenticated) {
+    // Seuls les administrateurs ont l'autorisation de modifier un élève
+    const auth = await verifyAdminAccess();
+    if (!auth.isAuthorized) {
       return NextResponse.json(
-        { success: false, error: auth.error || 'Non authentifié.' },
-        { status: auth.status || 401 }
+        { success: false, error: auth.error || 'Accès refusé : privilèges administrateur requis.' },
+        { status: auth.status || 403 }
       );
     }
 
@@ -112,10 +113,11 @@ export async function PATCH(
         : undefined,
     });
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       student: updatedStudent.toDTO(),
     });
+    return attachRefreshedToken(response, auth.refreshedToken);
   } catch (error) {
     console.error('Erreur PATCH /api/students/[id]:', error);
     return NextResponse.json(

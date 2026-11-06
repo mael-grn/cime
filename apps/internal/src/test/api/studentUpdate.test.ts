@@ -17,6 +17,8 @@ vi.mock('@/utils/db', () => ({
 
 vi.mock('@/utils/serverAuth', () => ({
   verifyAuthSession: vi.fn(),
+  verifyAdminAccess: vi.fn(),
+  attachRefreshedToken: vi.fn((res) => res),
 }));
 
 describe('/api/students/[id] API route', () => {
@@ -96,11 +98,12 @@ describe('/api/students/[id] API route', () => {
   });
 
   describe('PATCH /api/students/[id]', () => {
-    it('returns 401 if unauthenticated', async () => {
-      vi.mocked(serverAuth.verifyAuthSession).mockResolvedValue({
-        isAuthenticated: false,
-        error: 'Non authentifié',
-        status: 401,
+    it('returns 403 if unauthorized/not admin', async () => {
+      vi.mocked(serverAuth.verifyAdminAccess).mockResolvedValue({
+        isAuthorized: false,
+        isAdmin: false,
+        error: 'Accès refusé : privilèges administrateur requis.',
+        status: 403,
       });
 
       const req = new Request(`http://localhost/api/students/${studentId}`, {
@@ -112,12 +115,13 @@ describe('/api/students/[id] API route', () => {
         params: Promise.resolve({ id: studentId }),
       });
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(403);
     });
 
     it('returns 400 for future birth date', async () => {
-      vi.mocked(serverAuth.verifyAuthSession).mockResolvedValue({
-        isAuthenticated: true,
+      vi.mocked(serverAuth.verifyAdminAccess).mockResolvedValue({
+        isAuthorized: true,
+        isAdmin: true,
       });
 
       const req = new Request(`http://localhost/api/students/${studentId}`, {
@@ -135,8 +139,9 @@ describe('/api/students/[id] API route', () => {
     });
 
     it('updates student identity and guardians successfully in transaction', async () => {
-      vi.mocked(serverAuth.verifyAuthSession).mockResolvedValue({
-        isAuthenticated: true,
+      vi.mocked(serverAuth.verifyAdminAccess).mockResolvedValue({
+        isAuthorized: true,
+        isAdmin: true,
       });
 
       // Existing check
