@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, GraduationCap, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { EntityCard } from '@/components/ui/EntityCard';
 import { forme } from '@/utils/formes';
 import { type StudentDTO } from '@/models/Student';
 import { AddStudentModal } from './AddStudentModal';
@@ -113,49 +114,22 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
         <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AnimatePresence>
             {filteredStudents.map((student) => (
-              <motion.div
+              <EntityCard
                 key={student.id}
-                layout
-                role="button"
-                tabIndex={0}
-                aria-label={`Dossier élève de ${student.fullName}`}
+                title={student.fullName}
+                initials={student.initials}
+                avatarShape="cookie9"
+                avatarTonFill="fill-menthe"
+                avatarTonEncre="text-sur-menthe"
+                ariaLabel={`Dossier élève de ${student.fullName}`}
                 onClick={() => handleStudentClick(student.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleStudentClick(student.id);
-                  }
-                }}
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.99 }}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none ring-1 ring-inset ring-trait/60 hover:ring-trait"
-              >
-                <div className="flex items-center gap-3.5">
-                  {/* Avatar élève avec forme organique plus ronde (cookie9) */}
-                  <div className="relative size-12 shrink-0 flex items-center justify-center">
-                    <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-menthe">
-                      <path d={forme('cookie9')} />
-                    </svg>
-                    <span className="relative font-titre text-carte font-extrabold text-sur-menthe select-none">
-                      {student.initials}
-                    </span>
+                subtitle={
+                  <div className="flex items-center gap-1.5 font-texte text-etiquette font-bold text-encre-2">
+                    <Calendar className="size-3.5 shrink-0" />
+                    <span>{student.age} ans • {student.formattedBirthDate}</span>
                   </div>
-
-                  <div className="flex flex-col min-w-0">
-                    <h3 className="font-titre text-carte font-extrabold text-encre truncate">
-                      {student.fullName}
-                    </h3>
-                    <div className="flex items-center gap-1.5 font-texte text-etiquette font-bold text-encre-2 mt-0.5">
-                      <Calendar className="size-3.5 shrink-0" />
-                      <span>{student.age} ans • {student.formattedBirthDate}</span>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
+                }
+              />
             ))}
           </AnimatePresence>
         </motion.div>
