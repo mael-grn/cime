@@ -101,4 +101,20 @@ describe('RightDrawer Component', () => {
     // During exit animation, cached title is preserved
     expect(screen.queryByText('Tiroir ouvert')).toBeInTheDocument();
   });
+
+  it('renders footer buttons fixed at bottom when footer prop is provided', () => {
+    const handleClose = vi.fn();
+    render(
+      <RightDrawer
+        isOpen={true}
+        onClose={handleClose}
+        title="Tiroir avec footer"
+        footer={<button type="button">Enregistrer</button>}
+      >
+        <p>Contenu principal</p>
+      </RightDrawer>
+    );
+
+    expect(screen.getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
+  });
 });

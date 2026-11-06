@@ -128,8 +128,18 @@ export function StudentDrawer({
       title="Dossier élève"
       subtitle={`${activeStudent.fullName} • Registre scolaire`}
       width="max-w-xl"
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+            Annuler
+          </Button>
+          <Button form="student-drawer-form" type="submit" isLoading={isSaving}>
+            Enregistrer les modifications
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <form id="student-drawer-form" onSubmit={handleSubmit} className="flex flex-col gap-6">
         {/* En-tête résumé élève avec avatar cookie9 */}
         <div className="flex items-center gap-4 p-4 rounded-xl bg-surface-2 ring-1 ring-inset ring-trait">
           <div className="relative size-14 shrink-0 flex items-center justify-center">
@@ -289,16 +299,6 @@ export function StudentDrawer({
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Boutons d'action */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-trait mt-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
-            Annuler
-          </Button>
-          <Button type="submit" isLoading={isSaving}>
-            Enregistrer les modifications
-          </Button>
         </div>
       </form>
     </RightDrawer>

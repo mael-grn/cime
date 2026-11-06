@@ -10,6 +10,7 @@ export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'danger' | 'outline' | 'tonal';
   size?: 'sm' | 'md' | 'lg';
   type?: 'button' | 'submit' | 'reset';
+  form?: string;
   onClick?: () => void;
   disabled?: boolean;
   /** État de chargement avec métamorphose en spinner organique M3 Expressive */
@@ -34,6 +35,7 @@ export function Button({
   variant = 'primary',
   size = 'md',
   type = 'button',
+  form,
   onClick,
   disabled = false,
   isLoading = false,
@@ -105,6 +107,7 @@ export function Button({
   return (
     <motion.button
       type={type}
+      form={form}
       onClick={isButtonDisabled ? undefined : onClick}
       disabled={isButtonDisabled}
       aria-busy={isLoading ? true : undefined}

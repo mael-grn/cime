@@ -11,6 +11,7 @@ export interface RightDrawerProps {
   subtitle?: string;
   children: ReactNode;
   width?: string;
+  footer?: ReactNode;
 }
 
 /**
@@ -24,19 +25,22 @@ export function RightDrawer({
   subtitle,
   children,
   width = 'max-w-xl',
+  footer,
 }: RightDrawerProps) {
   // Maintien du contenu en mémoire pour permettre une fermeture fluide et animée partout
   const [cachedTitle, setCachedTitle] = useState(title);
   const [cachedSubtitle, setCachedSubtitle] = useState(subtitle);
   const [cachedChildren, setCachedChildren] = useState(children);
+  const [cachedFooter, setCachedFooter] = useState(footer);
 
   useEffect(() => {
     if (isOpen) {
       setCachedTitle(title);
       setCachedSubtitle(subtitle);
       setCachedChildren(children);
+      setCachedFooter(footer);
     }
-  }, [isOpen, title, subtitle, children]);
+  }, [isOpen, title, subtitle, children, footer]);
 
   // Fermeture par touche Echap
   useEffect(() => {
@@ -79,8 +83,8 @@ export function RightDrawer({
               role="dialog"
               aria-modal="true"
               aria-label={cachedTitle}
-              initial={{ x: '105%' }}
-              animate={{ x: '0%' }}
+              initial={{ x: '105%', borderRadius: '5px' }}
+              animate={{ x: '0%', borderRadius: '35px' }}
               exit={{ x: '105%' }}
               transition={{
                 type: 'spring',
@@ -114,6 +118,13 @@ export function RightDrawer({
 
               {/* Corps du tiroir */}
               <div className="flex-1 overflow-y-auto p-7 flex flex-col gap-6">{cachedChildren}</div>
+
+              {/* Pied du tiroir (boutons fixés en bas) */}
+              {cachedFooter && (
+                <div className="shrink-0 px-7 py-5 flex items-center justify-end gap-3 border-t border-trait bg-surface">
+                  {cachedFooter}
+                </div>
+              )}
             </motion.aside>
           </div>
         </motion.div>
