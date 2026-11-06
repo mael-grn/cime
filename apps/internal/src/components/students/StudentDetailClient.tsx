@@ -117,12 +117,12 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
       {/* Section bandeau colorée en haut (identité élève et avatar agrandi) */}
       <section className="relative overflow-hidden p-8 md:p-10 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="relative z-10 flex items-center gap-6">
-          {/* Conteneur avec la forme pour la pp : fond surface bien contrasté sur le bandeau accent */}
-          <div className="relative size-24 sm:size-28 md:size-32 shrink-0 flex items-center justify-center">
+          {/* Conteneur avec la forme pour la pp : plus grand, texte des initiales plus petit et équilibré */}
+          <div className="relative size-28 sm:size-36 md:size-40 shrink-0 flex items-center justify-center">
             <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-surface">
               <path d={forme('cookie9')} />
             </svg>
-            <span className="relative font-titre text-titre sm:text-affiche font-black text-primaire select-none tracking-tight">
+            <span className="relative font-titre text-section sm:text-titre font-black text-primaire select-none tracking-tight">
               {student.initials}
             </span>
           </div>
