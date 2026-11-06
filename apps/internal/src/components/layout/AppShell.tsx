@@ -16,7 +16,7 @@ export interface AppShellProps {
  * Shell applicatif global unifiant le menu latéral gauche (Sidebar)
  * et la zone de contenu principal.
  * Masque automatiquement la barre de navigation sur la page détail d'un élève (/secure/eleves/[id] ou /eleves/[id])
- * avec une transition fluide Framer Motion.
+ * avec une transition fluide et synchronisée Framer Motion sans superposition ni décalage de layout.
  */
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
@@ -24,33 +24,33 @@ export function AppShell({ user, children }: AppShellProps) {
     /^\/secure\/eleves\/[^/]+$/.test(pathname) || /^\/eleves\/[^/]+$/.test(pathname);
 
   return (
-    <div className="min-h-screen w-full bg-fond text-encre">
-      {/* Menu latéral gauche avec animation de sortie/entrée */}
-      <AnimatePresence mode="wait">
+    <div className="min-h-screen w-full flex bg-fond text-encre relative overflow-x-hidden">
+      {/* Menu latéral gauche avec slide latéral fluide et réservation d'espace sans superposition */}
+      <AnimatePresence initial={false}>
         {!isStudentDetailPage && (
           <motion.div
             key="sidebar-wrapper"
-            className="fixed top-4 bottom-4 left-4 w-20 md:w-24 z-20"
-            initial={{ x: -120, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -120, opacity: 0 }}
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 'auto', opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+            className="shrink-0 overflow-hidden"
           >
-            <Sidebar user={user} className="h-full w-full bg-surface rounded-xl flex flex-col items-center justify-between py-6" />
+            <div className="w-28 md:w-32 h-screen p-4 sticky top-0 flex flex-col">
+              <Sidebar
+                user={user}
+                className="h-full w-full bg-surface rounded-xl flex flex-col items-center justify-between py-6"
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Zone de contenu principal avec marge animée selon l'affichage de la sidebar */}
+      {/* Zone de contenu principal en flex-1 occupant tout l'espace disponible */}
       <motion.main
-        animate={{
-          marginLeft: isStudentDetailPage ? 0 : undefined,
-          paddingLeft: isStudentDetailPage ? '1.5rem' : undefined,
-        }}
+        layout
         transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-        className={`p-6 md:p-10 min-w-0 w-full ${
-          isStudentDetailPage ? 'w-full' : 'ml-28 md:ml-32'
-        }`}
+        className="flex-1 min-w-0 w-full p-6 md:p-10"
       >
         {children}
       </motion.main>

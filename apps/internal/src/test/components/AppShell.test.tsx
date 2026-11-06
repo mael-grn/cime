@@ -34,15 +34,12 @@ describe('AppShell Component', () => {
     expect(sidebar).not.toHaveClass('border-trait');
 
     const wrapper = sidebar.parentElement;
-    expect(wrapper).toHaveClass('fixed');
-    expect(wrapper).toHaveClass('left-4');
-    expect(wrapper).toHaveClass('top-4');
-    expect(wrapper).toHaveClass('bottom-4');
+    expect(wrapper).toHaveClass('sticky');
+    expect(wrapper).toHaveClass('top-0');
 
     const main = screen.getByRole('main');
     expect(main).toBeInTheDocument();
-    expect(main).toHaveClass('ml-28');
-    expect(main).toHaveClass('md:ml-32');
+    expect(main).toHaveClass('flex-1');
     expect(screen.getByText('Contenu principal')).toBeInTheDocument();
   });
 
@@ -58,7 +55,7 @@ describe('AppShell Component', () => {
     expect(screen.queryByRole('complementary', { name: 'Menu latéral' })).not.toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(main).toHaveClass('w-full');
-    expect(main).not.toHaveClass('max-w-6xl');
+    expect(main).toHaveClass('flex-1');
     expect(screen.getByText('Fiche élève')).toBeInTheDocument();
   });
 });
