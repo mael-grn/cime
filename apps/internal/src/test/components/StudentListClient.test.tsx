@@ -96,7 +96,7 @@ describe('StudentListClient Component', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { level: 2, name: 'Ajouter un élève' })).toBeInTheDocument();
-      expect(screen.getByText('Étape 1 sur 3')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     });
   });
 

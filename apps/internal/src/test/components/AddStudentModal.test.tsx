@@ -55,7 +55,7 @@ describe('AddStudentModal Component', () => {
     );
 
     // Étape 1 : Identité
-    expect(screen.getByText('Étape 1 sur 3')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
     const nextBtn1 = screen.getByRole('button', { name: /Suivant/i });
     expect(nextBtn1).toBeDisabled();
 
@@ -68,7 +68,7 @@ describe('AddStudentModal Component', () => {
 
     // Étape 2 : Responsables légaux
     await waitFor(() => {
-      expect(screen.getByText('Étape 2 sur 3')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
       expect(screen.getByText('Marie Curie')).toBeInTheDocument();
     });
 
@@ -87,7 +87,7 @@ describe('AddStudentModal Component', () => {
 
     // Étape 3 : Liens de parenté
     await waitFor(() => {
-      expect(screen.getByText('Étape 3 sur 3')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
       expect(screen.getByRole('button', { name: 'Père' })).toBeInTheDocument();
     });
 
@@ -134,7 +134,7 @@ describe('AddStudentModal Component', () => {
 
     // Étape 2 : Clic sur "Nouveau"
     await waitFor(() => {
-      expect(screen.getByText('Étape 2 sur 3')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
     });
 
     const newBtn = screen.getByRole('button', { name: /Nouveau/i });

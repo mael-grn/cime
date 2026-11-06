@@ -42,12 +42,6 @@ const RELATIONSHIPS: GuardianRelationship[] = [
   'AUTRE',
 ];
 
-const MODAL_STEPS = [
-  { title: 'Identité' },
-  { title: 'Responsables' },
-  { title: 'Parenté' },
-];
-
 export function AddStudentModal({
   isOpen,
   onClose,
@@ -253,7 +247,8 @@ export function AddStudentModal({
             <StepIndicator
               totalSteps={3}
               currentStep={step}
-              steps={MODAL_STEPS}
+              showBadge={false}
+              showLabels={false}
             />
           </div>
 
