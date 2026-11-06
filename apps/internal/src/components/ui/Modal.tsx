@@ -59,7 +59,7 @@ export function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-            className={`relative w-full ${maxWidth} bg-surface rounded-xl ring-2 ring-inset ring-trait p-7 flex flex-col gap-6 z-10`}
+            className={`relative w-full ${maxWidth} bg-surface rounded-xl p-7 flex flex-col gap-6 z-10`}
           >
             {title && (
               <div className="flex items-center gap-4">
