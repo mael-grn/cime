@@ -106,7 +106,7 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
           <motion.div
             whileHover={{ x: -4 }}
             whileTap={{ scale: 0.94 }}
-            className="size-10 rounded-full bg-surface-2 flex items-center justify-center text-encre"
+            className="size-10 rounded-full bg-surface flex items-center justify-center text-encre"
           >
             <ArrowLeft className="size-5" />
           </motion.div>
@@ -114,34 +114,45 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
         </Link>
       </div>
 
-      {/* Conteneur principal de la fiche élève */}
-      <div className="bg-surface rounded-xl p-7 md:p-9 flex flex-col gap-8">
-        {/* En-tête avec avatar et identité */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-trait">
-          <div className="flex items-center gap-4">
-            <div className="relative size-16 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-menthe">
-                <path d={forme('cookie9')} />
-              </svg>
-              <span className="relative font-titre text-section font-extrabold text-sur-menthe select-none">
-                {student.initials}
-              </span>
-            </div>
+      {/* Section bandeau colorée en haut (identité élève et avatar agrandi) */}
+      <section className="relative overflow-hidden p-8 md:p-10 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="relative z-10 flex items-center gap-6">
+          {/* Conteneur avec la forme pour la pp beaucoup plus gros */}
+          <div className="relative size-24 sm:size-28 md:size-32 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-menthe">
+              <path d={forme('cookie9')} />
+            </svg>
+            <span className="relative font-titre text-titre sm:text-affiche font-black text-sur-menthe select-none tracking-tight">
+              {student.initials}
+            </span>
+          </div>
 
-            <div className="flex flex-col min-w-0">
-              <h1 className="font-titre text-titre max-md:text-section font-extrabold text-encre truncate">
-                {student.fullName}
-              </h1>
-              <div className="flex items-center gap-2 font-texte text-etiquette font-bold text-encre-2 mt-1">
-                <Calendar className="size-4 shrink-0" />
-                <span>
-                  {student.age} ans • Né(e) le {student.formattedBirthDate}
-                </span>
-              </div>
+          <div className="flex flex-col min-w-0 gap-1.5">
+            <h1 className="font-titre text-section sm:text-titre md:text-affiche font-black text-sur-accent tracking-tight leading-tight truncate">
+              {student.fullName}
+            </h1>
+            <div className="flex items-center gap-2 font-texte text-corps font-bold text-sur-accent opacity-90">
+              <Calendar className="size-4 shrink-0" />
+              <span>
+                {student.age} ans • Né(e) le {student.formattedBirthDate}
+              </span>
             </div>
           </div>
         </div>
 
+        {/* Décor animé discret en arrière-plan */}
+        <div
+          aria-hidden="true"
+          className="absolute right-0 top-0 bottom-0 w-1/3 min-w-48 pointer-events-none overflow-hidden flex items-center justify-end pr-4 opacity-40 max-sm:hidden"
+        >
+          <svg viewBox="0 0 100 100" className="size-52 fill-vif-accent opacity-30 transform translate-x-12">
+            <path d={forme('fleur')} />
+          </svg>
+        </div>
+      </section>
+
+      {/* Conteneur principal du formulaire */}
+      <div className="bg-surface rounded-xl p-7 md:p-9 flex flex-col gap-8">
         {/* Formulaire de consultation et modification */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-8">
           {/* Section Identité */}
