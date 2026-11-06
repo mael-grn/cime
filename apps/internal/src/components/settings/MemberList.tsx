@@ -9,7 +9,6 @@ import type { UserDTO } from '@/models/User';
 export interface MemberListProps {
   members: UserDTO[];
   onSelectMember: (member: UserDTO) => void;
-  selectedMemberId?: string | null;
   isLoading?: boolean;
   emptyMessage?: string;
 }
@@ -30,7 +29,6 @@ const roleVisualConfig: Record<
 export function MemberList({
   members,
   onSelectMember,
-  selectedMemberId,
   isLoading = false,
   emptyMessage,
 }: MemberListProps) {
@@ -90,7 +88,6 @@ export function MemberList({
               <ListItem
                 ariaLabel={`Membre ${member.firstName} ${member.lastName}`}
                 onClick={() => onSelectMember(member)}
-                isSelected={selectedMemberId === member.id}
                 leading={
                   <ListItemAvatar
                     shape={visual.forme}

@@ -68,28 +68,16 @@ describe('ListItem & ListItemAvatar Components', () => {
     expect(handleClick).not.toHaveBeenCalled();
   });
 
-  it('applies selected styles when isSelected is true', () => {
-    const { rerender } = render(
+  it('renders with default full-rounded pill shape and surface background', () => {
+    render(
       <ListItem
-        title="Élément non sélectionné"
-        isSelected={false}
+        title="Élément de liste"
       />
     );
 
     const item = screen.getByRole('button');
     expect(item.className).toContain('bg-surface');
-    expect(item.className).toContain('hover:bg-surface-2');
-
-    rerender(
-      <ListItem
-        title="Élément sélectionné"
-        isSelected={true}
-      />
-    );
-
-    expect(item.className).toContain('bg-surface-2');
-    expect(item.className).toContain('ring-primaire');
-    expect(item.getAttribute('aria-selected')).toBe('true');
+    expect(item.className).not.toContain('hover:bg-surface-2');
   });
 
   it('accepts custom role', () => {

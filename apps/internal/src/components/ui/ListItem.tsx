@@ -112,15 +112,15 @@ export function ListItem({
             }
           : undefined
       }
-      initial={{ borderRadius: 16 }}
+      initial={{ borderRadius: 9999 }}
       animate={{
-        borderRadius: 16,
+        borderRadius: 9999,
         scale: 1,
       }}
       whileHover={
         isInteractive
           ? {
-              borderRadius: 24,
+              borderRadius: 16,
             }
           : undefined
       }
@@ -128,17 +128,13 @@ export function ListItem({
         isInteractive
           ? {
               scale: 0.99,
-              borderRadius: 16,
+              borderRadius: 9999,
             }
           : undefined
       }
       transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-      className={`w-full p-3.5 flex items-center justify-between text-left outline-none select-none ${
+      className={`w-full p-3.5 flex items-center justify-between text-left outline-none select-none bg-surface ring-1 ring-inset ring-trait/60 hover:ring-trait ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
-      } ${
-        isSelected
-          ? 'bg-surface-2 ring-2 ring-inset ring-primaire'
-          : 'bg-surface hover:bg-surface-2 ring-1 ring-inset ring-trait/60 hover:ring-trait'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >
       {/* Contenu principal : Leading + Titre/Sous-titre */}
