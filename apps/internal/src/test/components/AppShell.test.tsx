@@ -46,7 +46,7 @@ describe('AppShell Component', () => {
     expect(screen.getByText('Contenu principal')).toBeInTheDocument();
   });
 
-  it('hides sidebar on student detail page and recenters main content', () => {
+  it('hides sidebar on student detail page and expands main content to full width', () => {
     currentPathname = '/secure/eleves/s-1';
 
     render(
@@ -57,7 +57,8 @@ describe('AppShell Component', () => {
 
     expect(screen.queryByRole('complementary', { name: 'Menu latéral' })).not.toBeInTheDocument();
     const main = screen.getByRole('main');
-    expect(main).toHaveClass('max-w-6xl');
+    expect(main).toHaveClass('w-full');
+    expect(main).not.toHaveClass('max-w-6xl');
     expect(screen.getByText('Fiche élève')).toBeInTheDocument();
   });
 });

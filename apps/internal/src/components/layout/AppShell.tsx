@@ -48,8 +48,8 @@ export function AppShell({ user, children }: AppShellProps) {
           paddingLeft: isStudentDetailPage ? '1.5rem' : undefined,
         }}
         transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-        className={`p-6 md:p-10 min-w-0 ${
-          isStudentDetailPage ? 'max-w-6xl mx-auto' : 'ml-28 md:ml-32'
+        className={`p-6 md:p-10 min-w-0 w-full ${
+          isStudentDetailPage ? 'w-full' : 'ml-28 md:ml-32'
         }`}
       >
         {children}
