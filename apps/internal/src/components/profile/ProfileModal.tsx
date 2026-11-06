@@ -68,42 +68,9 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
   );
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Profil"
-      headerAction={badges}
-      footer={
-        isAdmin ? (
-          <>
-            <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
-              Fermer
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              disabled={isSaving}
-              onClick={() => {
-                const form = document.getElementById('profile-form') as HTMLFormElement | null;
-                if (form) {
-                  form.requestSubmit();
-                }
-              }}
-            >
-              {isSaving ? 'Enregistrement...' : 'Enregistrer'}
-            </Button>
-          </>
-        ) : (
-          <div className="w-full flex justify-end">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Fermer
-            </Button>
-          </div>
-        )
-      }
-    >
+    <Modal isOpen={isOpen} onClose={onClose} title="Profil" headerAction={badges}>
       {isAdmin ? (
-        <form id="profile-form" onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <Input
             id="profile-firstName"
             label="Prénom"
@@ -136,6 +103,15 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
             required
             sizeVariant="lg"
           />
+
+          <div className="flex items-center justify-end gap-3 pt-3">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+              Fermer
+            </Button>
+            <Button type="submit" variant="primary" disabled={isSaving}>
+              {isSaving ? 'Enregistrement...' : 'Enregistrer'}
+            </Button>
+          </div>
         </form>
       ) : (
         <div className="flex flex-col gap-5">
@@ -162,6 +138,12 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
 
           <div className="p-3 rounded-m bg-surface-2 text-encre-2 text-mini">
             Informations en lecture seule. Seules les personnes disposant des droits Administrateur peuvent modifier ces données.
+          </div>
+
+          <div className="flex justify-end pt-3">
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Fermer
+            </Button>
           </div>
         </div>
       )}

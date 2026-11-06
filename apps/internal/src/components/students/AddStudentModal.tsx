@@ -237,61 +237,7 @@ export function AddStudentModal({
 
   return (
     <>
-      <Modal
-        isOpen={isOpen && !showCelebration}
-        onClose={onClose}
-        maxWidth="max-w-2xl"
-        footer={
-          <>
-            {step === 1 ? (
-              <Button type="button" variant="secondary" onClick={onClose}>
-                Fermer
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => goToStep((step - 1) as 1 | 2)}
-              >
-                <ChevronLeft className="size-4" />
-                Précédent
-              </Button>
-            )}
-
-            {step === 1 && (
-              <Button
-                type="button"
-                disabled={!isStep1Valid}
-                onClick={() => goToStep(2)}
-              >
-                Suivant
-                <ChevronRight className="size-4" />
-              </Button>
-            )}
-
-            {step === 2 && (
-              <Button
-                type="button"
-                disabled={!isStep2Valid}
-                onClick={() => goToStep(3)}
-              >
-                Suivant
-                <ChevronRight className="size-4" />
-              </Button>
-            )}
-
-            {step === 3 && (
-              <Button
-                type="button"
-                disabled={isSubmittingStudent}
-                onClick={handleSubmitStudent}
-              >
-                {isSubmittingStudent ? 'Enregistrement...' : 'Enregistrer l’élève'}
-              </Button>
-            )}
-          </>
-        }
-      >
+      <Modal isOpen={isOpen && !showCelebration} onClose={onClose} maxWidth="max-w-2xl">
         <div className="flex flex-col gap-6">
           {/* En-tête avec indicateur d'étapes animé et réutilisable */}
           <div className="flex flex-col gap-3">
@@ -597,6 +543,58 @@ export function AddStudentModal({
               </div>
             )}
           </StepTransition>
+
+          {/* ============================================================== */}
+          {/* BARRE D'ACTIONS INFÉRIEURE */}
+          {/* ============================================================== */}
+          <div className="flex items-center justify-between pt-2">
+            {step === 1 ? (
+              <Button type="button" variant="secondary" onClick={onClose}>
+                Fermer
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => goToStep((step - 1) as 1 | 2)}
+              >
+                <ChevronLeft className="size-4" />
+                Précédent
+              </Button>
+            )}
+
+            {step === 1 && (
+              <Button
+                type="button"
+                disabled={!isStep1Valid}
+                onClick={() => goToStep(2)}
+              >
+                Suivant
+                <ChevronRight className="size-4" />
+              </Button>
+            )}
+
+            {step === 2 && (
+              <Button
+                type="button"
+                disabled={!isStep2Valid}
+                onClick={() => goToStep(3)}
+              >
+                Suivant
+                <ChevronRight className="size-4" />
+              </Button>
+            )}
+
+            {step === 3 && (
+              <Button
+                type="button"
+                disabled={isSubmittingStudent}
+                onClick={handleSubmitStudent}
+              >
+                {isSubmittingStudent ? 'Enregistrement...' : 'Enregistrer l’élève'}
+              </Button>
+            )}
+          </div>
         </div>
       </Modal>
 

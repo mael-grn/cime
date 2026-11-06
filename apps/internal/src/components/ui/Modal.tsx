@@ -8,7 +8,6 @@ export interface ModalProps {
   onClose: () => void;
   title?: string;
   headerAction?: ReactNode;
-  footer?: ReactNode;
   children: ReactNode;
   maxWidth?: string;
   layout?: boolean | 'position' | 'size';
@@ -19,7 +18,6 @@ export function Modal({
   onClose,
   title,
   headerAction,
-  footer,
   children,
   maxWidth = 'max-w-lg',
   layout = true,
@@ -77,12 +75,6 @@ export function Modal({
             )}
 
             <div className="flex flex-col gap-4">{children}</div>
-
-            {footer && (
-              <div className="w-full rounded-full bg-accent text-sur-accent p-2 flex items-center justify-between gap-3 mt-1">
-                {footer}
-              </div>
-            )}
           </motion.div>
         </div>
       )}

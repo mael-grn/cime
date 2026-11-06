@@ -108,26 +108,6 @@ export function AttachGuardiansModal({
       onClose={onClose}
       title="Ajouter des responsables légaux"
       maxWidth="max-w-lg"
-      footer={
-        <>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
-          >
-            Annuler
-          </Button>
-
-          <Button
-            type="button"
-            variant="primary"
-            onClick={handleFinish}
-            disabled={selectedIds.size === 0}
-          >
-            Terminer ({selectedIds.size})
-          </Button>
-        </>
-      }
     >
       <div className="flex flex-col gap-5 pt-2">
         {/* Recherche */}
@@ -193,6 +173,26 @@ export function AttachGuardiansModal({
               })}
             </SelectableList>
           )}
+        </div>
+
+        {/* Pied de popup avec boutons dans conteneur pleine largeur arrondi */}
+        <div className="w-full rounded-full bg-accent text-sur-accent p-2 flex items-center justify-between gap-3 mt-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onClose}
+          >
+            Annuler
+          </Button>
+
+          <Button
+            type="button"
+            variant="primary"
+            onClick={handleFinish}
+            disabled={selectedIds.size === 0}
+          >
+            Terminer ({selectedIds.size})
+          </Button>
         </div>
       </div>
     </Modal>
