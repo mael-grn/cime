@@ -117,12 +117,12 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
       {/* Section bandeau colorée en haut (identité élève et avatar agrandi) */}
       <section className="relative overflow-hidden p-8 md:p-10 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent flex flex-col sm:flex-row sm:items-center justify-between gap-6">
         <div className="relative z-10 flex items-center gap-6">
-          {/* Conteneur avec la forme pour la pp beaucoup plus gros */}
+          {/* Conteneur avec la forme pour la pp : fond surface bien contrasté sur le bandeau accent */}
           <div className="relative size-24 sm:size-28 md:size-32 shrink-0 flex items-center justify-center">
-            <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-menthe">
+            <svg viewBox="0 0 100 100" className="absolute inset-0 size-full fill-surface">
               <path d={forme('cookie9')} />
             </svg>
-            <span className="relative font-titre text-titre sm:text-affiche font-black text-sur-menthe select-none tracking-tight">
+            <span className="relative font-titre text-titre sm:text-affiche font-black text-primaire select-none tracking-tight">
               {student.initials}
             </span>
           </div>
@@ -143,9 +143,9 @@ export function StudentDetailClient({ initialStudent }: StudentDetailClientProps
         {/* Décor animé discret en arrière-plan */}
         <div
           aria-hidden="true"
-          className="absolute right-0 top-0 bottom-0 w-1/3 min-w-48 pointer-events-none overflow-hidden flex items-center justify-end pr-4 opacity-40 max-sm:hidden"
+          className="absolute right-0 top-0 bottom-0 w-1/3 min-w-48 pointer-events-none overflow-hidden flex items-center justify-end pr-4 opacity-30 max-sm:hidden"
         >
-          <svg viewBox="0 0 100 100" className="size-52 fill-vif-accent opacity-30 transform translate-x-12">
+          <svg viewBox="0 0 100 100" className="size-52 fill-vif-accent opacity-25 transform translate-x-12">
             <path d={forme('fleur')} />
           </svg>
         </div>
