@@ -29,13 +29,15 @@ describe('AppShell Component', () => {
 
     const sidebar = screen.getByRole('complementary', { name: 'Menu latéral' });
     expect(sidebar).toBeInTheDocument();
-    expect(sidebar).toHaveClass('fixed');
-    expect(sidebar).toHaveClass('left-4');
-    expect(sidebar).toHaveClass('top-4');
-    expect(sidebar).toHaveClass('bottom-4');
     expect(sidebar).toHaveClass('rounded-xl');
     expect(sidebar).not.toHaveClass('border-r');
     expect(sidebar).not.toHaveClass('border-trait');
+
+    const wrapper = sidebar.parentElement;
+    expect(wrapper).toHaveClass('fixed');
+    expect(wrapper).toHaveClass('left-4');
+    expect(wrapper).toHaveClass('top-4');
+    expect(wrapper).toHaveClass('bottom-4');
 
     const main = screen.getByRole('main');
     expect(main).toBeInTheDocument();

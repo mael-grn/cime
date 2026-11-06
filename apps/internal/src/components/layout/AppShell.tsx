@@ -30,12 +30,13 @@ export function AppShell({ user, children }: AppShellProps) {
         {!isStudentDetailPage && (
           <motion.div
             key="sidebar-wrapper"
-            initial={{ x: -100, opacity: 0 }}
+            className="fixed top-4 bottom-4 left-4 w-20 md:w-24 z-20"
+            initial={{ x: -120, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
-            exit={{ x: -100, opacity: 0 }}
+            exit={{ x: -120, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 350, damping: 28 }}
           >
-            <Sidebar user={user} />
+            <Sidebar user={user} className="h-full w-full bg-surface rounded-xl flex flex-col items-center justify-between py-6" />
           </motion.div>
         )}
       </AnimatePresence>
