@@ -44,16 +44,11 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
 
   return (
     <div className="w-full flex flex-col gap-6">
-      {/* Barre supérieure : Titre, compteur et bouton d'action */}
+      {/* Barre supérieure : Titre et bouton d'action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <h1 className="font-titre text-titre max-md:text-section font-extrabold text-encre">
-            Élèves
-          </h1>
-          <span className="font-texte text-etiquette font-bold px-3 py-1 rounded-full bg-surface-2 text-encre-2">
-            {students.length} {students.length <= 1 ? 'élève' : 'élèves'}
-          </span>
-        </div>
+        <h1 className="font-titre text-titre max-md:text-section font-extrabold text-encre">
+          Élèves
+        </h1>
 
         <Button
           type="button"
@@ -65,16 +60,22 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
         </Button>
       </div>
 
-      {/* Barre de recherche si des élèves sont présents */}
+      {/* Barre de recherche et compteur d'élèves */}
       {(students.length > 0 || searchQuery.length > 0) && (
-        <div className="relative w-full max-w-md">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-encre-2 pointer-events-none" />
-          <Input
-            placeholder="Rechercher par élève ou responsable..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-12"
-          />
+        <div className="flex items-center gap-3">
+          <div className="relative w-full max-w-md">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 size-5 text-encre-2 pointer-events-none" />
+            <Input
+              placeholder="Rechercher par élève ou responsable..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-12"
+            />
+          </div>
+
+          <div className="h-12 px-4 rounded-champ bg-surface-2 text-encre-2 ring-1 ring-inset ring-trait/40 font-texte text-etiquette font-bold flex items-center justify-center shrink-0">
+            {students.length} {students.length <= 1 ? 'élève' : 'élèves'}
+          </div>
         </div>
       )}
 
