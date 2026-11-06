@@ -12,6 +12,10 @@ export interface MorphingFormeProps {
   tourne?: boolean;
   dureeTourne?: number;
   dureeMorph?: number;
+  /** Classe Tailwind de contour SVG (ex: stroke-trait/50, stroke-encre/10) */
+  strokeClassName?: string;
+  /** Épaisseur du contour SVG (par défaut 0 pour pas de bordure sauf si spécifié) */
+  strokeWidth?: number;
 }
 
 /**
@@ -29,6 +33,8 @@ export function MorphingForme({
   tourne = false,
   dureeTourne = 30,
   dureeMorph = 12,
+  strokeClassName,
+  strokeWidth,
 }: MorphingFormeProps) {
   const shouldReduceMotion = useReducedMotion();
   const [isHovered, setIsHovered] = useState(false);
@@ -83,6 +89,8 @@ export function MorphingForme({
         d={forme(nom)}
         animate={pathAnimation}
         transition={pathTransition}
+        className={strokeClassName}
+        strokeWidth={strokeWidth}
       />
     </motion.svg>
   );

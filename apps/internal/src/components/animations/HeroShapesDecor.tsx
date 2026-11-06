@@ -19,28 +19,32 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
         aria-hidden="true"
         className={`absolute inset-y-0 right-0 w-80 max-w-[45%] max-sm:w-full pointer-events-none overflow-hidden flex items-center justify-end ${className}`}
       >
-        {/* Forme 1 : Morphing continu fluide en boucle */}
+        {/* Forme 1 : Morphing continu fluide en boucle avec fine bordure */}
         <div className="absolute -right-6 -top-6 size-48 max-sm:size-32">
           <MorphingForme
             suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
             dureeMorph={12}
             tourne={true}
             dureeTourne={28}
+            strokeClassName="stroke-encre/10"
+            strokeWidth={1.5}
             className="size-full fill-peche opacity-80"
           />
         </div>
 
-        {/* Forme 2 : Soleil ciel tournant */}
+        {/* Forme 2 : Soleil ciel tournant avec fine bordure */}
         <div className="absolute right-28 bottom-0 size-18 max-sm:size-12">
           <MorphingForme
             nom="soleil"
             tourne={true}
             dureeTourne={18}
+            strokeClassName="stroke-encre/10"
+            strokeWidth={1.5}
             className="size-full fill-ciel opacity-85"
           />
         </div>
 
-        {/* Forme 3 : Trèfle menthe avec flottement doux */}
+        {/* Forme 3 : Trèfle menthe avec flottement doux et fine bordure */}
         <motion.div
           animate={{ y: [-4, 5, -4], rotate: [0, 8, 0] }}
           transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
@@ -48,15 +52,17 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
         >
           <MorphingForme
             nom="trefle"
+            strokeClassName="stroke-encre/10"
+            strokeWidth={1.5}
             className="size-full fill-menthe opacity-80"
           />
         </motion.div>
 
-        {/* Forme 4 : Pastille flottante citron */}
+        {/* Forme 4 : Pastille flottante citron avec fine bordure */}
         <motion.div
           animate={{ y: [4, -5, 4], scale: [0.95, 1.05, 0.95] }}
           transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute right-64 bottom-3 size-9 max-sm:hidden rounded-full bg-citron opacity-85"
+          className="absolute right-64 bottom-3 size-9 max-sm:hidden rounded-full bg-citron opacity-85 ring-1 ring-inset ring-encre/10"
         />
       </div>
     );
@@ -67,41 +73,47 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
       aria-hidden="true"
       className={`absolute inset-y-0 right-0 w-1/2 max-md:w-full pointer-events-none overflow-hidden flex items-center justify-center ${className}`}
     >
-      {/* Forme principale morphable en boucle (DESIGN.md line 1082) */}
+      {/* Forme principale morphable en boucle avec fine bordure */}
       <div className="absolute -right-8 -top-8 size-72 max-md:size-52">
         <MorphingForme
           suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
           dureeMorph={14}
           tourne={true}
           dureeTourne={35}
+          strokeClassName="stroke-encre/10"
+          strokeWidth={1.5}
           className="size-full fill-peche opacity-85"
         />
       </div>
 
-      {/* Forme secondaire tournante ciel (DESIGN.md line 1085) */}
+      {/* Forme secondaire tournante ciel avec fine bordure */}
       <div className="absolute right-48 bottom-2 size-22 max-md:size-16">
         <MorphingForme
           nom="soleil"
           tourne={true}
           dureeTourne={20}
+          strokeClassName="stroke-encre/10"
+          strokeWidth={1.5}
           className="size-full fill-ciel opacity-80"
         />
       </div>
 
-      {/* Forme tertiaire fleur menthe */}
+      {/* Forme tertiaire fleur menthe avec fine bordure */}
       <div className="absolute left-8 top-4 size-18 max-md:size-14">
         <MorphingForme
           nom="fleur"
           interactiveHover="cookie4"
+          strokeClassName="stroke-encre/10"
+          strokeWidth={1.5}
           className="size-full fill-menthe opacity-75"
         />
       </div>
 
-      {/* Pastille citron flottante animée par ressort Framer Motion */}
+      {/* Pastille citron flottante animée par ressort Framer Motion avec fine bordure */}
       <motion.div
         animate={{ y: [-4, 6, -4] }}
         transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute left-1/3 bottom-6 size-11 rounded-full bg-citron opacity-85"
+        className="absolute left-1/3 bottom-6 size-11 rounded-full bg-citron opacity-85 ring-1 ring-inset ring-encre/10"
       />
     </div>
   );
