@@ -31,7 +31,7 @@ describe('ParentsPage', () => {
     const Page = await ParentsPage();
     render(Page);
 
-    expect(screen.getByText('Responsables légaux')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Parents' })).toBeInTheDocument();
     expect(screen.getByText('Sophie Dubois')).toBeInTheDocument();
   });
 });

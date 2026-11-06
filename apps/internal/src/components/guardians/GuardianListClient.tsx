@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, Users, Mail, Phone, ArrowRight } from 'lucide-react';
+import { Plus, Search, Users, Mail, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
@@ -44,14 +44,9 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
     <div className="w-full flex flex-col gap-6">
       {/* Barre supérieure : Titre et bouton d'action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-titre text-titre max-md:text-section font-extrabold text-encre">
-            Responsables légaux
-          </h1>
-          <p className="font-texte text-corps text-encre-2 mt-1">
-            Gérez les parents et tuteurs rattachés aux élèves de l’établissement.
-          </p>
-        </div>
+        <h1 className="font-titre text-titre max-md:text-section font-extrabold text-encre">
+          Parents
+        </h1>
 
         <Button
           type="button"
@@ -59,7 +54,7 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
           className="self-start sm:self-auto"
         >
           <Plus className="size-5" />
-          <span>Nouveau responsable</span>
+          <span>Ajouter un responsable</span>
         </Button>
       </div>
 
@@ -70,9 +65,9 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
           placeholder="Rechercher par nom, prénom ou email..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-11"
+          className="pl-12"
         />
-        <Search className="size-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-encre-2 pointer-events-none" />
+        <Search className="size-5 absolute left-4 top-1/2 -translate-y-1/2 text-encre-2 pointer-events-none" />
       </div>
 
       {/* Affichage de la liste ou de l'état vide */}
@@ -87,7 +82,7 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
             </h3>
             <p className="font-texte text-corps text-encre-2">
               {searchQuery
-                ? `Aucun responsable ne correspond à la recherche « ${searchQuery} ».`
+                ? `Aucun responsable ne correspond à votre recherche « ${searchQuery} ».`
                 : 'Commencez par ajouter un premier responsable légal pour pouvoir le lier aux élèves.'}
             </p>
           </div>
@@ -104,12 +99,13 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
           )}
         </div>
       ) : (
-        /* Grille des responsables avec carte cliquable */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        /* Grille des responsables avec carte identique aux élèves */
+        <motion.div layout className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <AnimatePresence>
             {filteredGuardians.map((guardian) => (
               <motion.div
                 key={guardian.id}
+                layout
                 role="button"
                 tabIndex={0}
                 aria-label={`Dossier de ${guardian.fullName}`}
@@ -126,7 +122,7 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none ring-1 ring-inset ring-trait/60 hover:ring-trait group"
+                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none ring-1 ring-inset ring-trait/60 hover:ring-trait"
               >
                 <div className="flex items-center gap-3.5">
                   {/* Avatar avec forme M3 Expressive (cookie4) */}
@@ -140,7 +136,7 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
                   </div>
 
                   <div className="flex flex-col min-w-0 flex-1">
-                    <h3 className="font-titre text-carte font-extrabold text-encre truncate group-hover:text-primaire transition-colors">
+                    <h3 className="font-titre text-carte font-extrabold text-encre truncate">
                       {guardian.fullName}
                     </h3>
                     <div className="flex items-center gap-1.5 font-texte text-etiquette font-bold text-encre-2 mt-0.5 truncate">
@@ -148,8 +144,6 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
                       <span className="truncate">{guardian.email}</span>
                     </div>
                   </div>
-
-                  <ArrowRight className="size-4 text-encre-2 group-hover:translate-x-1 group-hover:text-encre transition-transform shrink-0" />
                 </div>
 
                 {guardian.phone && (
@@ -161,7 +155,7 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
               </motion.div>
             ))}
           </AnimatePresence>
-        </div>
+        </motion.div>
       )}
 
       {/* Modale d'ajout d'un responsable */}

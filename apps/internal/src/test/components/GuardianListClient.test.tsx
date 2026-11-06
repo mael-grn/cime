@@ -46,7 +46,7 @@ describe('GuardianListClient Component', () => {
       </NotificationProvider>
     );
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Responsables légaux' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Parents' })).toBeInTheDocument();
     expect(screen.getByText('Sophie Dubois')).toBeInTheDocument();
     expect(screen.getByText('Pierre Moreau')).toBeInTheDocument();
 
@@ -55,7 +55,7 @@ describe('GuardianListClient Component', () => {
 
     expect(screen.queryByText('Sophie Dubois')).not.toBeInTheDocument();
     expect(screen.queryByText('Pierre Moreau')).not.toBeInTheDocument();
-    expect(screen.getByText('Aucun résultat trouvé')).toBeInTheDocument();
+    expect(screen.getByText(/Aucun responsable ne correspond à votre recherche/i)).toBeInTheDocument();
   });
 
   it('navigates to guardian detail page when clicking on card', () => {
@@ -78,7 +78,7 @@ describe('GuardianListClient Component', () => {
       </NotificationProvider>
     );
 
-    const addBtn = screen.getByRole('button', { name: /Nouveau responsable/i });
+    const addBtn = screen.getByRole('button', { name: /Ajouter un responsable/i });
     fireEvent.click(addBtn);
 
     expect(screen.getByText('Nouveau responsable légal')).toBeInTheDocument();
