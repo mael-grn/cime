@@ -3,11 +3,11 @@
 import { useState, useRef, useEffect, useCallback, type ReactNode, type KeyboardEvent } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronDown, Check } from 'lucide-react';
+import { forme, type NomForme } from '@/utils/formes';
 
 export interface DropdownOption<T = string> {
   value: T;
   label: string;
-  description?: string;
   icon?: ReactNode;
   disabled?: boolean;
 }
@@ -24,6 +24,7 @@ export interface DropdownProps<T extends string = string> {
   error?: string;
   className?: string;
   variant?: 'tonal' | 'primary';
+  checkShape?: NomForme;
 }
 
 /**
@@ -34,6 +35,9 @@ export interface DropdownProps<T extends string = string> {
  *   l'ensemble des possibilités en son sein.
  * - L'élément actif n'est pas séparé : il reste à sa position naturelle dans la liste ordonnée,
  *   mis en avant par un arrière-plan plein et des coins entièrement arrondis (rounded-full).
+ * - Indicateur de sélection : check centré dans un conteneur blanc de forme Material 3 expressive.
+ * - Padding généreux pour chaque élément.
+ * - Minimalisme strict : aucun sous-titre ni description dans les éléments.
  * - Physique de ressorts Framer Motion (spring physics) sans transitions CSS.
  * - Support complet d'accessibilité (clavier, Escape, clic extérieur, select natif accessible).
  */
@@ -49,6 +53,7 @@ export function Dropdown<T extends string = string>({
   error,
   className = '',
   variant = 'tonal',
+  checkShape = 'cookie4',
 }: DropdownProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -117,6 +122,9 @@ export function Dropdown<T extends string = string>({
       ? 'bg-primaire text-sur-primaire font-bold rounded-full'
       : 'bg-accent text-sur-accent font-bold rounded-full';
 
+  // Couleur du check dans son conteneur blanc / surface
+  const checkColorStyle = variant === 'primary' ? 'text-primaire' : 'text-sur-accent';
+
   return (
     <div className={`flex flex-col gap-1 w-full ${className}`}>
       {label && (
@@ -159,11 +167,11 @@ export function Dropdown<T extends string = string>({
           whileHover={!disabled ? { scale: 1.01, borderRadius: 14 } : undefined}
           whileTap={!disabled ? { scale: 0.98 } : undefined}
           transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-          className={`w-full h-12 px-4 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none select-none ${
+          className={`w-full h-12 px-5 py-3 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none select-none ${
             disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
           }`}
         >
-          <div className="flex items-center gap-2 truncate">
+          <div className="flex items-center gap-3 truncate">
             {selectedOption?.icon && (
               <span className="shrink-0">{selectedOption.icon}</span>
             )}
@@ -191,7 +199,7 @@ export function Dropdown<T extends string = string>({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: -2 }}
             transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-            className="absolute top-0 inset-x-0 z-30 w-full rounded-2xl bg-surface border-2 border-trait p-1.5 flex flex-col gap-1 overflow-hidden select-none max-h-80 overflow-y-auto"
+            className="absolute top-0 inset-x-0 z-30 w-full rounded-2xl bg-surface border-2 border-trait p-2 flex flex-col gap-1.5 overflow-hidden select-none max-h-80 overflow-y-auto"
           >
             {options.map((option, index) => {
               const isSelected = option.value === value;
@@ -218,28 +226,17 @@ export function Dropdown<T extends string = string>({
                       : undefined
                   }
                   whileTap={!option.disabled ? { scale: 0.97 } : undefined}
-                  className={`w-full min-h-10 px-4 py-2 text-corps flex items-center justify-between outline-none cursor-pointer ${
+                  className={`w-full min-h-12 px-5 py-3.5 text-corps flex items-center justify-between outline-none cursor-pointer ${
                     isSelected
                       ? activeStyle
                       : 'rounded-m text-encre font-medium hover:bg-surface-2 hover:text-encre'
                   } ${option.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
                 >
-                  <div className="flex items-center gap-2.5 truncate">
+                  <div className="flex items-center gap-3 truncate">
                     {option.icon && (
                       <span className="shrink-0">{option.icon}</span>
                     )}
-                    <div className="flex flex-col text-left truncate">
-                      <span className="truncate">{option.label}</span>
-                      {option.description && (
-                        <span
-                          className={`text-mini ${
-                            isSelected ? 'opacity-85' : 'text-encre-2'
-                          }`}
-                        >
-                          {option.description}
-                        </span>
-                      )}
-                    </div>
+                    <span className="truncate">{option.label}</span>
                   </div>
 
                   {isSelected && (
@@ -247,9 +244,17 @@ export function Dropdown<T extends string = string>({
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
                       transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                      className="shrink-0 ml-2"
+                      className="relative shrink-0 size-7 ml-2 flex items-center justify-center"
+                      data-testid="dropdown-check-container"
                     >
-                      <Check className="size-4" />
+                      <svg
+                        viewBox="0 0 100 100"
+                        aria-hidden="true"
+                        className="absolute inset-0 size-full fill-surface"
+                      >
+                        <path d={forme(checkShape)} />
+                      </svg>
+                      <Check className={`relative size-3.5 stroke-[2.5] ${checkColorStyle}`} />
                     </motion.div>
                   )}
                 </motion.button>

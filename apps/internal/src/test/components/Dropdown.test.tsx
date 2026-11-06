@@ -84,6 +84,29 @@ describe('Dropdown Component (Material 3 Expressive)', () => {
     expect(unselectedOptionEl?.className).toContain('rounded-m');
   });
 
+  it('renders check in a white/surface Material 3 expressive shape container for the selected option', () => {
+    const handleChange = vi.fn();
+    render(
+      <Dropdown
+        id="test-dropdown"
+        value="TEACHER"
+        onChange={handleChange}
+        options={testOptions}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('combobox'));
+
+    const checkContainer = screen.getByTestId('dropdown-check-container');
+    expect(checkContainer).toBeDefined();
+
+    const shapeSvg = checkContainer.querySelector('svg');
+    expect(shapeSvg).toBeDefined();
+    expect(shapeSvg?.getAttribute('aria-hidden')).toBe('true');
+    expect(shapeSvg?.getAttribute('class')).toContain('fill-surface');
+    expect(shapeSvg?.querySelector('path')).toBeDefined();
+  });
+
   it('calls onChange with selected value and closes when an option is clicked', () => {
     const handleChange = vi.fn();
     render(
