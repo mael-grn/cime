@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
+import { PageTransition } from '@/components/animations/PageTransition';
 import type { UserDTO } from '@/models/User';
 
 export interface AppShellProps {
@@ -14,7 +15,8 @@ export interface AppShellProps {
 /**
  * Shell applicatif global unifiant le menu latéral gauche (Sidebar)
  * et la zone de contenu principal.
- * Masque automatiquement la barre de navigation sur la page détail d'un élève (/secure/eleves/[id] ou /eleves/[id]).
+ * Masque automatiquement la barre de navigation sur la page détail d'un élève (/secure/eleves/[id] ou /eleves/[id])
+ * et anime l'apparition de chaque page / sous-page avec un fondu depuis la droite.
  */
 export function AppShell({ user, children }: AppShellProps) {
   const pathname = usePathname();
@@ -35,9 +37,9 @@ export function AppShell({ user, children }: AppShellProps) {
         </aside>
       )}
 
-      {/* Zone de contenu principal en flex-1 occupant tout l'espace disponible */}
+      {/* Zone de contenu principal animée à l'apparition de chaque route */}
       <main className="flex-1 min-w-0 w-full p-6 md:p-10">
-        {children}
+        <PageTransition>{children}</PageTransition>
       </main>
     </div>
   );
