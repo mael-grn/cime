@@ -10,16 +10,14 @@ let poolInstance: Pool | null = null;
  */
 export function getDbPool(): Pool {
   if (!poolInstance) {
-    const host = process.env.DB_HOST || process.env.POSTGRES_HOST || 'cime-postgres';
-    const port = Number(process.env.DB_PORT || process.env.POSTGRES_PORT || 5432);
-    const user = process.env.DB_USER || process.env.POSTGRES_USER || 'cime_user';
-    const password = process.env.DB_PASSWORD || process.env.POSTGRES_PASSWORD || 'cime_password';
-    const database = process.env.DB_NAME || process.env.POSTGRES_DB || 'cime_db';
-
     let connectionString = process.env.DATABASE_URL;
 
-    // Si DATABASE_URL n'est pas spécifié ou s'il pointe sur localhost alors qu'un DB_HOST spécifique est configuré
-    if (!connectionString || (connectionString.includes('localhost') && host !== 'localhost')) {
+    if (!connectionString) {
+      const host = process.env.DB_HOST || process.env.POSTGRES_HOST || 'localhost';
+      const port = Number(process.env.DB_PORT || process.env.POSTGRES_PORT || 5432);
+      const user = process.env.DB_USER || process.env.POSTGRES_USER || 'cime_user';
+      const password = process.env.DB_PASSWORD || process.env.POSTGRES_PASSWORD || 'cime_password';
+      const database = process.env.DB_NAME || process.env.POSTGRES_DB || 'cime_db';
       connectionString = `postgresql://${user}:${password}@${host}:${port}/${database}?schema=public`;
     }
 
