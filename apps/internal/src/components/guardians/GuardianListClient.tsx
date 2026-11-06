@@ -58,17 +58,25 @@ export function GuardianListClient({ initialGuardians = [] }: GuardianListClient
         </Button>
       </div>
 
-      {/* Barre de recherche */}
-      <div className="relative w-full max-w-md">
-        <Input
-          type="text"
-          placeholder="Rechercher par nom, prénom ou email..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-12"
-        />
-        <Search className="size-5 absolute left-4 top-1/2 -translate-y-1/2 text-encre-2 pointer-events-none" />
-      </div>
+      {/* Barre de recherche et compteur de parents */}
+      {(guardians.length > 0 || searchQuery.length > 0) && (
+        <div className="flex items-center gap-3">
+          <div className="relative w-full max-w-md">
+            <Search className="size-5 absolute left-4 top-1/2 -translate-y-1/2 text-encre-2 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Rechercher par nom, prénom ou email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-12"
+            />
+          </div>
+
+          <div className="h-12 px-4 rounded-champ bg-surface-2 text-encre-2 ring-1 ring-inset ring-trait/40 font-texte text-etiquette font-bold flex items-center justify-center shrink-0">
+            {guardians.length} {guardians.length <= 1 ? 'parent' : 'parents'}
+          </div>
+        </div>
+      )}
 
       {/* Affichage de la liste ou de l'état vide */}
       {filteredGuardians.length === 0 ? (

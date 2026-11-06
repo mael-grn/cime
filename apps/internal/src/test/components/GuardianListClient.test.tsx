@@ -47,6 +47,7 @@ describe('GuardianListClient Component', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1, name: 'Parents' })).toBeInTheDocument();
+    expect(screen.getByText('2 parents')).toBeInTheDocument();
     expect(screen.getByText('Sophie Dubois')).toBeInTheDocument();
     expect(screen.getByText('Pierre Moreau')).toBeInTheDocument();
 
