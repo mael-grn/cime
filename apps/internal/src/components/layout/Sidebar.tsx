@@ -52,7 +52,7 @@ export function Sidebar({ user, className }: SidebarProps) {
         aria-label="Menu latéral"
         className={
           className ||
-          'fixed top-4 bottom-4 left-4 w-20 md:w-24 bg-surface rounded-xl flex flex-col items-center justify-between py-6 z-20'
+          'fixed top-4 bottom-4 left-4 w-20 md:w-24 bg-surface rounded-xl flex flex-col items-center justify-between py-6 z-40'
         }
       >
         {/* TOUT EN HAUT : Photo de profil / Avatar cliquable avec morphing SVG */}
@@ -167,8 +167,8 @@ export function Sidebar({ user, className }: SidebarProps) {
         </div>
 
         {/* TOUT EN BAS : Icône Paramètres */}
-        <div className="flex flex-col items-center gap-4">
-          <Tooltip label="Paramètres">
+        <div className="flex flex-col items-center gap-4 w-full">
+          <Tooltip label="Paramètres" className="w-full">
             <motion.div
               initial={{ borderRadius: isSettingsActive ? 16 : 24 }}
               animate={{ borderRadius: isSettingsActive ? 16 : 24 }}
@@ -194,11 +194,12 @@ export function Sidebar({ user, className }: SidebarProps) {
         </div>
       </aside>
 
-      {/* Popup de détails du profil */}
+      {/* Popup de détails du profil (zIndex 60 pour être au-dessus de tout) */}
       <ProfileModal
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
         user={currentUser}
+        zIndex="z-60"
         onUserUpdated={(updated) => setCurrentUser(updated)}
       />
     </>

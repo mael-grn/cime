@@ -31,7 +31,7 @@ export function AppShell({ user, children }: AppShellProps) {
     <div className="min-h-screen w-full flex bg-fond text-encre relative overflow-x-hidden">
       {/* Menu latéral gauche affiché sur toutes les pages sauf les fiches détails plein écran */}
       {!isDetailPage && (
-        <aside className="shrink-0">
+        <aside className="shrink-0 relative z-40">
           <div className="w-28 md:w-32 h-screen p-4 sticky top-0 flex flex-col">
             <Sidebar
               user={user}

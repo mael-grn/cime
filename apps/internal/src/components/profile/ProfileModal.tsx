@@ -13,10 +13,11 @@ export interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   user: UserDTO;
+  zIndex?: string;
   onUserUpdated?: (updatedUser: UserDTO) => void;
 }
 
-export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileModalProps) {
+export function ProfileModal({ isOpen, onClose, user, zIndex = 'z-60', onUserUpdated }: ProfileModalProps) {
   const isAdmin = user.isAdmin;
 
   const [firstName, setFirstName] = useState(user.firstName);
@@ -68,7 +69,7 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
   );
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Profil" headerAction={badges}>
+    <Modal isOpen={isOpen} onClose={onClose} title="Profil" headerAction={badges} zIndex={zIndex}>
       {isAdmin ? (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <Input

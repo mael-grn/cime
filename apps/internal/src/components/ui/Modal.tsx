@@ -11,6 +11,7 @@ export interface ModalProps {
   children: ReactNode;
   maxWidth?: string;
   layout?: boolean | 'position' | 'size';
+  zIndex?: string;
 }
 
 export function Modal({
@@ -21,6 +22,7 @@ export function Modal({
   children,
   maxWidth = 'max-w-lg',
   layout = true,
+  zIndex = 'z-50',
 }: ModalProps) {
   // Fermeture par touche Echap
   useEffect(() => {
@@ -40,7 +42,7 @@ export function Modal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className={`fixed inset-0 ${zIndex} flex items-center justify-center p-4`}>
           {/* Arrière-plan opacifié plat */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -74,7 +76,7 @@ export function Modal({
               </div>
             )}
 
-            <div className="flex flex-col gap-4">{children}</div>
+            {children}
           </motion.div>
         </div>
       )}
