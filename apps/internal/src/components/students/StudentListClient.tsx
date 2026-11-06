@@ -52,7 +52,6 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
 
         <Button
           type="button"
-          layoutId={!isModalOpen ? 'add-student-popup' : undefined}
           onClick={() => setIsModalOpen(true)}
           className="self-start sm:self-auto"
         >
@@ -102,12 +101,7 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
               Le registre scolaire est actuellement vide. Commencez par enregistrer le premier élève de l’établissement.
             </p>
           </div>
-          <Button
-            type="button"
-            layoutId={!isModalOpen ? 'add-student-popup' : undefined}
-            onClick={() => setIsModalOpen(true)}
-            className="mt-2"
-          >
+          <Button type="button" onClick={() => setIsModalOpen(true)} className="mt-2">
             <Plus className="size-5" />
             Ajouter un élève
           </Button>
@@ -175,7 +169,6 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onStudentAdded={handleStudentAdded}
-        layoutId="add-student-popup"
       />
 
       {/* Menu latéral de consultation et modification d'élève */}

@@ -11,7 +11,6 @@ export interface ButtonProps {
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
-  layoutId?: string;
 }
 
 export function Button({
@@ -22,7 +21,6 @@ export function Button({
   onClick,
   disabled = false,
   className = '',
-  layoutId,
 }: ButtonProps) {
   // Dimensions et rayons selon la taille (DESIGN.md Section 8.1)
   // Utilisation de valeurs numériques exactes pour permettre à Framer Motion
@@ -49,7 +47,6 @@ export function Button({
   return (
     <motion.button
       type={type}
-      layoutId={layoutId}
       onClick={onClick}
       disabled={disabled}
       initial={{ borderRadius: sizeConfig.restingRadius }}
