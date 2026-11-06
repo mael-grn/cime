@@ -26,6 +26,5 @@ describe('SecureDashboardPage', () => {
     render(Page);
 
     expect(screen.getByRole('heading', { level: 1, name: 'École Sainte-Marie' })).toBeInTheDocument();
-    expect(screen.getByText('Espace de gestion')).toBeInTheDocument();
   });
 });

@@ -2,7 +2,7 @@
 
 import { HeroShapesDecor } from '@/components/animations/HeroShapesDecor';
 import { Button } from '@/components/ui/Button';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 interface WelcomeBannerProps {
@@ -19,11 +19,6 @@ export function WelcomeBanner({ schoolName }: WelcomeBannerProps) {
     <section className="relative overflow-hidden grid grid-cols-1 md:grid-cols-2 gap-6 p-10 max-md:p-7 rounded-xxl max-md:rounded-xl bg-accent text-sur-accent">
       {/* Contenu textuel et actions interactives */}
       <div className="relative z-10 flex flex-col items-start justify-center gap-4">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface text-primaire text-mini font-bold font-texte">
-          <Sparkles className="size-3.5" />
-          <span>Espace de gestion</span>
-        </div>
-
         <h1 className="font-titre text-section text-sur-accent font-black tracking-tight leading-tight">
           {schoolName}
         </h1>
