@@ -147,9 +147,9 @@ export function Button({
           >
             <MorphingForme
               suite={M3_LOADING_SHAPES}
-              dureeMorph={2.2}
+              dureeMorph={6.4}
               tourne={true}
-              dureeTourne={2.5}
+              rotationAccelereAuChangement={true}
               className={`${sizeConfig.loadingSize} ${morphFillClass}`}
             />
           </motion.div>
