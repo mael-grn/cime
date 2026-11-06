@@ -379,8 +379,8 @@ export function AddStudentModal({
                         >
                           Annuler
                         </Button>
-                        <Button type="submit" disabled={isSubmittingGuardian}>
-                          {isSubmittingGuardian ? 'Création...' : 'Ajouter'}
+                        <Button type="submit" isLoading={isSubmittingGuardian}>
+                          Ajouter
                         </Button>
                       </div>
                     </motion.form>
@@ -588,10 +588,10 @@ export function AddStudentModal({
             {step === 3 && (
               <Button
                 type="button"
-                disabled={isSubmittingStudent}
+                isLoading={isSubmittingStudent}
                 onClick={handleSubmitStudent}
               >
-                {isSubmittingStudent ? 'Enregistrement...' : 'Enregistrer l’élève'}
+                Enregistrer l’élève
               </Button>
             )}
           </div>

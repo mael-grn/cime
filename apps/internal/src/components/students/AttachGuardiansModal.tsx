@@ -226,8 +226,8 @@ export function AttachGuardiansModal({
                 >
                   Annuler
                 </Button>
-                <Button type="submit" disabled={isSubmittingGuardian}>
-                  {isSubmittingGuardian ? 'Création...' : 'Ajouter'}
+                <Button type="submit" isLoading={isSubmittingGuardian}>
+                  Ajouter
                 </Button>
               </div>
             </motion.form>

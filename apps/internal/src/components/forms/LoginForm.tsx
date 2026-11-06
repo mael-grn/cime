@@ -72,10 +72,10 @@ export function LoginForm() {
         <Button
           type="submit"
           size="lg"
-          disabled={isLoading}
+          isLoading={isLoading}
           className="w-full mt-2"
         >
-          {isLoading ? "Connexion..." : "Connexion"}
+          Connexion
         </Button>
       </form>
     </motion.div>

@@ -145,10 +145,11 @@ export function GuardianDetailClient({ initialGuardian, canEdit = true }: Guardi
                   type="button"
                   variant="primary"
                   onClick={() => handleSubmit()}
-                  disabled={!isDirty || isSaving}
+                  isLoading={isSaving}
+                  disabled={!isDirty}
                 >
                   <Check className="size-4" />
-                  <span>{isSaving ? 'Enregistrement...' : 'Valider'}</span>
+                  <span>Valider</span>
                 </Button>
               </motion.div>
             )}

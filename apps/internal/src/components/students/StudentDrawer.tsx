@@ -296,8 +296,8 @@ export function StudentDrawer({
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
             Annuler
           </Button>
-          <Button type="submit" disabled={isSaving}>
-            {isSaving ? 'Enregistrement...' : 'Enregistrer les modifications'}
+          <Button type="submit" isLoading={isSaving}>
+            Enregistrer les modifications
           </Button>
         </div>
       </form>

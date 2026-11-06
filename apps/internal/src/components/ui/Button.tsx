@@ -1,7 +1,9 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import type { ReactNode } from 'react';
+import { MorphingForme } from '@/components/animations/MorphingForme';
+import type { NomForme } from '@/utils/formes';
 
 export interface ButtonProps {
   children: ReactNode;
@@ -10,8 +12,22 @@ export interface ButtonProps {
   type?: 'button' | 'submit' | 'reset';
   onClick?: () => void;
   disabled?: boolean;
+  /** État de chargement avec métamorphose en spinner organique M3 Expressive */
+  isLoading?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
+
+const M3_LOADING_SHAPES: NomForme[] = [
+  'cookie7',
+  'soleil',
+  'trefle',
+  'pentagone',
+  'fleur',
+  'cookie4',
+  'triangle',
+  'cookie9',
+];
 
 export function Button({
   children,
@@ -20,15 +36,42 @@ export function Button({
   type = 'button',
   onClick,
   disabled = false,
+  isLoading = false,
   className = '',
+  ariaLabel,
 }: ButtonProps) {
   // Dimensions et rayons selon la taille (DESIGN.md Section 8.1)
-  // Utilisation de valeurs numériques exactes pour permettre à Framer Motion
-  // d'animer immédiatement le changement de courbure sans délai ni conflit CSS.
   const sizeConfig = {
-    sm: { height: 'h-10 px-4 text-corps', restingRadius: 20, hoverRadius: 12, tapRadius: 8 },
-    md: { height: 'h-12 px-6 text-bouton', restingRadius: 24, hoverRadius: 14, tapRadius: 10 },
-    lg: { height: 'h-14 px-8 text-bouton font-bold', restingRadius: 28, hoverRadius: 16, tapRadius: 12 },
+    sm: {
+      height: 'h-10',
+      padding: 'px-4',
+      fontSize: 'text-corps',
+      loadingSize: 'size-5',
+      restingRadius: 20,
+      hoverRadius: 12,
+      tapRadius: 8,
+      loadingRadius: 20,
+    },
+    md: {
+      height: 'h-12',
+      padding: 'px-6',
+      fontSize: 'text-bouton',
+      loadingSize: 'size-6',
+      restingRadius: 24,
+      hoverRadius: 14,
+      tapRadius: 10,
+      loadingRadius: 24,
+    },
+    lg: {
+      height: 'h-14',
+      padding: 'px-8',
+      fontSize: 'text-bouton font-bold',
+      loadingSize: 'size-7',
+      restingRadius: 28,
+      hoverRadius: 16,
+      tapRadius: 12,
+      loadingRadius: 28,
+    },
   }[size];
 
   const variantClasses = {
@@ -39,32 +82,94 @@ export function Button({
     outline: 'bg-transparent text-primaire ring-2 ring-inset ring-trait hover:ring-primaire',
   }[variant];
 
-  // Note : aucune classe CSS rounded-* statique pour laisser Framer Motion piloter
-  // à 100% l'interpolation de border-radius dès la frame 0 sans aucun délai.
+  // Couleur du morphing de chargement calquée sur la couleur du texte de la variante
+  const morphFillClass = {
+    primary: 'fill-sur-primaire',
+    secondary: 'fill-encre',
+    tonal: 'fill-sur-accent',
+    danger: 'fill-sur-rose',
+    outline: 'fill-primaire',
+  }[variant];
+
+  const isButtonDisabled = disabled || isLoading;
+
   const baseClasses =
-    'group inline-flex items-center justify-center gap-2 font-texte cursor-pointer disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed outline-none';
+    'group inline-flex items-center justify-center font-texte outline-none overflow-hidden select-none relative';
+
+  const stateClasses = isButtonDisabled
+    ? isLoading
+      ? 'cursor-wait'
+      : 'bg-surface-2 text-encre-2 cursor-not-allowed opacity-70'
+    : 'cursor-pointer';
 
   return (
     <motion.button
       type={type}
-      onClick={onClick}
-      disabled={disabled}
+      onClick={isButtonDisabled ? undefined : onClick}
+      disabled={isButtonDisabled}
+      aria-busy={isLoading ? true : undefined}
+      aria-label={ariaLabel}
       initial={{ borderRadius: sizeConfig.restingRadius }}
-      animate={{ borderRadius: sizeConfig.restingRadius, scale: 1 }}
+      animate={{
+        borderRadius: isLoading ? sizeConfig.loadingRadius : sizeConfig.restingRadius,
+        scale: 1,
+      }}
       whileHover={
-        disabled
+        isButtonDisabled
           ? undefined
           : { scale: 1.02, borderRadius: sizeConfig.hoverRadius }
       }
       whileTap={
-        disabled
+        isButtonDisabled
           ? undefined
           : { scale: 0.94, borderRadius: sizeConfig.tapRadius }
       }
       transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-      className={`${baseClasses} ${sizeConfig.height} ${variantClasses} ${className}`}
+      className={`${baseClasses} ${stateClasses} ${sizeConfig.height} ${sizeConfig.fontSize} ${variantClasses} ${
+        isLoading ? 'aspect-square px-0' : sizeConfig.padding
+      } ${className}`}
     >
-      {children}
+      <AnimatePresence mode="popLayout" initial={false}>
+        {isLoading ? (
+          <motion.div
+            key="button-loading"
+            initial={{ opacity: 0, scale: 0.5, rotate: -45 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+            exit={{ opacity: 0, scale: 0.5, rotate: 45 }}
+            transition={{
+              type: 'spring',
+              stiffness: 400,
+              damping: 24,
+            }}
+            className="flex items-center justify-center"
+            role="status"
+            aria-label="Chargement en cours"
+          >
+            <MorphingForme
+              suite={M3_LOADING_SHAPES}
+              dureeMorph={2.2}
+              tourne={true}
+              dureeTourne={2.5}
+              className={`${sizeConfig.loadingSize} ${morphFillClass}`}
+            />
+          </motion.div>
+        ) : (
+          <motion.span
+            key="button-content"
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            transition={{
+              type: 'spring',
+              stiffness: 450,
+              damping: 26,
+            }}
+            className="inline-flex items-center justify-center gap-2 w-full"
+          >
+            {children}
+          </motion.span>
+        )}
+      </AnimatePresence>
     </motion.button>
   );
 }

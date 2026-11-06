@@ -167,9 +167,10 @@ export function AddGuardianModal({ isOpen, onClose, onGuardianAdded }: AddGuardi
           <Button
             type="submit"
             variant="primary"
-            disabled={isSubmitting || !firstName.trim() || !lastName.trim() || !email.trim()}
+            isLoading={isSubmitting}
+            disabled={!firstName.trim() || !lastName.trim() || !email.trim()}
           >
-            {isSubmitting ? 'Création...' : 'Créer le responsable'}
+            Créer le responsable
           </Button>
         </div>
       </form>

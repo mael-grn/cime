@@ -39,4 +39,22 @@ describe('Button Component', () => {
     fireEvent.click(button);
     expect(handleClick).not.toHaveBeenCalled();
   });
+
+  it('transforms into M3 expressive morphing loader when isLoading is true', () => {
+    const handleClick = vi.fn();
+    render(
+      <Button isLoading onClick={handleClick}>
+        Enregistrer
+      </Button>
+    );
+
+    const button = screen.getByRole('button');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Enregistrer')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Chargement en cours' })).toBeInTheDocument();
+
+    fireEvent.click(button);
+    expect(handleClick).not.toHaveBeenCalled();
+  });
 });

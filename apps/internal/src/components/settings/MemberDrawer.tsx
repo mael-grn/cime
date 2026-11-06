@@ -249,8 +249,8 @@ export function MemberDrawer({
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
             Fermer
           </Button>
-          <Button type="submit" variant="primary" disabled={isSaving}>
-            {isSaving ? 'Enregistrement...' : 'Enregistrer'}
+          <Button type="submit" variant="primary" isLoading={isSaving}>
+            Enregistrer
           </Button>
         </div>
       </form>
