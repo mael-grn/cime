@@ -31,11 +31,12 @@ export interface DropdownProps<T extends string = string> {
  * Dropdown global sur-mesure conforme à la charte Material 3 Expressive (DESIGN.md).
  *
  * Caractéristiques :
- * - Un seul conteneur : lorsqu'on clique pour étendre, le conteneur s'anime et affiche directement
- *   l'ensemble des possibilités en son sein.
+ * - Morphing d'expansion continu : c'est le bouton lui-même qui se déploie de sa forme initiale
+ *   (h-12, rounded-champ, bg-surface-2) vers sa forme étendue (rounded-2xl, bg-surface) avec Framer Motion.
+ * - Préservation stricte du flux HTML : le conteneur parent conserve toujours exactement sa hauteur h-12.
  * - L'élément actif n'est pas séparé : il reste à sa position naturelle dans la liste ordonnée,
  *   mis en avant par un arrière-plan plein et des coins entièrement arrondis (rounded-full).
- * - Indicateur de sélection : check centré dans un conteneur blanc de forme Material 3 expressive.
+ * - Indicateur de sélection : check centré dans un conteneur blanc/surface de forme Material 3 expressive.
  * - Padding généreux pour chaque élément.
  * - Minimalisme strict : aucun sous-titre ni description dans les éléments.
  * - Physique de ressorts Framer Motion (spring physics) sans transitions CSS.
@@ -153,115 +154,122 @@ export function Dropdown<T extends string = string>({
 
       {/* Conteneur avec hauteur fixe dans le flux HTML pour ne jamais déplacer le contenu sous-jacent */}
       <div ref={containerRef} className="relative w-full h-12">
-        {/* Déclencheur au repos (occupe exactement la hauteur h-12 du flux) */}
-        <motion.button
-          type="button"
-          id={id ? `${id}-trigger` : undefined}
-          role="combobox"
-          aria-haspopup="listbox"
-          aria-expanded={isOpen}
-          aria-controls={id ? `${id}-listbox` : undefined}
-          disabled={disabled}
-          onClick={() => !disabled && setIsOpen((prev) => !prev)}
-          onKeyDown={handleTriggerKeyDown}
-          whileHover={!disabled ? { scale: 1.01, borderRadius: 14 } : undefined}
-          whileTap={!disabled ? { scale: 0.98 } : undefined}
-          transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-          className={`w-full h-12 px-5 py-3 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none select-none ${
-            disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+        {/* Élément unique qui se déploie : morphing du bouton vers le menu complet sans superposition apparente */}
+        <motion.div
+          layout
+          id={id ? `${id}-listbox` : undefined}
+          ref={optionsListRef}
+          role={isOpen ? 'listbox' : undefined}
+          aria-label={isOpen ? label || 'Options disponibles' : undefined}
+          onKeyDown={isOpen ? handleListKeyDown : undefined}
+          initial={false}
+          animate={{
+            borderRadius: isOpen ? 16 : 18,
+          }}
+          transition={{
+            layout: { type: 'spring', stiffness: 450, damping: 32 },
+            borderRadius: { type: 'spring', stiffness: 450, damping: 32 },
+          }}
+          className={`absolute top-0 inset-x-0 w-full overflow-hidden select-none ${
+            isOpen
+              ? 'z-30 bg-surface border-2 border-trait p-2 shadow-sm max-h-80 overflow-y-auto'
+              : 'z-10 bg-surface-2 border border-trait h-12'
           }`}
         >
-          <div className="flex items-center gap-3 truncate">
-            {selectedOption?.icon && (
-              <span className="shrink-0">{selectedOption.icon}</span>
-            )}
-            <span className="truncate">
-              {selectedOption ? selectedOption.label : placeholder}
-            </span>
-          </div>
-          <motion.div
-            animate={{ rotate: isOpen ? 180 : 0 }}
-            transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-          >
-            <ChevronDown className="size-4 text-encre-2 shrink-0 ml-2" />
-          </motion.div>
-        </motion.button>
+          {!isOpen ? (
+            <motion.button
+              layout="position"
+              type="button"
+              id={id ? `${id}-trigger` : undefined}
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-expanded={false}
+              aria-controls={id ? `${id}-listbox` : undefined}
+              disabled={disabled}
+              onClick={() => !disabled && setIsOpen(true)}
+              onKeyDown={handleTriggerKeyDown}
+              whileHover={!disabled ? { scale: 1.01 } : undefined}
+              whileTap={!disabled ? { scale: 0.98 } : undefined}
+              transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+              className={`w-full h-full px-5 py-3 flex items-center justify-between text-corps font-bold text-encre outline-none ${
+                disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+              }`}
+            >
+              <div className="flex items-center gap-3 truncate">
+                {selectedOption?.icon && (
+                  <span className="shrink-0">{selectedOption.icon}</span>
+                )}
+                <span className="truncate">
+                  {selectedOption ? selectedOption.label : placeholder}
+                </span>
+              </div>
+              <ChevronDown className="size-4 text-encre-2 shrink-0 ml-2" />
+            </motion.button>
+          ) : (
+            <div className="flex flex-col gap-1.5 w-full">
+              {options.map((option, index) => {
+                const isSelected = option.value === value;
 
-        {/* État étendu : conteneur unique en superposition absolue (z-30) sans impacter le flux de la page */}
-        {isOpen && (
-          <motion.div
-            id={id ? `${id}-listbox` : undefined}
-            ref={optionsListRef}
-            role="listbox"
-            aria-label={label || 'Options disponibles'}
-            onKeyDown={handleListKeyDown}
-            initial={{ opacity: 0, scale: 0.98, y: -2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: -2 }}
-            transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-            className="absolute top-0 inset-x-0 z-30 w-full rounded-2xl bg-surface border-2 border-trait p-2 flex flex-col gap-1.5 overflow-hidden select-none max-h-80 overflow-y-auto"
-          >
-            {options.map((option, index) => {
-              const isSelected = option.value === value;
+                return (
+                  <motion.button
+                    layout="position"
+                    key={String(option.value)}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    disabled={option.disabled}
+                    onClick={() => !option.disabled && handleSelect(option.value)}
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 500,
+                      damping: 32,
+                      delay: index * 0.015,
+                    }}
+                    whileHover={
+                      !isSelected && !option.disabled
+                        ? { scale: 1.015, x: 2, borderRadius: 14 }
+                        : undefined
+                    }
+                    whileTap={!option.disabled ? { scale: 0.97 } : undefined}
+                    className={`w-full min-h-12 px-5 py-3.5 text-corps flex items-center justify-between outline-none cursor-pointer ${
+                      isSelected
+                        ? activeStyle
+                        : 'rounded-m text-encre font-medium hover:bg-surface-2 hover:text-encre'
+                    } ${option.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
+                  >
+                    <div className="flex items-center gap-3 truncate">
+                      {option.icon && (
+                        <span className="shrink-0">{option.icon}</span>
+                      )}
+                      <span className="truncate">{option.label}</span>
+                    </div>
 
-              return (
-                <motion.button
-                  key={String(option.value)}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  disabled={option.disabled}
-                  onClick={() => !option.disabled && handleSelect(option.value)}
-                  initial={{ opacity: 0, y: -3 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    type: 'spring',
-                    stiffness: 500,
-                    damping: 30,
-                    delay: index * 0.015,
-                  }}
-                  whileHover={
-                    !isSelected && !option.disabled
-                      ? { scale: 1.015, x: 2, borderRadius: 14 }
-                      : undefined
-                  }
-                  whileTap={!option.disabled ? { scale: 0.97 } : undefined}
-                  className={`w-full min-h-12 px-5 py-3.5 text-corps flex items-center justify-between outline-none cursor-pointer ${
-                    isSelected
-                      ? activeStyle
-                      : 'rounded-m text-encre font-medium hover:bg-surface-2 hover:text-encre'
-                  } ${option.disabled ? 'opacity-40 cursor-not-allowed' : ''}`}
-                >
-                  <div className="flex items-center gap-3 truncate">
-                    {option.icon && (
-                      <span className="shrink-0">{option.icon}</span>
-                    )}
-                    <span className="truncate">{option.label}</span>
-                  </div>
-
-                  {isSelected && (
-                    <motion.div
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-                      className="relative shrink-0 size-7 ml-2 flex items-center justify-center"
-                      data-testid="dropdown-check-container"
-                    >
-                      <svg
-                        viewBox="0 0 100 100"
-                        aria-hidden="true"
-                        className="absolute inset-0 size-full fill-surface"
+                    {isSelected && (
+                      <motion.div
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                        className="relative shrink-0 size-7 ml-2 flex items-center justify-center"
+                        data-testid="dropdown-check-container"
                       >
-                        <path d={forme(checkShape)} />
-                      </svg>
-                      <Check className={`relative size-3.5 stroke-[2.5] ${checkColorStyle}`} />
-                    </motion.div>
-                  )}
-                </motion.button>
-              );
-            })}
-          </motion.div>
-        )}
+                        <svg
+                          viewBox="0 0 100 100"
+                          aria-hidden="true"
+                          className="absolute inset-0 size-full fill-surface"
+                        >
+                          <path d={forme(checkShape)} />
+                        </svg>
+                        <Check className={`relative size-3.5 stroke-[2.5] ${checkColorStyle}`} />
+                      </motion.div>
+                    )}
+                  </motion.button>
+                );
+              })}
+            </div>
+          )}
+        </motion.div>
       </div>
 
       {error && <small className="text-mini text-sur-rose font-bold">{error}</small>}
