@@ -42,7 +42,7 @@ export function SettingsTabs({ activeTab, onTabChange, isAdmin = false }: Settin
             whileHover={{ scale: 1.04 }}
             whileTap={{ scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-            className={`relative px-5 h-9 text-etiquette font-bold cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
+            className={`relative px-5 h-9 text-etiquette font-bold cursor-pointer outline-none select-none ${
               isActive
                 ? 'text-sur-accent'
                 : 'text-encre-2 hover:text-encre'

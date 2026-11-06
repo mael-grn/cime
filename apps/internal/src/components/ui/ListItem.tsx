@@ -135,7 +135,7 @@ export function ListItem({
       transition={{ type: 'spring', stiffness: 400, damping: 25 }}
       className={`w-full p-4 flex items-center justify-between text-left outline-none select-none ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
-      } focus-visible:ring-2 focus-visible:ring-primaire ${
+      } ${
         isSelected
           ? 'bg-accent ring-2 ring-inset ring-primaire'
           : 'bg-accent hover:brightness-95'

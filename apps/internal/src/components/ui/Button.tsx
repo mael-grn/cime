@@ -42,7 +42,7 @@ export function Button({
   // Note : aucune classe CSS rounded-* statique pour laisser Framer Motion piloter
   // à 100% l'interpolation de border-radius dès la frame 0 sans aucun délai.
   const baseClasses =
-    'group inline-flex items-center justify-center gap-2 font-texte cursor-pointer disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primaire';
+    'group inline-flex items-center justify-center gap-2 font-texte cursor-pointer disabled:bg-surface-2 disabled:text-encre-2 disabled:cursor-not-allowed outline-none';
 
   return (
     <motion.button

@@ -64,7 +64,7 @@ export function Sidebar({ user }: SidebarProps) {
               whileHover={{ scale: 1.08, rotate: 6 }}
               whileTap={{ scale: 0.94, rotate: -4 }}
               transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-              className="group relative size-14 shrink-0 flex items-center justify-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+              className="group relative size-14 shrink-0 flex items-center justify-center cursor-pointer outline-none"
             >
               {/* Forme morphable M3 Expressive animée par Framer Motion (interpolation de d) */}
               <svg
@@ -105,7 +105,7 @@ export function Sidebar({ user }: SidebarProps) {
                   href="/secure"
                   aria-label="Tableau de bord"
                   aria-current={isDashboardActive ? 'page' : undefined}
-                  className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+                  className="grid place-items-center size-12 cursor-pointer outline-none"
                 >
                   <LayoutDashboard className="size-6" />
                 </Link>
@@ -129,7 +129,7 @@ export function Sidebar({ user }: SidebarProps) {
                   href="/secure/eleves"
                   aria-label="Élèves"
                   aria-current={isElevesActive ? 'page' : undefined}
-                  className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+                  className="grid place-items-center size-12 cursor-pointer outline-none"
                 >
                   <GraduationCap className="size-6" />
                 </Link>
@@ -153,7 +153,7 @@ export function Sidebar({ user }: SidebarProps) {
                   href="/secure/parents"
                   aria-label="Parents"
                   aria-current={isParentsActive ? 'page' : undefined}
-                  className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+                  className="grid place-items-center size-12 cursor-pointer outline-none"
                 >
                   <Users className="size-6" />
                 </Link>
@@ -181,7 +181,7 @@ export function Sidebar({ user }: SidebarProps) {
                 href="/secure/settings"
                 aria-label="Paramètres"
                 aria-current={isSettingsActive ? 'page' : undefined}
-                className="grid place-items-center size-12 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire"
+                className="grid place-items-center size-12 cursor-pointer outline-none"
               >
                 <Settings className="size-6" />
               </Link>

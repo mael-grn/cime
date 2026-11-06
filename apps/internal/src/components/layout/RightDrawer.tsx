@@ -115,7 +115,7 @@ export function RightDrawer({
                   whileHover={{ scale: 1.1, borderRadius: 10 }}
                   whileTap={{ scale: 0.9, borderRadius: 6 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-                  className="grid place-items-center size-10 bg-surface-2 text-encre cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ml-auto"
+                  className="grid place-items-center size-10 bg-surface-2 text-encre cursor-pointer outline-none ml-auto"
                 >
                   <X className="size-5" />
                 </motion.button>

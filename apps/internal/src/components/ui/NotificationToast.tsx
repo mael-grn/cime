@@ -396,7 +396,7 @@ export function NotificationToast({ item, onDismiss }: NotificationToastProps) {
         whileHover={{ opacity: 1, scale: 1.08 }}
         whileTap={{ scale: 0.9 }}
         aria-label="Fermer la notification"
-        className="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire opacity-75"
+        className="shrink-0 size-8 rounded-full flex items-center justify-center cursor-pointer outline-none opacity-75"
       >
         <svg
           className="size-4"

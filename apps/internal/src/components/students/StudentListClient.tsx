@@ -134,7 +134,7 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ring-1 ring-inset ring-trait/60 hover:ring-trait"
+                className="p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden cursor-pointer outline-none ring-1 ring-inset ring-trait/60 hover:ring-trait"
               >
                 <div className="flex items-center gap-3.5">
                   {/* Avatar élève avec forme organique plus ronde (cookie9) */}

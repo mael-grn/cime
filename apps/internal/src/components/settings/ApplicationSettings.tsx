@@ -139,7 +139,7 @@ export function ApplicationSettings() {
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.95 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-                    className={`relative z-10 flex items-center justify-center gap-2 h-11 text-bouton font-bold cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
+                    className={`relative z-10 flex items-center justify-center gap-2 h-11 text-bouton font-bold cursor-pointer outline-none select-none ${
                       isActive ? 'text-sur-primaire' : 'text-encre-2 hover:text-encre'
                     }`}
                   >
@@ -202,7 +202,7 @@ export function ApplicationSettings() {
                     whileHover={{ scale: 1.05, borderRadius: 16 }}
                     whileTap={{ scale: 0.94, borderRadius: 12 }}
                     transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-                    className={`relative p-4 flex flex-col items-center gap-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                    className={`relative p-4 flex flex-col items-center gap-3 cursor-pointer outline-none ${
                       isSelected
                         ? `${tileTheme.bgActive} ${tileTheme.textActive}`
                         : 'bg-surface-2 text-encre hover:bg-surface'
@@ -276,7 +276,7 @@ export function ApplicationSettings() {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className={`relative w-14 h-8 p-1 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+            className={`relative w-14 h-8 p-1 cursor-pointer outline-none ${
               animationsEnabled ? 'bg-primaire' : 'bg-surface ring-2 ring-inset ring-trait'
             }`}
           >

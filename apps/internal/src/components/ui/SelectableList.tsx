@@ -79,7 +79,7 @@ export function SelectableListItem({
       }}
       className={`w-full p-3 flex items-center justify-between text-left outline-none select-none ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
-      } focus-visible:ring-2 focus-visible:ring-primaire ${
+      } ${
         isSelected
           ? 'bg-trait hover:bg-trait/85 ring-1 ring-inset ring-trait'
           : 'bg-surface-2 hover:bg-trait/45'

@@ -1,3 +1,28 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    --tw-ring-color: var(--trait, #ddd6f0);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  *:focus,
+  *:focus-visible,
+  *:focus-within {
+    outline: none !important;
+  }
+
+  input,
+  button,
+  textarea,
+  select,
+  a,
+  [role="button"],
+  [tabindex] {
+    outline: none !important;
+  }
+}

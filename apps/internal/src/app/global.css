@@ -386,6 +386,46 @@
 }
 
 @layer base {
+  *,
+  *::before,
+  *::after {
+    --tw-ring-color: var(--trait);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  *:focus,
+  *:focus-visible,
+  *:focus-within {
+    outline: none !important;
+  }
+
+  input,
+  button,
+  textarea,
+  select,
+  a,
+  [role="button"],
+  [tabindex] {
+    outline: none !important;
+  }
+
+  input:focus,
+  button:focus,
+  textarea:focus,
+  select:focus,
+  a:focus,
+  [role="button"]:focus,
+  [tabindex]:focus,
+  input:focus-visible,
+  button:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex]:focus-visible {
+    outline: none !important;
+  }
+
   body {
     background-color: var(--fond);
     color: var(--encre);

@@ -159,7 +159,7 @@ export function Dropdown<T extends string = string>({
           whileHover={!disabled ? { scale: 1.01, borderRadius: 14 } : undefined}
           whileTap={!disabled ? { scale: 0.98 } : undefined}
           transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-          className={`w-full h-12 px-4 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none focus-visible:ring-2 focus-visible:ring-primaire select-none ${
+          className={`w-full h-12 px-4 rounded-champ bg-surface-2 border border-trait flex items-center justify-between text-corps font-bold text-encre outline-none select-none ${
             disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
           }`}
         >
@@ -218,7 +218,7 @@ export function Dropdown<T extends string = string>({
                       : undefined
                   }
                   whileTap={!option.disabled ? { scale: 0.97 } : undefined}
-                  className={`w-full min-h-10 px-4 py-2 text-corps flex items-center justify-between outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primaire ${
+                  className={`w-full min-h-10 px-4 py-2 text-corps flex items-center justify-between outline-none cursor-pointer ${
                     isSelected
                       ? activeStyle
                       : 'rounded-m text-encre font-medium hover:bg-surface-2 hover:text-encre'

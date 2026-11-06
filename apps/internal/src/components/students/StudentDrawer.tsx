@@ -256,7 +256,7 @@ export function StudentDrawer({
                               )
                             );
                           }}
-                          className={`px-3 py-1.5 rounded-full font-texte text-etiquette font-bold cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primaire ${
+                          className={`px-3 py-1.5 rounded-full font-texte text-etiquette font-bold cursor-pointer outline-none ${
                             isRelSelected
                               ? 'bg-primaire text-sur-primaire'
                               : 'bg-surface text-encre-2 hover:text-encre'

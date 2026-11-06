@@ -24,7 +24,7 @@ export interface TextareaProps
  * Caractéristiques :
  * - Morphing de forme par ressorts Framer Motion : rounded-champ (18px) au repos -> rounded-xl (26/28px) au focus.
  * - Transitions fluides au clic/focus avec micro-expansion (scale spring).
- * - Couleurs issues du thème : bg-surface-2 au repos -> bg-surface + ring-primaire au focus.
+ * - Couleurs issues du thème : bg-surface-2 au repos -> bg-surface + ring-trait au focus.
  * - Support des états d'erreur (aria-invalid / error -> bg-rose, ring-sur-rose).
  * - Prise en charge optionnelle d'un label accessible et de messages d'aide/erreur.
  */
@@ -75,7 +75,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
       'bg-rose text-encre ring-2 ring-inset ring-sur-rose';
   } else if (isFocused) {
     stateClasses =
-      'bg-surface text-encre ring-2 ring-inset ring-primaire';
+      'bg-surface text-encre ring-1 ring-inset ring-trait';
   }
 
   const handleFocus = (e: FocusEvent<HTMLTextAreaElement>) => {
