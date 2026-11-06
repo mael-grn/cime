@@ -42,7 +42,7 @@ describe('User POO Model', () => {
   it('evaluates RBAC permissions strictly according to role and admin toggle', () => {
     const adminTeacher = new User('usr-1', 'admin@ecole.fr', 'Ad', 'Min', 'TEACHER', true);
     const standardTeacher = new User('usr-2', 'prof@ecole.fr', 'Jean', 'Prof', 'TEACHER', false);
-    const student = new User('usr-3', 'etu@ecole.fr', 'Alice', 'Etu', 'STUDENT', false);
+    const supervisor = new User('usr-3', 'vie-sco@ecole.fr', 'Alice', 'VieSco', 'SUPERVISOR', false);
 
     // Admin teacher has all permissions thanks to admin toggle
     expect(adminTeacher.hasPermission('MANAGE_USERS')).toBe(true);
@@ -52,9 +52,9 @@ describe('User POO Model', () => {
     expect(standardTeacher.hasPermission('SUBMIT_GRADES')).toBe(true);
     expect(standardTeacher.hasPermission('MANAGE_USERS')).toBe(false);
 
-    // Student can only view grades
-    expect(student.hasPermission('VIEW_GRADES')).toBe(true);
-    expect(student.hasPermission('SUBMIT_GRADES')).toBe(false);
+    // Supervisor can view users but cannot manage courses or submit grades
+    expect(supervisor.hasPermission('VIEW_USERS')).toBe(true);
+    expect(supervisor.hasPermission('SUBMIT_GRADES')).toBe(false);
   });
 
   it('denies all permissions when user is deactivated', () => {
@@ -70,7 +70,7 @@ describe('User POO Model', () => {
   });
 
   it('records login timestamp', () => {
-    const user = new User('usr-1', 'test@ecole.fr', 'Test', 'User', 'STUDENT', false);
+    const user = new User('usr-1', 'test@ecole.fr', 'Test', 'User', 'STAFF', false);
     expect(user.lastLoginAt).toBeUndefined();
 
     const loginDate = new Date('2026-09-01T10:00:00Z');

@@ -16,13 +16,13 @@ describe('ProfileModal Component', () => {
     vi.clearAllMocks();
   });
 
-  const studentUser: UserDTO = {
-    id: 'usr-student',
-    email: 'eleve@ecole.fr',
+  const secretaryUser: UserDTO = {
+    id: 'usr-secretary',
+    email: 'secretaire@ecole.fr',
     firstName: 'Sophie',
     lastName: 'Martin',
-    role: 'STUDENT',
-    roleLabel: 'Élève',
+    role: 'SECRETARY',
+    roleLabel: 'Secrétaire',
     isAdmin: false,
     isActive: true,
     createdAt: '2026-01-01T10:00:00.000Z',
@@ -44,16 +44,16 @@ describe('ProfileModal Component', () => {
 
   it('renders read-only information for non-admin users', () => {
     const handleClose = vi.fn();
-    render(<ProfileModal isOpen={true} onClose={handleClose} user={studentUser} />);
+    render(<ProfileModal isOpen={true} onClose={handleClose} user={secretaryUser} />);
 
     // Displays role badge and standard title
-    expect(screen.getByText('Élève')).toBeInTheDocument();
+    expect(screen.getByText('Secrétaire')).toBeInTheDocument();
     expect(screen.getByText('Utilisateur standard')).toBeInTheDocument();
 
     // Displays name and email as read-only text
     expect(screen.getByText('Sophie')).toBeInTheDocument();
     expect(screen.getByText('Martin')).toBeInTheDocument();
-    expect(screen.getByText('eleve@ecole.fr')).toBeInTheDocument();
+    expect(screen.getByText('secretaire@ecole.fr')).toBeInTheDocument();
 
     // Read-only disclaimer
     expect(
@@ -153,7 +153,7 @@ describe('ProfileModal Component', () => {
   });
 
   it('does not render when isOpen is false', () => {
-    render(<ProfileModal isOpen={false} onClose={vi.fn()} user={studentUser} />);
+    render(<ProfileModal isOpen={false} onClose={vi.fn()} user={secretaryUser} />);
     expect(screen.queryByText('Profil')).not.toBeInTheDocument();
   });
 });

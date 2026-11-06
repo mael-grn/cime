@@ -24,7 +24,6 @@ const roleVisualConfig: Record<
   SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', forme: 'pentagone' },
   SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', forme: 'soleil' },
   STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', forme: 'pentagone' },
-  STUDENT: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', forme: 'trefle' },
   ADMIN: { tonFill: 'fill-vif-accent', tonEncre: 'text-sur-primaire', forme: 'cookie9' },
 };
 
@@ -71,7 +70,7 @@ export function MemberList({
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {members.map((member) => {
-          const visual = roleVisualConfig[member.role] || roleVisualConfig.STUDENT!;
+          const visual = roleVisualConfig[member.role] || roleVisualConfig.STAFF!;
           const initials = `${member.firstName.charAt(0)}${member.lastName.charAt(0)}`.toUpperCase();
           return (
             <motion.div

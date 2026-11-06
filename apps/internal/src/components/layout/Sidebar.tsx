@@ -35,11 +35,10 @@ export function Sidebar({ user, className }: SidebarProps) {
     SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', base: 'pentagone', hover: 'cookie7' },
     SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', base: 'soleil', hover: 'cookie9' },
     STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', base: 'pentagone', hover: 'fleur' },
-    STUDENT: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', base: 'trefle', hover: 'soleil' },
     ADMIN: { tonFill: 'fill-accent', tonEncre: 'text-sur-accent', base: 'cookie9', hover: 'soleil' },
   };
 
-  const config = roleConfig[currentUser.role] || roleConfig.STUDENT!;
+  const config = roleConfig[currentUser.role] || roleConfig.STAFF!;
 
   const isDashboardActive = pathname === '/secure';
   const isElevesActive = pathname.startsWith('/secure/eleves');

@@ -88,7 +88,7 @@ describe('UserService', () => {
         email: 'exist@ecole.fr',
         firstName: 'Test',
         lastName: 'User',
-        role: 'STUDENT',
+        role: 'STAFF',
       })
     ).rejects.toThrow('Utilisateur déjà existant');
   });

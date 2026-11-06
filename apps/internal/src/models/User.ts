@@ -7,7 +7,6 @@ export type UserRole =
   | "SECRETARY"
   | "SUPERVISOR"
   | "STAFF"
-  | "STUDENT"
   | string;
 
 export type Permission =
@@ -223,8 +222,6 @@ export class User {
       case "SECRETARY":
       case "SUPERVISOR":
         return ["VIEW_USERS"].includes(permission);
-      case "STUDENT":
-        return ["VIEW_GRADES"].includes(permission);
       default:
         return false;
     }

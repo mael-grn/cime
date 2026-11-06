@@ -31,7 +31,7 @@ describe("User Model Authentication & Brute Force Protection", () => {
       "user@ecole.fr",
       "Alex",
       "Dupont",
-      "STUDENT",
+      "STAFF",
       false,
     );
 

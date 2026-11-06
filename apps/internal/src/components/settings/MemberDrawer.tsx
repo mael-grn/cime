@@ -25,7 +25,6 @@ const DEFAULT_ROLES: RoleDTO[] = [
   { id: 'SECRETARY', label: 'Secrétaire', description: null },
   { id: 'SUPERVISOR', label: 'Vie scolaire', description: null },
   { id: 'STAFF', label: 'Personnel', description: null },
-  { id: 'STUDENT', label: 'Élève', description: null },
 ];
 
 export function MemberDrawer({
@@ -73,7 +72,6 @@ export function MemberDrawer({
             { id: 'SECRETARY', label: 'Secrétaire', description: null },
             { id: 'SUPERVISOR', label: 'Vie scolaire', description: null },
             { id: 'STAFF', label: 'Personnel', description: null },
-            { id: 'STUDENT', label: 'Élève', description: null },
           ]);
         });
     }
@@ -92,10 +90,9 @@ export function MemberDrawer({
     SECRETARY: { tonFill: 'fill-citron', tonEncre: 'text-sur-citron', forme: 'pentagone' },
     SUPERVISOR: { tonFill: 'fill-ciel', tonEncre: 'text-sur-ciel', forme: 'soleil' },
     STAFF: { tonFill: 'fill-peche', tonEncre: 'text-sur-peche', forme: 'pentagone' },
-    STUDENT: { tonFill: 'fill-menthe', tonEncre: 'text-sur-menthe', forme: 'trefle' },
   };
 
-  const currentConfig = roleConfig[role] || roleConfig.STUDENT!;
+  const currentConfig = roleConfig[role] || roleConfig.STAFF!;
   const initials = `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {

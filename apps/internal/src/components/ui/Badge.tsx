@@ -42,10 +42,6 @@ export function Badge({ role, isAdmin, label, variant }: BadgeProps) {
         displayLabel = label || 'Vie scolaire';
         colorClasses = 'bg-ciel text-sur-ciel';
         break;
-      case 'STUDENT':
-        displayLabel = label || 'Élève';
-        colorClasses = 'bg-menthe text-sur-menthe';
-        break;
       case 'STAFF':
         displayLabel = label || 'Personnel';
         colorClasses = 'bg-peche text-sur-peche';

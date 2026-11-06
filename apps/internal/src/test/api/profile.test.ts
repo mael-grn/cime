@@ -68,11 +68,11 @@ describe('API Route /api/auth/profile', () => {
 
   describe('PATCH /api/auth/profile', () => {
     it('rejects modification with 403 Forbidden if user is NOT an admin (isAdmin = false)', async () => {
-      mockCookiesGet.mockReturnValue({ value: 'student-token' });
+      mockCookiesGet.mockReturnValue({ value: 'staff-token' });
       vi.spyOn(auth, 'verifySessionToken').mockResolvedValueOnce({
-        sub: 'usr-student-1',
-        email: 'student@ecole.fr',
-        role: 'STUDENT',
+        sub: 'usr-staff-1',
+        email: 'staff@ecole.fr',
+        role: 'STAFF',
         isAdmin: false,
       });
 
