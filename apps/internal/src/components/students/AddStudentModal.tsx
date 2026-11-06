@@ -547,7 +547,7 @@ export function AddStudentModal({
           {/* ============================================================== */}
           {/* BARRE D'ACTIONS INFÉRIEURE */}
           {/* ============================================================== */}
-          <div className="flex items-center justify-between border-t border-trait pt-5 mt-2">
+          <div className="flex items-center justify-between pt-2">
             {step === 1 ? (
               <Button type="button" variant="secondary" onClick={onClose}>
                 Fermer
