@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, GraduationCap, Calendar, Users } from 'lucide-react';
+import { Plus, Search, GraduationCap, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
@@ -155,25 +155,6 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
                       <Calendar className="size-3.5 shrink-0" />
                       <span>{student.age} ans • {student.formattedBirthDate}</span>
                     </div>
-                  </div>
-                </div>
-
-                {/* Responsables légaux */}
-                <div className="flex flex-col gap-1.5 border-t border-trait pt-3 mt-1">
-                  <div className="flex items-center gap-1 font-texte text-etiquette font-bold text-encre-2">
-                    <Users className="size-3.5" />
-                    <span>Responsables légaux :</span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 mt-0.5">
-                    {student.guardians.map((g) => (
-                      <span
-                        key={g.guardian.id}
-                        className="font-texte text-etiquette font-bold px-2.5 py-1 rounded-full bg-surface-2 text-encre"
-                      >
-                        {g.relationshipLabel} : {g.guardian.fullName}
-                      </span>
-                    ))}
                   </div>
                 </div>
               </motion.div>

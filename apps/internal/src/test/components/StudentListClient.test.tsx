@@ -63,7 +63,6 @@ describe('StudentListClient Component', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Élèves' })).toBeInTheDocument();
     expect(screen.getByText('Lucas Martin')).toBeInTheDocument();
-    expect(screen.getByText('Mère : Sophie Martin')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ajouter un élève/i })).toBeInTheDocument();
 
     // Recherche
