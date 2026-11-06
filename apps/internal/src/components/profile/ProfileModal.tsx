@@ -54,18 +54,6 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
     }
   };
 
-  const formatDate = (isoString?: string) => {
-    if (!isoString) return 'Jamais';
-    try {
-      return new Intl.DateTimeFormat('fr-FR', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(new Date(isoString));
-    } catch {
-      return isoString;
-    }
-  };
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Profil">
       {isAdmin ? (
@@ -114,17 +102,6 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
             sizeVariant="lg"
           />
 
-          <div className="grid grid-cols-2 gap-4 pt-2 text-mini text-encre-2">
-            <div>
-              <span className="block text-etiquette">Date de création :</span>
-              <span className="font-bold text-encre">{formatDate(user.createdAt)}</span>
-            </div>
-            <div>
-              <span className="block text-etiquette">Dernière connexion :</span>
-              <span className="font-bold text-encre">{formatDate(user.lastLoginAt)}</span>
-            </div>
-          </div>
-
           <div className="flex items-center justify-end gap-3 pt-3">
             <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
               Fermer
@@ -166,17 +143,6 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
             <span className="h-14 px-5 rounded-champ bg-surface-2 flex items-center text-corps-l font-bold text-encre">
               {user.email}
             </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 pt-2 text-mini text-encre-2">
-            <div>
-              <span className="block text-etiquette">Date de création :</span>
-              <span className="font-bold text-encre">{formatDate(user.createdAt)}</span>
-            </div>
-            <div>
-              <span className="block text-etiquette">Dernière connexion :</span>
-              <span className="font-bold text-encre">{formatDate(user.lastLoginAt)}</span>
-            </div>
           </div>
 
           <div className="p-3 rounded-m bg-surface-2 text-encre-2 text-mini">
