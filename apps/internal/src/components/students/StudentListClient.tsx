@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, GraduationCap, Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -8,27 +9,23 @@ import { Input } from '@/components/ui/Input';
 import { forme } from '@/utils/formes';
 import { type StudentDTO } from '@/models/Student';
 import { AddStudentModal } from './AddStudentModal';
-import { StudentDrawer } from './StudentDrawer';
 
 export interface StudentListClientProps {
   initialStudents?: StudentDTO[];
 }
 
 export function StudentListClient({ initialStudents = [] }: StudentListClientProps) {
+  const router = useRouter();
   const [students, setStudents] = useState<StudentDTO[]>(initialStudents);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedStudent, setSelectedStudent] = useState<StudentDTO | null>(null);
 
   const handleStudentAdded = (newStudent: StudentDTO) => {
     setStudents((prev) => [newStudent, ...prev]);
   };
 
-  const handleStudentUpdated = (updatedStudent: StudentDTO) => {
-    setStudents((prev) =>
-      prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s))
-    );
-    setSelectedStudent(updatedStudent);
+  const handleStudentClick = (studentId: string) => {
+    router.push(`/secure/eleves/${studentId}`);
   };
 
   const filteredStudents = useMemo(() => {
@@ -122,11 +119,11 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
                 role="button"
                 tabIndex={0}
                 aria-label={`Dossier élève de ${student.fullName}`}
-                onClick={() => setSelectedStudent(student)}
+                onClick={() => handleStudentClick(student.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedStudent(student);
+                    handleStudentClick(student.id);
                   }
                 }}
                 whileHover={{ y: -3 }}
@@ -169,14 +166,6 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onStudentAdded={handleStudentAdded}
-      />
-
-      {/* Menu latéral de consultation et modification d'élève */}
-      <StudentDrawer
-        isOpen={Boolean(selectedStudent)}
-        onClose={() => setSelectedStudent(null)}
-        student={selectedStudent}
-        onStudentUpdated={handleStudentUpdated}
       />
     </div>
   );

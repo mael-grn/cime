@@ -93,6 +93,35 @@ export class StudentService {
   }
 
   /**
+   * Récupère un élève par son identifiant unique.
+   */
+  public async getStudentById(id: string): Promise<Student> {
+    const res = await fetch(`${this.baseUrl}/api/students/${id}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    });
+
+    if (!res.ok) {
+      throw new Error('Erreur lors du chargement de l’élève');
+    }
+
+    const json = await res.json();
+    const dto: StudentDTO = json.student;
+    return new Student(
+      dto.id,
+      dto.firstName,
+      dto.lastName,
+      dto.birthDate,
+      dto.guardians,
+      dto.createdAt,
+      dto.updatedAt
+    );
+  }
+
+  /**
    * Met à jour les informations d'un élève existant.
    */
   public async updateStudent(id: string, payload: UpdateStudentPayload): Promise<Student> {

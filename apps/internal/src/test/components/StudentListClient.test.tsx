@@ -4,6 +4,13 @@ import { StudentListClient } from '@/components/students/StudentListClient';
 import { NotificationProvider } from '@/components/ui/NotificationProvider';
 import { type StudentDTO } from '@/models/Student';
 
+const mockPush = vi.fn();
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+  }),
+}));
+
 vi.mock('@/services/StudentService', () => ({
   studentService: {
     getStudents: vi.fn().mockResolvedValue([]),
@@ -100,7 +107,7 @@ describe('StudentListClient Component', () => {
     });
   });
 
-  it('opens lateral student drawer when clicking on a student tile', async () => {
+  it('navigates to student detail page when clicking on a student tile', async () => {
     render(
       <NotificationProvider>
         <StudentListClient initialStudents={mockStudents} />
@@ -110,10 +117,6 @@ describe('StudentListClient Component', () => {
     const studentTile = screen.getByRole('button', { name: /Dossier élève de Lucas Martin/i });
     fireEvent.click(studentTile);
 
-    await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: /Dossier élève/i })).toBeInTheDocument();
-      expect(screen.getByDisplayValue('Lucas')).toBeInTheDocument();
-      expect(screen.getByDisplayValue('Martin')).toBeInTheDocument();
-    });
+    expect(mockPush).toHaveBeenCalledWith('/secure/eleves/s-1');
   });
 });

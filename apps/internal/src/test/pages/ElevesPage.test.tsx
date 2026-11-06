@@ -4,6 +4,12 @@ import ElevesPage, { generateMetadata } from '@/app/secure/eleves/page';
 import { NotificationProvider } from '@/components/ui/NotificationProvider';
 import * as db from '@/utils/db';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+  }),
+}));
+
 vi.mock('@/utils/db', () => ({
   query: vi.fn(),
   getDbPool: vi.fn(),

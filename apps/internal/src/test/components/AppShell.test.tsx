@@ -3,8 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { AppShell } from '@/components/layout/AppShell';
 import type { UserDTO } from '@/models/User';
 
+let currentPathname = '/secure';
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/secure',
+  usePathname: () => currentPathname,
 }));
 
 describe('AppShell Component', () => {
@@ -41,5 +42,20 @@ describe('AppShell Component', () => {
     expect(main).toHaveClass('ml-28');
     expect(main).toHaveClass('md:ml-32');
     expect(screen.getByText('Contenu principal')).toBeInTheDocument();
+  });
+
+  it('hides sidebar on student detail page and recenters main content', () => {
+    currentPathname = '/secure/eleves/s-1';
+
+    render(
+      <AppShell user={mockUser}>
+        <div>Fiche élève</div>
+      </AppShell>
+    );
+
+    expect(screen.queryByRole('complementary', { name: 'Menu latéral' })).not.toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(main).toHaveClass('max-w-6xl');
+    expect(screen.getByText('Fiche élève')).toBeInTheDocument();
   });
 });
