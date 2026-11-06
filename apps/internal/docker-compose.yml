@@ -35,6 +35,17 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql://${DB_USER:-cime_user}:${DB_PASSWORD:-cime_password}@${DB_HOST:-cime-postgres}:${DB_PORT:-5432}/${DB_NAME:-cime_db}?schema=public}
 
       # --------------------------------------------------------------------------
+      # Options de Stockage Objets (S3 / MinIO) - Paramétrables et facultatives
+      # --------------------------------------------------------------------------
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://cime-minio:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-cime-storage}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:-cime_minio_admin}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-cime_minio_password}}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9000/cime-storage}
+
+      # --------------------------------------------------------------------------
       # Configuration Marque Blanche et Sécurité
       # --------------------------------------------------------------------------
       NEXT_PUBLIC_SCHOOL_NAME: ${NEXT_PUBLIC_SCHOOL_NAME:-Campus des Métiers & de l'Excellence}
