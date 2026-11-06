@@ -17,10 +17,10 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
     return (
       <div
         aria-hidden="true"
-        className={`relative sm:h-36 sm:w-80 max-sm:h-24 max-sm:w-full pointer-events-none overflow-hidden flex items-center justify-end ${className}`}
+        className={`absolute inset-y-0 right-0 w-80 max-w-[45%] max-sm:w-full pointer-events-none overflow-hidden flex items-center justify-end ${className}`}
       >
         {/* Forme 1 : Morphing continu fluide en boucle */}
-        <div className="absolute -right-4 -top-6 size-44 max-sm:size-28">
+        <div className="absolute -right-6 -top-6 size-48 max-sm:size-32">
           <MorphingForme
             suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
             dureeMorph={12}
@@ -31,7 +31,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
         </div>
 
         {/* Forme 2 : Soleil ciel tournant */}
-        <div className="absolute right-28 bottom-1 size-16 max-sm:size-10">
+        <div className="absolute right-28 bottom-0 size-18 max-sm:size-12">
           <MorphingForme
             nom="soleil"
             tourne={true}
@@ -44,7 +44,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
         <motion.div
           animate={{ y: [-4, 5, -4], rotate: [0, 8, 0] }}
           transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute right-44 top-2 size-12 max-sm:size-8"
+          className="absolute right-44 top-1 size-14 max-sm:size-10"
         >
           <MorphingForme
             nom="trefle"
@@ -56,7 +56,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
         <motion.div
           animate={{ y: [4, -5, 4], scale: [0.95, 1.05, 0.95] }}
           transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute right-64 bottom-4 size-8 max-sm:hidden rounded-full bg-citron opacity-85"
+          className="absolute right-64 bottom-3 size-9 max-sm:hidden rounded-full bg-citron opacity-85"
         />
       </div>
     );
@@ -65,10 +65,10 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
   return (
     <div
       aria-hidden="true"
-      className={`relative min-h-60 max-md:min-h-40 pointer-events-none flex items-center justify-center overflow-hidden ${className}`}
+      className={`absolute inset-y-0 right-0 w-1/2 max-md:w-full pointer-events-none overflow-hidden flex items-center justify-center ${className}`}
     >
       {/* Forme principale morphable en boucle (DESIGN.md line 1082) */}
-      <div className="absolute -right-6 -top-6 size-64 max-md:size-48">
+      <div className="absolute -right-8 -top-8 size-72 max-md:size-52">
         <MorphingForme
           suite={['cookie9', 'trefle', 'soleil', 'fleur', 'cookie7', 'pentagone']}
           dureeMorph={14}
@@ -79,7 +79,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
       </div>
 
       {/* Forme secondaire tournante ciel (DESIGN.md line 1085) */}
-      <div className="absolute right-48 bottom-4 size-20 max-md:size-14">
+      <div className="absolute right-48 bottom-2 size-22 max-md:size-16">
         <MorphingForme
           nom="soleil"
           tourne={true}
@@ -89,7 +89,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
       </div>
 
       {/* Forme tertiaire fleur menthe */}
-      <div className="absolute left-8 top-6 size-16 max-md:size-12">
+      <div className="absolute left-8 top-4 size-18 max-md:size-14">
         <MorphingForme
           nom="fleur"
           interactiveHover="cookie4"
@@ -101,7 +101,7 @@ export function HeroShapesDecor({ className = '', compact = false }: HeroShapesD
       <motion.div
         animate={{ y: [-4, 6, -4] }}
         transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute left-1/3 bottom-8 size-10 rounded-full bg-citron opacity-85"
+        className="absolute left-1/3 bottom-6 size-11 rounded-full bg-citron opacity-85"
       />
     </div>
   );
