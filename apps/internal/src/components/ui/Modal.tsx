@@ -7,6 +7,7 @@ export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: string;
+  headerAction?: ReactNode;
   children: ReactNode;
   maxWidth?: string;
   layout?: boolean | 'position' | 'size';
@@ -16,6 +17,7 @@ export function Modal({
   isOpen,
   onClose,
   title,
+  headerAction,
   children,
   maxWidth = 'max-w-lg',
   layout = true,
@@ -61,9 +63,14 @@ export function Modal({
             transition={{ type: 'spring', stiffness: 350, damping: 25 }}
             className={`relative w-full ${maxWidth} bg-surface rounded-xl p-7 flex flex-col gap-6 z-10`}
           >
-            {title && (
-              <div className="flex items-center gap-4">
-                <h2 className="font-titre text-section text-encre">{title}</h2>
+            {(title || headerAction) && (
+              <div className="flex items-center justify-between gap-4">
+                {title ? (
+                  <h2 className="font-titre text-section text-encre">{title}</h2>
+                ) : (
+                  <div />
+                )}
+                {headerAction}
               </div>
             )}
 

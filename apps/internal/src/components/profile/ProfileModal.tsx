@@ -54,21 +54,23 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
     }
   };
 
+  const badges = (
+    <div className="flex items-center gap-2">
+      <Badge role={user.role} label={user.roleLabel} />
+      {isAdmin ? (
+        <Badge label="Administrateur" isAdmin />
+      ) : (
+        <span className="inline-flex items-center px-3 py-1 rounded-full text-mini font-bold font-texte bg-surface-2 text-encre-2">
+          Utilisateur standard
+        </span>
+      )}
+    </div>
+  );
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Profil">
+    <Modal isOpen={isOpen} onClose={onClose} title="Profil" headerAction={badges}>
       {isAdmin ? (
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-trait">
-            <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Rôle :</span>
-              <Badge role={user.role} label={user.roleLabel} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Droits :</span>
-              <Badge label="Administrateur" isAdmin />
-            </div>
-          </div>
-
           <Input
             id="profile-firstName"
             label="Prénom"
@@ -113,17 +115,6 @@ export function ProfileModal({ isOpen, onClose, user, onUserUpdated }: ProfileMo
         </form>
       ) : (
         <div className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-trait">
-            <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Rôle :</span>
-              <Badge role={user.role} label={user.roleLabel} />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-etiquette text-encre-2">Droits :</span>
-              <span className="text-mini font-bold text-encre-2">Utilisateur standard</span>
-            </div>
-          </div>
-
           <div className="flex flex-col gap-1">
             <span className="text-etiquette text-encre-2">Prénom</span>
             <span className="h-14 px-5 rounded-champ bg-surface-2 flex items-center text-corps-l font-bold text-encre">
