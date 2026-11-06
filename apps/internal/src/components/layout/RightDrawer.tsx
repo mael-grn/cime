@@ -91,7 +91,7 @@ export function RightDrawer({
               className={`w-screen ${width} bg-surface rounded-3xl pointer-events-auto flex flex-col overflow-hidden`}
             >
               {/* En-tête du tiroir */}
-              <div className="h-20 px-7 border-b border-trait flex items-center justify-between shrink-0">
+              <div className="h-20 px-7 flex items-center justify-between shrink-0">
                 <div className="flex flex-col">
                   <h2 className="font-titre text-section text-encre font-bold">{cachedTitle}</h2>
                   {cachedSubtitle && <p className="text-mini text-encre-2 font-texte">{cachedSubtitle}</p>}
