@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
+import { getSchoolName } from '@/utils/env';
 import { UserServerService } from '@/services/server/UserServerService';
-import { EstablishmentServerService } from '@/services/server/EstablishmentServerService';
 import { AppShell } from '@/components/layout/AppShell';
 
 export default async function SecureLayout({ children }: { children: ReactNode }) {
@@ -25,8 +25,8 @@ export default async function SecureLayout({ children }: { children: ReactNode }
     redirect('/login');
   }
 
-  // Nom de l'établissement via le service serveur
-  const schoolName = await EstablishmentServerService.getName();
+  // Nom de l'établissement provenant uniquement des variables d'environnement
+  const schoolName = getSchoolName();
 
   return (
     <AppShell user={user.toDTO()} schoolName={schoolName}>

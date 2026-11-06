@@ -1,16 +1,16 @@
 import type { Metadata } from 'next';
-import { EstablishmentServerService } from '@/services/server/EstablishmentServerService';
+import { getSchoolName } from '@/utils/env';
 import { WelcomeBanner } from '@/components/dashboard/WelcomeBanner';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const schoolName = await EstablishmentServerService.getName();
+  const schoolName = getSchoolName();
   return {
     title: `Tableau de bord | ${schoolName}`,
   };
 }
 
-export default async function SecureDashboardPage() {
-  const schoolName = await EstablishmentServerService.getName();
+export default function SecureDashboardPage() {
+  const schoolName = getSchoolName();
 
   return (
     <div className="w-full flex flex-col gap-8">

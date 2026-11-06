@@ -9,19 +9,16 @@ import { DataSettings } from '@/components/settings/DataSettings';
 import type { UserDTO } from '@/models/User';
 
 export interface SettingsContainerProps {
-  initialSchoolName: string;
   initialMembers: UserDTO[];
   currentUser: UserDTO;
 }
 
 export function SettingsContainer({
-  initialSchoolName,
   initialMembers,
   currentUser,
 }: SettingsContainerProps) {
   // L'onglet Application est le premier affiché dans la liste par défaut
   const [activeTab, setActiveTab] = useState<SettingsTabId>('application');
-  const [schoolName, setSchoolName] = useState(initialSchoolName);
 
   // Sécurité d'état : les onglets Établissement et Données sont strictement réservés aux administrateurs
   const handleTabChange = (newTab: SettingsTabId) => {
@@ -59,10 +56,7 @@ export function SettingsContainer({
 
           {activeTab === 'etablissement' && currentUser.isAdmin && (
             <EstablishmentSettings
-              initialSchoolName={schoolName}
               initialMembers={initialMembers}
-              currentUser={currentUser}
-              onSchoolNameUpdated={setSchoolName}
             />
           )}
 

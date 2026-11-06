@@ -45,7 +45,6 @@ describe('SettingsContainer Component', () => {
   it('renders page header and defaults to Application tab as the first displayed tab', () => {
     render(
       <SettingsContainer
-        initialSchoolName="École Démo"
         initialMembers={mockMembers}
         currentUser={mockAdminUser}
       />
@@ -60,7 +59,6 @@ describe('SettingsContainer Component', () => {
   it('restricts non-admin users to only Application tab (Établissement and Données hidden)', () => {
     render(
       <SettingsContainer
-        initialSchoolName="École Démo"
         initialMembers={[]}
         currentUser={mockTeacherUser}
       />
@@ -72,14 +70,12 @@ describe('SettingsContainer Component', () => {
     expect(screen.queryByRole('tab', { name: 'Données' })).toBeNull();
 
     // Establishment content is not visible
-    expect(screen.queryByText("Nom de l'établissement")).toBeNull();
     expect(screen.queryByText("Membres de l'établissement")).toBeNull();
   });
 
   it('allows administrator to switch between Application, Établissement, and Données tabs', async () => {
     render(
       <SettingsContainer
-        initialSchoolName="École Démo"
         initialMembers={mockMembers}
         currentUser={mockAdminUser}
       />
@@ -92,8 +88,8 @@ describe('SettingsContainer Component', () => {
     const etabTabBtn = screen.getByRole('tab', { name: 'Établissement' });
     fireEvent.click(etabTabBtn);
 
-    expect(await screen.findByText("Nom de l'établissement")).toBeDefined();
     expect(await screen.findByText("Membres de l'établissement")).toBeDefined();
+    expect(screen.queryByText("Nom de l'établissement")).toBeNull();
 
     // Switch to Données tab
     const dataTabBtn = screen.getByRole('tab', { name: 'Données' });

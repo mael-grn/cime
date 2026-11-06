@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/utils/auth';
 import { getSchoolName } from '@/utils/env';
 import { UserServerService } from '@/services/server/UserServerService';
-import { EstablishmentServerService } from '@/services/server/EstablishmentServerService';
 import type { UserDTO } from '@/models/User';
 import { SettingsContainer } from '@/components/settings/SettingsContainer';
 
@@ -36,9 +35,6 @@ export default async function SettingsPage() {
 
   const currentUserDto = currentUser.toDTO();
 
-  // Nom de l'établissement via le service serveur
-  const schoolName = await EstablishmentServerService.getName();
-
   // Liste des membres de l'établissement (réservée exclusivement aux administrateurs)
   let members: UserDTO[] = [];
   if (currentUserDto.isAdmin) {
@@ -48,7 +44,6 @@ export default async function SettingsPage() {
 
   return (
     <SettingsContainer
-      initialSchoolName={schoolName}
       initialMembers={members}
       currentUser={currentUserDto}
     />
