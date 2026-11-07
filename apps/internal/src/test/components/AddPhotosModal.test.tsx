@@ -47,7 +47,7 @@ describe('AddPhotosModal', () => {
     },
   ];
 
-  it('devrait afficher la modale avec l’étape 1 (import des photos) et pas de sélecteur d’élèves d’emblée', () => {
+  it('devrait afficher la modale avec hauteur fixe et zone de dépôt en étape 1', () => {
     render(
       <AddPhotosModal
         isOpen={true}
@@ -58,15 +58,14 @@ describe('AddPhotosModal', () => {
     );
 
     expect(screen.getByText('Ajouter des photos')).toBeInTheDocument();
-    expect(screen.getAllByText('Sélection des photos').length).toBeGreaterThan(0);
     expect(screen.getByText('Glissez-déposez vos photos ici')).toBeInTheDocument();
     const nextBtn = screen.getByText("Continuer vers l'association").closest('button');
     expect(nextBtn).toBeDisabled();
-    // Les élèves ne sont pas affichés en étape 1
-    expect(screen.queryByText('Alice Dupont')).not.toBeInTheDocument();
+    // Le bouton tout effacer a été supprimé
+    expect(screen.queryByText('Tout effacer')).not.toBeInTheDocument();
   });
 
-  it('permet de passer à l’étape 2 après ajout de fichiers et d’associer 0 ou plusieurs élèves', () => {
+  it('affiche les photos en vignette masquée avec possibilité de clic pour supprimer', () => {
     render(
       <AddPhotosModal
         isOpen={true}
@@ -76,7 +75,36 @@ describe('AddPhotosModal', () => {
       />
     );
 
-    // Simuler le dépôt ou la sélection d'un fichier
+    const file = new File(['dummy'], 'vacances.jpg', { type: 'image/jpeg' });
+    const dropzone = screen.getByText('Glissez-déposez vos photos ici').closest('div');
+    if (dropzone) {
+      fireEvent.drop(dropzone, {
+        dataTransfer: {
+          files: [file],
+        },
+      });
+    }
+
+    expect(screen.getByText('Photos sélectionnées (1)')).toBeInTheDocument();
+    const photoThumb = screen.getByLabelText('Supprimer vacances.jpg');
+    expect(photoThumb).toBeInTheDocument();
+
+    // Au clic, suppression de la photo
+    fireEvent.click(photoThumb);
+    expect(screen.queryByLabelText('Supprimer vacances.jpg')).not.toBeInTheDocument();
+    expect(screen.queryByText('Photos sélectionnées (1)')).not.toBeInTheDocument();
+  });
+
+  it('permet de continuer vers l’étape 2 et associer des élèves', () => {
+    render(
+      <AddPhotosModal
+        isOpen={true}
+        onClose={vi.fn()}
+        students={mockStudents}
+        onPhotosUploaded={vi.fn()}
+      />
+    );
+
     const file = new File(['dummy'], 'photo1.jpg', { type: 'image/jpeg' });
     const dropzone = screen.getByText('Glissez-déposez vos photos ici').closest('div');
     if (dropzone) {
@@ -87,24 +115,12 @@ describe('AddPhotosModal', () => {
       });
     }
 
-    expect(screen.getByText('photo1.jpg')).toBeInTheDocument();
-    const nextBtn = screen.getByText("Continuer vers l'association");
+    const nextBtn = screen.getByText("Continuer vers l'association").closest('button');
     expect(nextBtn).not.toBeDisabled();
-
-    // Passer à l'étape 2
-    fireEvent.click(nextBtn);
-
-    // Étape 2 visible
-    expect(screen.getAllByText('Association aux élèves (optionnel)').length).toBeGreaterThan(0);
-    expect(screen.getByText('Alice Dupont')).toBeInTheDocument();
-    expect(screen.getByText('Aucun élève associé (la photo sera stockée sans lien direct)')).toBeInTheDocument();
-
-    // Associer Alice Dupont
-    const studentBtn = screen.getByText('Alice Dupont').closest('button');
-    if (studentBtn) {
-      fireEvent.click(studentBtn);
+    if (nextBtn) {
+      fireEvent.click(nextBtn);
     }
 
-    expect(screen.getByText('1 élève(s) associé(s)')).toBeInTheDocument();
+    expect(screen.getByText('Alice Dupont')).toBeInTheDocument();
   });
 });

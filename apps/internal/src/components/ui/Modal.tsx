@@ -10,6 +10,7 @@ export interface ModalProps {
   headerAction?: ReactNode;
   children: ReactNode;
   maxWidth?: string;
+  className?: string;
   layout?: boolean | 'position' | 'size';
   zIndex?: string;
 }
@@ -21,6 +22,7 @@ export function Modal({
   headerAction,
   children,
   maxWidth = 'max-w-lg',
+  className = '',
   layout = true,
   zIndex = 'z-50',
 }: ModalProps) {
@@ -63,7 +65,7 @@ export function Modal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-            className={`relative w-full ${maxWidth} bg-surface rounded-xl p-7 flex flex-col gap-6 z-10`}
+            className={`relative w-full ${maxWidth} bg-surface rounded-xl p-7 flex flex-col gap-6 z-10 ${className}`}
           >
             {(title || headerAction) && (
               <div className="flex items-center justify-between gap-4">

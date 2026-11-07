@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, memo, type DragEvent, type ChangeEvent } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { UploadCloud, X, Check, ArrowRight, ArrowLeft, Search } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { UploadCloud, Check, ArrowRight, ArrowLeft, Search, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { StepIndicator } from '@/components/ui/StepIndicator';
 import { StepTransition } from '@/components/animations/StepTransition';
 import { MorphingForme } from '@/components/animations/MorphingForme';
+import { forme, type NomForme } from '@/utils/formes';
 import { StudentPhoto } from '@/models/StudentPhoto';
 import { studentPhotoService } from '@/services/StudentPhotoService';
 import { notify } from '@/components/ui/NotificationToast';
@@ -21,8 +22,78 @@ export interface AddPhotosModalProps {
   onPhotosUploaded: (photos: StudentPhotoDTO[]) => void;
 }
 
+const SHAPES_POOL: NomForme[] = [
+  'cookie4',
+  'cookie7',
+  'cookie9',
+  'soleil',
+  'fleur',
+  'trefle',
+  'pentagone',
+  'triangle',
+  'cercle',
+];
+
 /**
- * Bouton de sélection élève mémoïsé pour des performances d'affichage maximales (zéro re-render parasite).
+ * Élément photo avec masque M3 Expressive aléatoire, assombrissement au survol et icône poubelle au clic.
+ */
+const PhotoThumbMask = memo(function PhotoThumbMask({
+  file,
+  index,
+  shapeName,
+  previewUrl,
+  onRemove,
+}: {
+  file: File;
+  index: number;
+  shapeName: NomForme;
+  previewUrl: string;
+  onRemove: (idx: number) => void;
+}) {
+  const clipId = useMemo(() => `photo-clip-${Math.random().toString(36).substring(2, 9)}`, []);
+  const shapePath = useMemo(() => forme(shapeName), [shapeName]);
+
+  return (
+    <div
+      onClick={() => onRemove(index)}
+      className="group relative size-16 shrink-0 cursor-pointer select-none"
+      title={`Cliquer pour supprimer ${file.name}`}
+      aria-label={`Supprimer ${file.name}`}
+      role="button"
+    >
+      <svg className="size-full overflow-hidden" viewBox="0 0 100 100">
+        <defs>
+          <clipPath id={clipId}>
+            <path d={shapePath} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <image
+            href={previewUrl}
+            width="100"
+            height="100"
+            preserveAspectRatio="xMidYMid slice"
+            className="size-full"
+          />
+          {/* Overlay assombrissant au survol */}
+          <rect
+            width="100"
+            height="100"
+            className="fill-encre opacity-0 group-hover:opacity-60 transition-opacity duration-200"
+          />
+        </g>
+      </svg>
+
+      {/* Icône poubelle centrée apparaissant au survol */}
+      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+        <Trash2 className="size-5 text-rose stroke-[2.5]" />
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Bouton de sélection élève mémoïsé pour des performances d'affichage maximales.
  */
 const StudentSelectionItem = memo(function StudentSelectionItem({
   student,
@@ -70,7 +141,9 @@ export function AddPhotosModal({
   const [stepDirection, setStepDirection] = useState<number>(1);
 
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  // Association par photo : index du fichier -> Set des IDs d'élèves pour accès O(1)
+  // Forme aléatoire persistée par fichier (déterminée à l'ajout)
+  const [fileShapes, setFileShapes] = useState<NomForme[]>([]);
+  // Association par photo : index du fichier -> tableau de student IDs (0..n)
   const [photoAssignments, setPhotoAssignments] = useState<Record<number, string[]>>({});
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
   const [studentSearchQuery, setStudentSearchQuery] = useState<string>('');
@@ -79,7 +152,7 @@ export function AddPhotosModal({
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Cache des ObjectURLs mémoïsé : créé à la demande ou nettoyé à la fermeture
+  // Cache des ObjectURLs mémoïsé
   const previewsMapRef = useRef<Map<File, string>>(new Map());
 
   const getPreviewUrl = (file: File): string => {
@@ -106,6 +179,7 @@ export function AddPhotosModal({
     setCurrentStep(1);
     setStepDirection(1);
     setSelectedFiles([]);
+    setFileShapes([]);
     setPhotoAssignments({});
     setActivePhotoIndex(0);
     setStudentSearchQuery('');
@@ -121,9 +195,9 @@ export function AddPhotosModal({
 
   const filterAndAddFiles = (filesList: FileList | File[]) => {
     const validFiles: File[] = [];
+    const newShapes: NomForme[] = [];
     const filesArray = Array.from(filesList);
 
-    // Map rapide des fichiers déjà existants par nom et taille
     const existingFileKeys = new Set(selectedFiles.map((f) => `${f.name}-${f.size}`));
 
     let invalidTypeCount = 0;
@@ -142,6 +216,9 @@ export function AddPhotosModal({
       if (!existingFileKeys.has(key)) {
         existingFileKeys.add(key);
         validFiles.push(file);
+        // Assigner une forme Material 3 aléatoire à chaque photo
+        const randomShape = SHAPES_POOL[Math.floor(Math.random() * SHAPES_POOL.length)] || 'cookie7';
+        newShapes.push(randomShape);
       }
     }
 
@@ -154,6 +231,7 @@ export function AddPhotosModal({
 
     if (validFiles.length > 0) {
       setSelectedFiles((prev) => [...prev, ...validFiles]);
+      setFileShapes((prev) => [...prev, ...newShapes]);
     }
   };
 
@@ -193,6 +271,7 @@ export function AddPhotosModal({
     }
 
     setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setFileShapes((prev) => prev.filter((_, idx) => idx !== indexToRemove));
     setPhotoAssignments((prev) => {
       const updated: Record<number, string[]> = {};
       let newIdx = 0;
@@ -238,7 +317,6 @@ export function AddPhotosModal({
     });
   };
 
-  // Filtrage optimisé des élèves avec useMemo
   const filteredStudents = useMemo(() => {
     const q = studentSearchQuery.trim().toLowerCase();
     if (!q) return students;
@@ -249,7 +327,6 @@ export function AddPhotosModal({
     );
   }, [students, studentSearchQuery]);
 
-  // Set pour vérification instantanée O(1) de l'élève sélectionné sur la photo active
   const activeSelectedStudentSet = useMemo(() => {
     return new Set(photoAssignments[activePhotoIndex] || []);
   }, [photoAssignments, activePhotoIndex]);
@@ -305,303 +382,274 @@ export function AddPhotosModal({
       onClose={handleClose}
       title="Ajouter des photos"
       maxWidth="max-w-3xl"
+      className="h-[680px] max-h-[90vh] flex flex-col overflow-hidden"
     >
-      <div className="flex flex-col gap-6">
-        {/* Indicateur d'étapes */}
-        <StepIndicator
-          totalSteps={2}
-          currentStep={currentStep}
-          steps={stepsList}
-          showBadge
-          showLabels
-          showBar
-        />
+      <div className="flex flex-col h-full overflow-hidden">
+        {/* Indicateur d'étapes fixe */}
+        <div className="shrink-0 mb-4">
+          <StepIndicator
+            totalSteps={2}
+            currentStep={currentStep}
+            steps={stepsList}
+            showBadge={false}
+            showLabels={false}
+            showBar
+          />
+        </div>
 
-        {/* Transition animée entre l'étape 1 et l'étape 2 */}
-        <StepTransition stepKey={currentStep} direction={stepDirection}>
-          {currentStep === 1 ? (
-            /* ========================================================== */
-            /* ÉTAPE 1 : IMPORT SIMPLE DES FICHIERS (GLISSER-DÉPOSER)     */
-            /* ========================================================== */
-            <div className="flex flex-col gap-6">
-              <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className="relative group cursor-pointer"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-
-                <motion.div
-                  animate={{
-                    scale: isDragging ? 1.02 : 1,
-                  }}
-                  transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                  className={`relative p-8 rounded-xl border-2 border-dashed flex flex-col items-center justify-center text-center gap-4 transition-colors ${
-                    isDragging
-                      ? 'border-primaire bg-surface-2'
-                      : 'border-trait hover:border-primaire bg-surface-2'
-                  }`}
-                >
-                  <div className="relative size-16 flex items-center justify-center">
-                    <MorphingForme
-                      nom={isDragging ? 'soleil' : 'fleur'}
-                      interactiveHover="cookie9"
-                      tourne={isDragging}
-                      dureeTourne={15}
-                      className={`size-16 ${isDragging ? 'fill-primaire' : 'fill-ciel'}`}
-                    />
-                    <UploadCloud
-                      className={`absolute size-7 pointer-events-none ${
-                        isDragging ? 'text-sur-primaire' : 'text-sur-ciel'
-                      }`}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <span className="font-titre text-carte text-encre">
-                      Glissez-déposez vos photos ici
-                    </span>
-                    <span className="text-etiquette text-encre-2">
-                      ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
-                    </span>
-                  </div>
-                </motion.div>
-              </div>
-
-              {/* Fichiers sélectionnés */}
-              <AnimatePresence>
-                {selectedFiles.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-                    className="flex flex-col gap-2"
+        {/* Contenu avec hauteur fixe et transition animée */}
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <StepTransition stepKey={currentStep} direction={stepDirection} className="h-full">
+            {currentStep === 1 ? (
+              /* ========================================================== */
+              /* ÉTAPE 1 : IMPORT SIMPLE DES FICHIERS (GLISSER-DÉPOSER)     */
+              /* ========================================================== */
+              <div className="flex flex-col h-full justify-between gap-4">
+                <div className="flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
+                  {/* Zone de drop Material 3 Expressive */}
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="relative group cursor-pointer shrink-0"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-etiquette font-bold text-encre">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+
+                    <motion.div
+                      animate={{
+                        scale: isDragging ? 1.02 : 1,
+                      }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                      className={`relative p-6 rounded-xl border-2 border-dashed flex flex-col items-center justify-center text-center gap-3 transition-colors ${
+                        isDragging
+                          ? 'border-primaire bg-surface-2'
+                          : 'border-trait hover:border-primaire bg-surface-2'
+                      }`}
+                    >
+                      <div className="relative size-14 flex items-center justify-center">
+                        <MorphingForme
+                          nom={isDragging ? 'soleil' : 'fleur'}
+                          interactiveHover="cookie9"
+                          tourne={isDragging}
+                          dureeTourne={15}
+                          className={`size-14 ${isDragging ? 'fill-primaire' : 'fill-ciel'}`}
+                        />
+                        <UploadCloud
+                          className={`absolute size-6 pointer-events-none ${
+                            isDragging ? 'text-sur-primaire' : 'text-sur-ciel'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-titre text-carte text-encre">
+                          Glissez-déposez vos photos ici
+                        </span>
+                        <span className="text-etiquette text-encre-2">
+                          ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
+                        </span>
+                      </div>
+                    </motion.div>
+                  </div>
+
+                  {/* Galerie en flex wrap des photos sélectionnées (masque M3 aléatoire) */}
+                  {selectedFiles.length > 0 && (
+                    <div className="flex flex-col gap-2 flex-1 min-h-0">
+                      <span className="text-etiquette font-bold text-encre shrink-0">
                         Photos sélectionnées ({selectedFiles.length})
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFiles([])}
-                        className="text-mini text-rose hover:underline outline-none"
-                      >
-                        Tout effacer
-                      </button>
-                    </div>
 
-                    <div className="max-h-48 overflow-y-auto flex flex-col gap-1.5 pr-1">
-                      {selectedFiles.map((file, idx) => (
-                        <div
-                          key={`${file.name}-${idx}`}
-                          className="flex items-center justify-between p-2 rounded-m bg-surface border border-trait"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
+                      <div className="flex-1 min-h-0 overflow-y-auto p-2 rounded-xl bg-surface-2 border border-trait">
+                        <div className="flex flex-wrap gap-3 items-center">
+                          {selectedFiles.map((file, idx) => (
+                            <PhotoThumbMask
+                              key={`${file.name}-${idx}`}
+                              file={file}
+                              index={idx}
+                              shapeName={fileShapes[idx] || 'cookie7'}
+                              previewUrl={getPreviewUrl(file)}
+                              onRemove={removeFile}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Boutons d'action Étape 1 */}
+                <div className="flex items-center justify-between pt-3 border-t border-trait shrink-0">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleClose}
+                  >
+                    Annuler
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={goToStep2}
+                    disabled={selectedFiles.length === 0}
+                    className="flex items-center gap-2"
+                  >
+                    <span>Continuer vers l'association</span>
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              /* ========================================================== */
+              /* ÉTAPE 2 : ASSOCIATION DES ÉLÈVES PAR PHOTO (0..N)          */
+              /* ========================================================== */
+              <div className="flex flex-col h-full justify-between gap-4">
+                <div className="flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
+                  {/* Sélecteur carrousel / vignettes de la photo active */}
+                  <div className="flex flex-col gap-1.5 shrink-0">
+                    <span className="text-etiquette font-bold text-encre">
+                      Sélectionnez une photo pour choisir ses élèves :
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1">
+                      {selectedFiles.map((file, idx) => {
+                        const isCurrent = activePhotoIndex === idx;
+                        const assignedCount = (photoAssignments[idx] || []).length;
+                        return (
+                          <button
+                            key={`${file.name}-${idx}`}
+                            type="button"
+                            onClick={() => setActivePhotoIndex(idx)}
+                            className={`relative size-14 rounded-m overflow-hidden shrink-0 border-2 transition-transform outline-none cursor-pointer ${
+                              isCurrent
+                                ? 'border-primaire scale-105 ring-2 ring-primaire'
+                                : 'border-trait opacity-70 hover:opacity-100'
+                            }`}
+                          >
                             <img
                               src={getPreviewUrl(file)}
                               alt={file.name}
                               loading="lazy"
-                              className="size-10 rounded-s object-cover border border-trait shrink-0"
+                              className="size-full object-cover"
                             />
-                            <div className="flex flex-col min-w-0">
-                              <span className="text-corps text-encre truncate max-w-sm">
-                                {file.name}
+                            {assignedCount > 0 && (
+                              <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded-full bg-primaire text-sur-primaire text-mini font-bold leading-none">
+                                {assignedCount}
                               </span>
-                              <span className="text-mini text-encre-2">
-                                {(file.size / (1024 * 1024)).toFixed(1)} Mo
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeFile(idx);
-                            }}
-                            className="p-1.5 rounded-full text-encre-2 hover:text-rose hover:bg-surface-2 transition-colors outline-none"
-                          >
-                            <X className="size-4" />
+                            )}
                           </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Boutons d'action Étape 1 */}
-              <div className="flex items-center justify-between pt-4 border-t border-trait">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={handleClose}
-                >
-                  Annuler
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={goToStep2}
-                  disabled={selectedFiles.length === 0}
-                  className="flex items-center gap-2"
-                >
-                  <span>Continuer vers l'association</span>
-                  <ArrowRight className="size-4" />
-                </Button>
-              </div>
-            </div>
-          ) : (
-            /* ========================================================== */
-            /* ÉTAPE 2 : ASSOCIATION DES ÉLÈVES PAR PHOTO (0..N)          */
-            /* ========================================================== */
-            <div className="flex flex-col gap-6">
-              {/* Sélecteur carrousel / vignettes de la photo active */}
-              <div className="flex flex-col gap-2">
-                <span className="text-etiquette font-bold text-encre">
-                  Sélectionnez une photo pour choisir ses élèves :
-                </span>
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 pt-1">
-                  {selectedFiles.map((file, idx) => {
-                    const isCurrent = activePhotoIndex === idx;
-                    const assignedCount = (photoAssignments[idx] || []).length;
-                    return (
-                      <button
-                        key={`${file.name}-${idx}`}
-                        type="button"
-                        onClick={() => setActivePhotoIndex(idx)}
-                        className={`relative size-16 rounded-m overflow-hidden shrink-0 border-2 transition-transform outline-none cursor-pointer ${
-                          isCurrent
-                            ? 'border-primaire scale-105 ring-2 ring-primaire'
-                            : 'border-trait opacity-70 hover:opacity-100'
-                        }`}
-                      >
-                        <img
-                          src={getPreviewUrl(file)}
-                          alt={file.name}
-                          loading="lazy"
-                          className="size-full object-cover"
-                        />
-                        {assignedCount > 0 && (
-                          <span className="absolute bottom-0.5 right-0.5 px-1 py-0.5 rounded-full bg-primaire text-sur-primaire text-mini font-bold leading-none">
-                            {assignedCount}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Détails de la photo active */}
-              {activePhoto && (
-                <div className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-surface-2 border border-trait items-center">
-                  <img
-                    src={activePreviewUrl}
-                    alt={activePhoto.name}
-                    className="size-20 rounded-m object-cover border border-trait shrink-0"
-                  />
-                  <div className="flex flex-col gap-1 min-w-0 flex-1">
-                    <span className="text-corps font-bold text-encre truncate">
-                      {activePhoto.name}
-                    </span>
-                    <span className="text-mini text-encre-2">
-                      {(photoAssignments[activePhotoIndex] || []).length === 0
-                        ? 'Aucun élève associé (la photo sera stockée sans lien direct)'
-                        : `${(photoAssignments[activePhotoIndex] || []).length} élève(s) associé(s)`}
-                    </span>
                   </div>
-                </div>
-              )}
 
-              {/* Recherche et Liste de sélection des élèves (0..N) */}
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-etiquette font-bold text-encre">
-                    Élèves associés à cette photo :
-                  </span>
-                  {(photoAssignments[activePhotoIndex] || []).length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPhotoAssignments((prev) => ({
-                          ...prev,
-                          [activePhotoIndex]: [],
-                        }))
-                      }
-                      className="text-mini text-rose hover:underline outline-none"
-                    >
-                      Désélectionner tout
-                    </button>
-                  )}
-                </div>
-
-                {/* Champ de recherche rapide pour retrouver un élève sans scroller */}
-                {students.length > 6 && (
-                  <div className="relative w-full">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-encre-2" />
-                    <input
-                      type="text"
-                      placeholder="Rechercher un élève..."
-                      value={studentSearchQuery}
-                      onChange={(e) => setStudentSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 rounded-champ bg-surface border border-trait text-corps text-encre placeholder:text-encre-2 focus:border-primaire outline-none"
-                    />
-                  </div>
-                )}
-
-                <div className="max-h-52 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 p-1">
-                  {filteredStudents.length === 0 ? (
-                    <div className="col-span-full py-4 text-center text-mini text-encre-2">
-                      Aucun élève ne correspond à votre recherche.
-                    </div>
-                  ) : (
-                    filteredStudents.map((student) => (
-                      <StudentSelectionItem
-                        key={student.id}
-                        student={student}
-                        isSelected={activeSelectedStudentSet.has(student.id)}
-                        onToggle={toggleStudentForActivePhoto}
+                  {/* Détails de la photo active */}
+                  {activePhoto && (
+                    <div className="flex flex-col sm:flex-row gap-3 p-3 rounded-xl bg-surface-2 border border-trait items-center shrink-0">
+                      <img
+                        src={activePreviewUrl}
+                        alt={activePhoto.name}
+                        className="size-16 rounded-m object-cover border border-trait shrink-0"
                       />
-                    ))
+                      <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                        <span className="text-corps font-bold text-encre truncate">
+                          {activePhoto.name}
+                        </span>
+                        <span className="text-mini text-encre-2">
+                          {(photoAssignments[activePhotoIndex] || []).length === 0
+                            ? 'Aucun élève associé (la photo sera stockée sans lien direct)'
+                            : `${(photoAssignments[activePhotoIndex] || []).length} élève(s) associé(s)`}
+                        </span>
+                      </div>
+                    </div>
                   )}
+
+                  {/* Recherche et Liste de sélection des élèves (0..N) */}
+                  <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-hidden">
+                    <div className="flex items-center justify-between shrink-0">
+                      <span className="text-etiquette font-bold text-encre">
+                        Élèves associés à cette photo :
+                      </span>
+                      {(photoAssignments[activePhotoIndex] || []).length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotoAssignments((prev) => ({
+                              ...prev,
+                              [activePhotoIndex]: [],
+                            }))
+                          }
+                          className="text-mini text-rose hover:underline outline-none"
+                        >
+                          Désélectionner tout
+                        </button>
+                      )}
+                    </div>
+
+                    {students.length > 6 && (
+                      <div className="relative w-full shrink-0">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-encre-2" />
+                        <input
+                          type="text"
+                          placeholder="Rechercher un élève..."
+                          value={studentSearchQuery}
+                          onChange={(e) => setStudentSearchQuery(e.target.value)}
+                          className="w-full pl-9 pr-3 py-1.5 rounded-champ bg-surface border border-trait text-corps text-encre placeholder:text-encre-2 focus:border-primaire outline-none"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 p-1">
+                      {filteredStudents.length === 0 ? (
+                        <div className="col-span-full py-4 text-center text-mini text-encre-2">
+                          Aucun élève ne correspond à votre recherche.
+                        </div>
+                      ) : (
+                        filteredStudents.map((student) => (
+                          <StudentSelectionItem
+                            key={student.id}
+                            student={student}
+                            isSelected={activeSelectedStudentSet.has(student.id)}
+                            onToggle={toggleStudentForActivePhoto}
+                          />
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions du footer Étape 2 */}
+                <div className="flex items-center justify-between pt-3 border-t border-trait shrink-0">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={goToStep1}
+                    disabled={isUploading}
+                    className="flex items-center gap-2"
+                  >
+                    <ArrowLeft className="size-4" />
+                    <span>Retour</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={handleUpload}
+                    isLoading={isUploading}
+                    disabled={selectedFiles.length === 0}
+                  >
+                    Enregistrer les photos ({selectedFiles.length})
+                  </Button>
                 </div>
               </div>
-
-              {/* Actions du footer Étape 2 */}
-              <div className="flex items-center justify-between pt-4 border-t border-trait">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={goToStep1}
-                  disabled={isUploading}
-                  className="flex items-center gap-2"
-                >
-                  <ArrowLeft className="size-4" />
-                  <span>Retour</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={handleUpload}
-                  isLoading={isUploading}
-                  disabled={selectedFiles.length === 0}
-                >
-                  Enregistrer les photos ({selectedFiles.length})
-                </Button>
-              </div>
-            </div>
-          )}
-        </StepTransition>
+            )}
+          </StepTransition>
+        </div>
       </div>
     </Modal>
   );
