@@ -62,6 +62,39 @@ export function forme(nom: NomForme): string {
   return `M${pts.join('L')}Z`;
 }
 
+/**
+ * Cache des chemins de formes normalisés en pourcentages (0% à 100%)
+ * pour être utilisés dans CSS clip-path: path("...") ou SVG ClipPathUnits.
+ */
+const CLIP_PATH_CACHE = new Map<NomForme, string>();
+
+export function formeClipPath(nom: NomForme): string {
+  if (CLIP_PATH_CACHE.has(nom)) {
+    return CLIP_PATH_CACHE.get(nom)!;
+  }
+  const cfg: { n: number; a: number; rayon?: boolean; petale?: boolean } = FORMES[nom];
+  const N = 96;
+  const pts: string[] = [];
+  for (let i = 0; i < N; i++) {
+    const t = (i / N) * Math.PI * 2 - Math.PI / 2;
+    let f = 0;
+    if (cfg.n) {
+      const c = Math.cos(cfg.n * t);
+      if (cfg.petale) f = 2 * Math.abs(Math.cos((cfg.n * t) / 2)) - 1;
+      else if (cfg.rayon) f = 2 * Math.pow((c + 1) / 2, 3) - 1;
+      else f = c;
+    }
+    // r normalisé sur 100px (rayon max ~47px centré en 50,50)
+    const r = (47 * (1 + cfg.a * f)) / (1 + cfg.a);
+    const x = (50 + r * Math.cos(t)).toFixed(2);
+    const y = (50 + r * Math.sin(t)).toFixed(2);
+    pts.push(`${x}px ${y}px`);
+  }
+  const res = `polygon(${pts.join(', ')})`;
+  CLIP_PATH_CACHE.set(nom, res);
+  return res;
+}
+
 export const TONS = {
   accent: {
     fond: 'bg-accent',

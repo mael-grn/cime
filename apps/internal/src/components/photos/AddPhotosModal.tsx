@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { StepIndicator } from '@/components/ui/StepIndicator';
 import { StepTransition } from '@/components/animations/StepTransition';
 import { MorphingForme } from '@/components/animations/MorphingForme';
-import { forme, type NomForme } from '@/utils/formes';
+import { formeClipPath, type NomForme } from '@/utils/formes';
 import { StudentPhoto } from '@/models/StudentPhoto';
 import { studentPhotoService } from '@/services/StudentPhotoService';
 import { notify } from '@/components/ui/NotificationToast';
@@ -36,42 +36,38 @@ const SHAPES_POOL: NomForme[] = [
 ];
 
 /**
- * Vignette photo agrandie (taille w-24 h-24 / size-24) avec animation d'apparition fluide,
- * morphing continu de forme Material 3 Expressive, assombrissement au survol et suppression au clic.
+ * Vignette photo ultra-performante :
+ * 1. Élément <img> HTML natif redimensionné (pas de blocage du compositeur).
+ * 2. Découpe clip-path CSS basée sur la forme polygonale M3 Expressive.
+ * 3. Animation Framer Motion par accélération matérielle (transform / scale / rotate) sans recalcul SVG coûteux.
+ * 4. Assombrissement et poubelle au survol, suppression au clic.
  */
 const PhotoThumbItem = memo(function PhotoThumbItem({
   file,
   index,
-  startShape,
-  finalShape,
+  shape,
   previewUrl,
   onRemove,
 }: {
   file: File;
   index: number;
-  startShape: NomForme;
-  finalShape: NomForme;
+  shape: NomForme;
   previewUrl: string;
   onRemove: (idx: number) => void;
 }) {
-  const clipId = useMemo(
-    () => `photo-clip-${Math.random().toString(36).substring(2, 9)}`,
-    []
-  );
-
-  const startD = useMemo(() => forme(startShape), [startShape]);
-  const finalD = useMemo(() => forme(finalShape), [finalShape]);
+  const polygonStyle = useMemo(() => formeClipPath(shape), [shape]);
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.3, rotate: -10 }}
+      initial={{ opacity: 0, scale: 0.1, rotate: -20 }}
       animate={{ opacity: 1, scale: 1, rotate: 0 }}
-      exit={{ opacity: 0, scale: 0.2, rotate: 10 }}
+      exit={{ opacity: 0, scale: 0.1, rotate: 20 }}
       transition={{
-        delay: Math.min(index * 0.035, 0.5), // Apparition immédiate en cascade fluide
+        delay: Math.min(index * 0.03, 0.4), // Apparition en cascade ultra-rapide
         type: 'spring',
-        stiffness: 420,
-        damping: 26,
+        stiffness: 500,
+        damping: 28,
+        mass: 0.8,
       }}
       onClick={() => onRemove(index)}
       className="group relative size-24 shrink-0 cursor-pointer select-none"
@@ -79,39 +75,26 @@ const PhotoThumbItem = memo(function PhotoThumbItem({
       aria-label={`Supprimer ${file.name}`}
       role="button"
     >
-      <svg className="size-full overflow-hidden" viewBox="0 0 100 100">
-        <defs>
-          <clipPath id={clipId}>
-            {/* Morphing fluide et continu entre la forme de départ et la forme finale */}
-            <motion.path
-              initial={{ d: startD }}
-              animate={{ d: finalD }}
-              transition={{
-                delay: Math.min(index * 0.035, 0.5),
-                duration: 0.6,
-                ease: [0.34, 1.56, 0.64, 1], // ressort fluide M3 Expressive
-              }}
-            />
-          </clipPath>
-        </defs>
+      {/* Conteneur découpé selon le masque M3 Expressive via clip-path CSS natif accéléré GPU */}
+      <div
+        className="relative size-full overflow-hidden"
+        style={{
+          clipPath: polygonStyle,
+          WebkitClipPath: polygonStyle,
+        }}
+      >
+        {/* Image native décodée en asynchrone (zéro lag UI) */}
+        <img
+          src={previewUrl}
+          alt={file.name}
+          decoding="async"
+          loading="lazy"
+          className="size-full object-cover transition-transform duration-200 group-hover:scale-110"
+        />
 
-        <g clipPath={`url(#${clipId})`}>
-          <image
-            href={previewUrl}
-            width="100"
-            height="100"
-            preserveAspectRatio="xMidYMid slice"
-            className="size-full"
-          />
-
-          {/* Effet d'assombrissement au survol */}
-          <rect
-            width="100"
-            height="100"
-            className="fill-encre opacity-0 group-hover:opacity-60 transition-opacity duration-200"
-          />
-        </g>
-      </svg>
+        {/* Effet d'assombrissement au survol */}
+        <div className="absolute inset-0 bg-encre opacity-0 group-hover:opacity-60 transition-opacity duration-200" />
+      </div>
 
       {/* Icône poubelle centrée au survol */}
       <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
@@ -171,9 +154,8 @@ export function AddPhotosModal({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   // Miniatures optimisées générées par canvas (WebP ultra-léger)
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
-  // Formes de départ et formes finales pour le morphing fluide d'apparition
-  const [fileStartShapes, setFileStartShapes] = useState<NomForme[]>([]);
-  const [fileFinalShapes, setFileFinalShapes] = useState<NomForme[]>([]);
+  // Formes M3 aléatoires attribuées à chaque photo
+  const [fileShapes, setFileShapes] = useState<NomForme[]>([]);
 
   const [photoAssignments, setPhotoAssignments] = useState<Record<number, string[]>>({});
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
@@ -190,8 +172,7 @@ export function AddPhotosModal({
     setStepDirection(1);
     setSelectedFiles([]);
     setThumbnails({});
-    setFileStartShapes([]);
-    setFileFinalShapes([]);
+    setFileShapes([]);
     setPhotoAssignments({});
     setActivePhotoIndex(0);
     setStudentSearchQuery('');
@@ -205,11 +186,10 @@ export function AddPhotosModal({
     onClose();
   };
 
-  // Traitement et affichage immédiat puis optimisation en arrière-plan
+  // Traitement et affichage immédiat puis optimisation en tâche de fond
   const filterAndAddFiles = (filesList: FileList | File[]) => {
     const validFiles: File[] = [];
-    const newStartShapes: NomForme[] = [];
-    const newFinalShapes: NomForme[] = [];
+    const newShapes: NomForme[] = [];
     const initialThumbnails: Record<string, string> = {};
     const filesArray = Array.from(filesList);
 
@@ -232,17 +212,12 @@ export function AddPhotosModal({
         existingFileKeys.add(key);
         validFiles.push(file);
 
-        // Aperçu direct immédiat (zéro attente)
+        // Aperçu direct instantané
         initialThumbnails[key] = getImmediatePreviewUrl(file);
 
-        // Forme de départ (cercle ou trefle) -> Forme finale M3 Expressive
-        const start = (['cercle', 'cookie4', 'soleil'] as NomForme[])[
-          Math.floor(Math.random() * 3)
-        ] || 'cercle';
-        const final = SHAPES_POOL[Math.floor(Math.random() * SHAPES_POOL.length)] || 'fleur';
-
-        newStartShapes.push(start);
-        newFinalShapes.push(final);
+        // Forme Material 3 Expressive aléatoire
+        const chosenShape = SHAPES_POOL[Math.floor(Math.random() * SHAPES_POOL.length)] || 'cookie7';
+        newShapes.push(chosenShape);
       }
     }
 
@@ -255,14 +230,13 @@ export function AddPhotosModal({
 
     if (validFiles.length > 0) {
       setSelectedFiles((prev) => [...prev, ...validFiles]);
-      setFileStartShapes((prev) => [...prev, ...newStartShapes]);
-      setFileFinalShapes((prev) => [...prev, ...newFinalShapes]);
+      setFileShapes((prev) => [...prev, ...newShapes]);
       setThumbnails((prev) => ({ ...prev, ...initialThumbnails }));
 
-      // Optimisation Canvas en arrière-plan pour remplacer les ObjectURLs bruts par des WebP légers
+      // Compression Canvas en arrière-plan sans bloquer l'UI
       for (const file of validFiles) {
         const fileKey = `${file.name}-${file.size}`;
-        createThumbnailDataUrl(file, 256, 0.7).then((optimizedThumb) => {
+        createThumbnailDataUrl(file, 200, 0.7).then((optimizedThumb) => {
           setThumbnails((prev) => ({
             ...prev,
             [fileKey]: optimizedThumb,
@@ -313,8 +287,7 @@ export function AddPhotosModal({
     }
 
     setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
-    setFileStartShapes((prev) => prev.filter((_, idx) => idx !== indexToRemove));
-    setFileFinalShapes((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+    setFileShapes((prev) => prev.filter((_, idx) => idx !== indexToRemove));
     setPhotoAssignments((prev) => {
       const updated: Record<number, string[]> = {};
       let newIdx = 0;
@@ -512,7 +485,7 @@ export function AddPhotosModal({
                         Photos sélectionnées ({selectedFiles.length})
                       </span>
 
-                      {/* Flex wrap épuré avec photos size-24 et animation de morphing fluide */}
+                      {/* Flex wrap épuré avec photos size-24 et animation fluide 60fps */}
                       <div className="flex flex-wrap gap-3.5 items-center">
                         <AnimatePresence mode="popLayout">
                           {selectedFiles.map((file, idx) => {
@@ -523,8 +496,7 @@ export function AddPhotosModal({
                                 key={`${file.name}-${idx}`}
                                 file={file}
                                 index={idx}
-                                startShape={fileStartShapes[idx] || 'cercle'}
-                                finalShape={fileFinalShapes[idx] || 'fleur'}
+                                shape={fileShapes[idx] || 'cookie7'}
                                 previewUrl={thumbUrl}
                                 onRemove={removeFile}
                               />
