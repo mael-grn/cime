@@ -41,14 +41,23 @@ export class StudentPhotoService {
   }
 
   /**
-   * Upload un lot de photos et les associe à un ou plusieurs élèves.
+   * Upload un lot de photos et les associe optionnellement à des élèves (globalement ou par photo).
    */
-  public async uploadBatch(files: File[], studentIds: string[]): Promise<StudentPhotoDTO[]> {
+  public async uploadBatch(
+    files: File[],
+    studentIds?: string[],
+    photoMetadata?: Record<string, { studentIds?: string[] }>
+  ): Promise<StudentPhotoDTO[]> {
     const formData = new FormData();
     for (const file of files) {
       formData.append('files', file);
     }
-    formData.append('studentIds', JSON.stringify(studentIds));
+    if (studentIds && studentIds.length > 0) {
+      formData.append('studentIds', JSON.stringify(studentIds));
+    }
+    if (photoMetadata) {
+      formData.append('photoMetadata', JSON.stringify(photoMetadata));
+    }
 
     const res = await fetch('/api/students/photos/batch', {
       method: 'POST',

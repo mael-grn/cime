@@ -6,11 +6,12 @@ export interface UploadBatchItem {
   originalName: string;
   mimeType: string;
   buffer: Buffer;
+  studentIds?: string[];
 }
 
 export interface UploadBatchOptions {
   photos: UploadBatchItem[];
-  studentIds: string[];
+  studentIds?: string[];
   uploadedBy: string;
   kmsKeyId?: string;
 }
@@ -202,17 +203,27 @@ export class StudentPhotoServerService {
     if (!photos || photos.length === 0) {
       throw new Error('Aucun fichier fourni pour le téléversement.');
     }
-    if (!studentIds || studentIds.length === 0) {
-      throw new Error('Au moins un élève doit être sélectionné.');
-    }
 
-    // Vérifier l'existence des élèves en base
-    const studentCheck = await query<{ count: string }>(
-      `SELECT COUNT(*)::text as count FROM students WHERE id = ANY($1::uuid[])`,
-      [studentIds]
-    );
-    if (Number(studentCheck.rows[0]?.count || 0) !== studentIds.length) {
-      throw new Error("Un ou plusieurs élèves spécifiés n'existent pas.");
+    // Récupération de tous les identifiants d'élèves uniques impliqués
+    const allStudentIds = new Set<string>(studentIds || []);
+    for (const p of photos) {
+      if (p.studentIds) {
+        for (const sid of p.studentIds) {
+          allStudentIds.add(sid);
+        }
+      }
+    }
+    const uniqueStudentIds = Array.from(allStudentIds);
+
+    // Vérifier l'existence des élèves en base s'il y en a
+    if (uniqueStudentIds.length > 0) {
+      const studentCheck = await query<{ count: string }>(
+        `SELECT COUNT(*)::text as count FROM students WHERE id = ANY($1::uuid[])`,
+        [uniqueStudentIds]
+      );
+      if (Number(studentCheck.rows[0]?.count || 0) !== uniqueStudentIds.length) {
+        throw new Error("Un ou plusieurs élèves spécifiés n'existent pas.");
+      }
     }
 
     const createdPhotos: StudentPhoto[] = [];
@@ -233,6 +244,8 @@ export class StudentPhotoServerService {
         });
         uploadedS3Keys.push(s3Key);
 
+        const photoStudentIds = item.studentIds !== undefined ? item.studentIds : (studentIds || []);
+
         const photoInstance = new StudentPhoto({
           id: photoId,
           s3Key,
@@ -241,7 +254,7 @@ export class StudentPhotoServerService {
           mimeType: item.mimeType,
           sizeBytes: item.buffer.length,
           uploadedBy,
-          studentIds,
+          studentIds: photoStudentIds,
           kmsKeyId: kmsKeyId || null,
           isEncrypted: Boolean(kmsKeyId),
         });
@@ -265,8 +278,8 @@ export class StudentPhotoServerService {
           ]
         );
 
-        // 3. Liaison avec les élèves (student_photo_associations)
-        for (const sId of studentIds) {
+        // 3. Liaison avec les élèves (student_photo_associations) si des élèves sont associés
+        for (const sId of photoStudentIds) {
           await query(
             `INSERT INTO student_photo_associations (photo_id, student_id)
              VALUES ($1, $2)

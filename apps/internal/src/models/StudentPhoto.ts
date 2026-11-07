@@ -79,9 +79,6 @@ export class StudentPhoto {
     if (!input.uploadedBy) {
       throw new Error("L'identifiant de l'auteur de l'upload est obligatoire.");
     }
-    if (!input.studentIds || input.studentIds.length === 0) {
-      throw new Error('La photo doit être rattachée à au moins un élève.');
-    }
 
     this._id = input.id || crypto.randomUUID();
     this._s3Key = input.s3Key;
@@ -92,7 +89,7 @@ export class StudentPhoto {
     this._uploadedBy = input.uploadedBy;
     this._kmsKeyId = input.kmsKeyId || null;
     this._isEncrypted = input.isEncrypted ?? false;
-    this._studentIds = [...new Set(input.studentIds)];
+    this._studentIds = input.studentIds ? [...new Set(input.studentIds)] : [];
     this._createdAt = input.createdAt || new Date();
     this._updatedAt = input.updatedAt || new Date();
   }

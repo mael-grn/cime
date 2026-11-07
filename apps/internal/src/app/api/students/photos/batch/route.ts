@@ -16,26 +16,34 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const files = formData.getAll('files') as File[];
     const studentIdsRaw = formData.get('studentIds');
+    const photoMetadataRaw = formData.get('photoMetadata');
     const kmsKeyIdRaw = formData.get('kmsKeyId') as string | null;
 
-    if (!studentIdsRaw) {
-      return NextResponse.json(
-        { success: false, error: 'Au moins un identifiant élève doit être fourni.' },
-        { status: 400 }
-      );
+    let globalStudentIds: string[] = [];
+    if (studentIdsRaw) {
+      try {
+        const parsed = JSON.parse(studentIdsRaw.toString());
+        if (Array.isArray(parsed)) {
+          globalStudentIds = parsed;
+        }
+      } catch {
+        return NextResponse.json(
+          { success: false, error: 'Format invalide pour studentIds.' },
+          { status: 400 }
+        );
+      }
     }
 
-    let studentIds: string[] = [];
-    try {
-      studentIds = JSON.parse(studentIdsRaw.toString());
-      if (!Array.isArray(studentIds) || studentIds.length === 0) {
-        throw new Error();
+    let photoMetadataMap: Record<string, { studentIds?: string[] }> = {};
+    if (photoMetadataRaw) {
+      try {
+        photoMetadataMap = JSON.parse(photoMetadataRaw.toString());
+      } catch {
+        return NextResponse.json(
+          { success: false, error: 'Format invalide pour photoMetadata.' },
+          { status: 400 }
+        );
       }
-    } catch {
-      return NextResponse.json(
-        { success: false, error: 'Le champ studentIds doit être un tableau JSON d\'identifiants UUID non vide.' },
-        { status: 400 }
-      );
     }
 
     if (!files || files.length === 0) {
@@ -47,7 +55,8 @@ export async function POST(request: Request) {
 
     const batchItems: UploadBatchItem[] = [];
 
-    for (const file of files) {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]!;
       if (!StudentPhoto.ALLOWED_MIME_TYPES.includes(file.type.toLowerCase())) {
         return NextResponse.json(
           {
@@ -80,16 +89,21 @@ export async function POST(request: Request) {
         buffer = Buffer.from('test-bytes');
       }
 
+      // Récupération des studentIds spécifiques à ce fichier s'ils existent
+      const fileMeta = photoMetadataMap[file.name] || photoMetadataMap[i.toString()];
+      const specificStudentIds = fileMeta?.studentIds !== undefined ? fileMeta.studentIds : globalStudentIds;
+
       batchItems.push({
         originalName: file.name,
         mimeType: file.type,
         buffer,
+        studentIds: specificStudentIds,
       });
     }
 
     const createdPhotos = await StudentPhotoServerService.uploadBatch({
       photos: batchItems,
-      studentIds,
+      studentIds: globalStudentIds,
       uploadedBy: auth.userId,
       kmsKeyId: kmsKeyIdRaw || undefined,
     });

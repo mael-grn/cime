@@ -56,18 +56,19 @@ describe('StudentPhoto Model (POO)', () => {
     }).toThrow(/dépasse la taille maximale/);
   });
 
-  it('devrait rejeter une photo sans élève associé', () => {
-    expect(() => {
-      new StudentPhoto({
-        s3Key: 'students/photos/test.jpg',
-        s3Bucket: 'cime-storage',
-        originalName: 'test.jpg',
-        mimeType: 'image/jpeg',
-        sizeBytes: 1000,
-        uploadedBy: validUUID,
-        studentIds: [],
-      });
-    }).toThrow(/doit être rattachée à au moins un élève/);
+  it('devrait accepter une photo sans élève associé (0..n)', () => {
+    const photo = new StudentPhoto({
+      s3Key: 'students/photos/test.jpg',
+      s3Bucket: 'cime-storage',
+      originalName: 'test.jpg',
+      mimeType: 'image/jpeg',
+      sizeBytes: 1000,
+      uploadedBy: validUUID,
+      studentIds: [],
+    });
+
+    expect(photo.studentIds).toEqual([]);
+    expect(photo.isAssociatedWithStudent('any-id')).toBe(false);
   });
 
   it('devrait sérialiser correctement en DTO', () => {
