@@ -65,7 +65,7 @@ describe('AddPhotosModal', () => {
     expect(screen.queryByText('Tout effacer')).not.toBeInTheDocument();
   });
 
-  it('affiche les photos en vignette masquée avec possibilité de clic pour supprimer', () => {
+  it('affiche les photos en vignette masquée avec possibilité de clic pour supprimer', async () => {
     render(
       <AddPhotosModal
         isOpen={true}
@@ -85,8 +85,11 @@ describe('AddPhotosModal', () => {
       });
     }
 
-    expect(screen.getByText('Photos sélectionnées (1)')).toBeInTheDocument();
-    const photoThumb = screen.getByLabelText('Supprimer vacances.jpg');
+    // Attente du décodage asynchrone des photos
+    const title = await screen.findByText('Photos sélectionnées (1)');
+    expect(title).toBeInTheDocument();
+
+    const photoThumb = await screen.findByLabelText('Supprimer vacances.jpg');
     expect(photoThumb).toBeInTheDocument();
 
     // Au clic, suppression de la photo
@@ -95,7 +98,7 @@ describe('AddPhotosModal', () => {
     expect(screen.queryByText('Photos sélectionnées (1)')).not.toBeInTheDocument();
   });
 
-  it('permet de continuer vers l’étape 2 et associer des élèves', () => {
+  it('permet de continuer vers l’étape 2 et associer des élèves', async () => {
     render(
       <AddPhotosModal
         isOpen={true}
@@ -114,6 +117,9 @@ describe('AddPhotosModal', () => {
         },
       });
     }
+
+    // Attendre que la photo soit prête
+    await screen.findByText('Photos sélectionnées (1)');
 
     const nextBtn = screen.getByText("Continuer vers l'association").closest('button');
     expect(nextBtn).not.toBeDisabled();

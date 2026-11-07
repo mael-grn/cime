@@ -12,7 +12,7 @@ import { formeClipPath, type NomForme } from '@/utils/formes';
 import { StudentPhoto } from '@/models/StudentPhoto';
 import { studentPhotoService } from '@/services/StudentPhotoService';
 import { notify } from '@/components/ui/NotificationToast';
-import { getImmediatePreviewUrl, createThumbnailDataUrl, revokePreviewUrl } from '@/utils/thumbnail';
+import { createThumbnailDataUrl, revokePreviewUrl } from '@/utils/thumbnail';
 import type { StudentDTO } from '@/models/Student';
 import type { StudentPhotoDTO } from '@/models/StudentPhoto';
 
@@ -37,10 +37,8 @@ const SHAPES_POOL: NomForme[] = [
 
 /**
  * Vignette photo ultra-performante :
- * 1. Élément <img> HTML natif redimensionné (pas de blocage du compositeur).
- * 2. Découpe clip-path CSS basée sur la forme polygonale M3 Expressive.
- * 3. Animation Framer Motion par accélération matérielle (transform / scale / rotate) sans recalcul SVG coûteux.
- * 4. Assombrissement et poubelle au survol, suppression au clic.
+ * Apparaît UNIQUEMENT lorsque toutes les photos ont été décodées et préparées.
+ * Animation fluide en cascade, découpe polygonale M3 Expressive et suppression au clic.
  */
 const PhotoThumbItem = memo(function PhotoThumbItem({
   file,
@@ -59,14 +57,14 @@ const PhotoThumbItem = memo(function PhotoThumbItem({
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.1, rotate: -20 }}
+      initial={{ opacity: 0, scale: 0.1, rotate: -15 }}
       animate={{ opacity: 1, scale: 1, rotate: 0 }}
-      exit={{ opacity: 0, scale: 0.1, rotate: 20 }}
+      exit={{ opacity: 0, scale: 0.1, rotate: 15 }}
       transition={{
-        delay: Math.min(index * 0.03, 0.4), // Apparition en cascade ultra-rapide
+        delay: Math.min(index * 0.035, 0.45), // Décalage rapide en cascade
         type: 'spring',
-        stiffness: 500,
-        damping: 28,
+        stiffness: 480,
+        damping: 26,
         mass: 0.8,
       }}
       onClick={() => onRemove(index)}
@@ -83,12 +81,9 @@ const PhotoThumbItem = memo(function PhotoThumbItem({
           WebkitClipPath: polygonStyle,
         }}
       >
-        {/* Image native décodée en asynchrone (zéro lag UI) */}
         <img
           src={previewUrl}
           alt={file.name}
-          decoding="async"
-          loading="lazy"
           className="size-full object-cover transition-transform duration-200 group-hover:scale-110"
         />
 
@@ -157,6 +152,9 @@ export function AddPhotosModal({
   // Formes M3 aléatoires attribuées à chaque photo
   const [fileShapes, setFileShapes] = useState<NomForme[]>([]);
 
+  // Indicateur : true pendant le décodage et la préparation des photos avant déclenchement de l'animation
+  const [isPreparingPhotos, setIsPreparingPhotos] = useState<boolean>(false);
+
   const [photoAssignments, setPhotoAssignments] = useState<Record<number, string[]>>({});
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
   const [studentSearchQuery, setStudentSearchQuery] = useState<string>('');
@@ -173,6 +171,7 @@ export function AddPhotosModal({
     setSelectedFiles([]);
     setThumbnails({});
     setFileShapes([]);
+    setIsPreparingPhotos(false);
     setPhotoAssignments({});
     setActivePhotoIndex(0);
     setStudentSearchQuery('');
@@ -181,16 +180,15 @@ export function AddPhotosModal({
   };
 
   const handleClose = () => {
-    if (isUploading) return;
+    if (isUploading || isPreparingPhotos) return;
     resetState();
     onClose();
   };
 
-  // Traitement et affichage immédiat puis optimisation en tâche de fond
-  const filterAndAddFiles = (filesList: FileList | File[]) => {
+  // Traitement et attente que TOUTES les photos soient complètement chargées avant l'apparition
+  const filterAndAddFiles = async (filesList: FileList | File[]) => {
     const validFiles: File[] = [];
     const newShapes: NomForme[] = [];
-    const initialThumbnails: Record<string, string> = {};
     const filesArray = Array.from(filesList);
 
     const existingFileKeys = new Set(selectedFiles.map((f) => `${f.name}-${f.size}`));
@@ -212,9 +210,6 @@ export function AddPhotosModal({
         existingFileKeys.add(key);
         validFiles.push(file);
 
-        // Aperçu direct instantané
-        initialThumbnails[key] = getImmediatePreviewUrl(file);
-
         // Forme Material 3 Expressive aléatoire
         const chosenShape = SHAPES_POOL[Math.floor(Math.random() * SHAPES_POOL.length)] || 'cookie7';
         newShapes.push(chosenShape);
@@ -229,19 +224,32 @@ export function AddPhotosModal({
     }
 
     if (validFiles.length > 0) {
-      setSelectedFiles((prev) => [...prev, ...validFiles]);
-      setFileShapes((prev) => [...prev, ...newShapes]);
-      setThumbnails((prev) => ({ ...prev, ...initialThumbnails }));
+      try {
+        setIsPreparingPhotos(true);
 
-      // Compression Canvas en arrière-plan sans bloquer l'UI
-      for (const file of validFiles) {
-        const fileKey = `${file.name}-${file.size}`;
-        createThumbnailDataUrl(file, 200, 0.7).then((optimizedThumb) => {
-          setThumbnails((prev) => ({
-            ...prev,
-            [fileKey]: optimizedThumb,
-          }));
+        // Attente explicite que toutes les photos soient chargées, décodées et compressées
+        const results = await Promise.all(
+          validFiles.map(async (file) => {
+            const fileKey = `${file.name}-${file.size}`;
+            const thumbUrl = await createThumbnailDataUrl(file, 200, 0.75);
+            return { fileKey, thumbUrl };
+          })
+        );
+
+        const newThumbnailsMap: Record<string, string> = {};
+        results.forEach(({ fileKey, thumbUrl }) => {
+          newThumbnailsMap[fileKey] = thumbUrl;
         });
+
+        // Toutes les photos sont prêtes : mise à jour atomique qui déclenche l'animation
+        setSelectedFiles((prev) => [...prev, ...validFiles]);
+        setFileShapes((prev) => [...prev, ...newShapes]);
+        setThumbnails((prev) => ({ ...prev, ...newThumbnailsMap }));
+      } catch (err) {
+        console.error('Erreur préparation photos:', err);
+        notify.error('Erreur lors du traitement des images.');
+      } finally {
+        setIsPreparingPhotos(false);
       }
     }
   };
@@ -391,7 +399,7 @@ export function AddPhotosModal({
 
   const activePhoto = selectedFiles[activePhotoIndex];
   const activeThumbnail = activePhoto
-    ? thumbnails[`${activePhoto.name}-${activePhoto.size}`] || getImmediatePreviewUrl(activePhoto)
+    ? thumbnails[`${activePhoto.name}-${activePhoto.size}`] || ''
     : '';
 
   return (
@@ -429,8 +437,12 @@ export function AddPhotosModal({
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="relative group cursor-pointer shrink-0"
+                    onClick={() => {
+                      if (!isPreparingPhotos) {
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    className={`relative group shrink-0 ${isPreparingPhotos ? 'cursor-wait' : 'cursor-pointer'}`}
                   >
                     <input
                       ref={fileInputRef}
@@ -438,6 +450,7 @@ export function AddPhotosModal({
                       multiple
                       accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                       onChange={handleFileChange}
+                      disabled={isPreparingPhotos}
                       className="hidden"
                     />
 
@@ -454,22 +467,24 @@ export function AddPhotosModal({
                     >
                       <div className="relative size-12 flex items-center justify-center">
                         <MorphingForme
-                          nom={isDragging ? 'soleil' : 'fleur'}
+                          nom={isPreparingPhotos ? 'cookie9' : isDragging ? 'soleil' : 'fleur'}
                           interactiveHover="cookie9"
-                          tourne={isDragging}
-                          dureeTourne={15}
-                          className={`size-12 ${isDragging ? 'fill-primaire' : 'fill-ciel'}`}
+                          tourne={isDragging || isPreparingPhotos}
+                          dureeTourne={isPreparingPhotos ? 6 : 15}
+                          className={`size-12 ${isDragging || isPreparingPhotos ? 'fill-primaire' : 'fill-ciel'}`}
                         />
                         <UploadCloud
                           className={`absolute size-5 pointer-events-none ${
-                            isDragging ? 'text-sur-primaire' : 'text-sur-ciel'
+                            isDragging || isPreparingPhotos ? 'text-sur-primaire' : 'text-sur-ciel'
                           }`}
                         />
                       </div>
 
                       <div className="flex flex-col gap-0.5">
                         <span className="font-titre text-carte text-encre">
-                          Glissez-déposez vos photos ici
+                          {isPreparingPhotos
+                            ? 'Chargement des photos...'
+                            : 'Glissez-déposez vos photos ici'}
                         </span>
                         <span className="text-etiquette text-encre-2">
                           ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
@@ -485,12 +500,14 @@ export function AddPhotosModal({
                         Photos sélectionnées ({selectedFiles.length})
                       </span>
 
-                      {/* Flex wrap épuré avec photos size-24 et animation fluide 60fps */}
+                      {/* Flex wrap épuré avec photos size-24 et animation déclenchée une fois chargées */}
                       <div className="flex flex-wrap gap-3.5 items-center">
                         <AnimatePresence mode="popLayout">
                           {selectedFiles.map((file, idx) => {
                             const fileKey = `${file.name}-${file.size}`;
-                            const thumbUrl = thumbnails[fileKey] || getImmediatePreviewUrl(file);
+                            const thumbUrl = thumbnails[fileKey];
+                            if (!thumbUrl) return null;
+
                             return (
                               <PhotoThumbItem
                                 key={`${file.name}-${idx}`}
@@ -514,6 +531,7 @@ export function AddPhotosModal({
                     type="button"
                     variant="secondary"
                     onClick={handleClose}
+                    disabled={isPreparingPhotos}
                   >
                     Annuler
                   </Button>
@@ -521,7 +539,7 @@ export function AddPhotosModal({
                     type="button"
                     variant="primary"
                     onClick={goToStep2}
-                    disabled={selectedFiles.length === 0}
+                    disabled={selectedFiles.length === 0 || isPreparingPhotos}
                     className="flex items-center gap-2"
                   >
                     <span>Continuer vers l'association</span>
@@ -544,7 +562,7 @@ export function AddPhotosModal({
                       {selectedFiles.map((file, idx) => {
                         const isCurrent = activePhotoIndex === idx;
                         const assignedCount = (photoAssignments[idx] || []).length;
-                        const thumb = thumbnails[`${file.name}-${file.size}`] || getImmediatePreviewUrl(file);
+                        const thumb = thumbnails[`${file.name}-${file.size}`] || '';
                         return (
                           <button
                             key={`${file.name}-${idx}`}

@@ -50,13 +50,24 @@ export async function createThumbnailDataUrl(
     return getImmediatePreviewUrl(file);
   }
 
+  // Environnement de test (jsdom / sans support Canvas complet)
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    return getImmediatePreviewUrl(file);
+  }
+
   return new Promise((resolve) => {
     const objectUrl = getImmediatePreviewUrl(file);
     const img = new Image();
 
+    // Timeout de sécurité si l'image ne déclenche pas onload (ex: mocks vitest / jsdom)
+    const timer = setTimeout(() => {
+      resolve(objectUrl);
+    }, 120);
+
     img.onload = () => {
-      let width = img.naturalWidth || img.width;
-      let height = img.naturalHeight || img.height;
+      clearTimeout(timer);
+      let width = img.naturalWidth || img.width || maxDimension;
+      let height = img.naturalHeight || img.height || maxDimension;
 
       if (width > height) {
         if (width > maxDimension) {
@@ -74,7 +85,7 @@ export async function createThumbnailDataUrl(
       canvas.width = Math.max(1, width);
       canvas.height = Math.max(1, height);
 
-      const ctx = canvas.getContext('2d', { alpha: false });
+      const ctx = canvas.getContext ? canvas.getContext('2d', { alpha: false }) : null;
       if (!ctx) {
         resolve(objectUrl);
         return;
@@ -96,6 +107,7 @@ export async function createThumbnailDataUrl(
     };
 
     img.onerror = () => {
+      clearTimeout(timer);
       resolve(objectUrl);
     };
 
