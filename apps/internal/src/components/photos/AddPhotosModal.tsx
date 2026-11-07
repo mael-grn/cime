@@ -38,7 +38,7 @@ const SHAPES_POOL: NomForme[] = [
 /**
  * Vignette photo ultra-performante :
  * Apparaît UNIQUEMENT lorsque toutes les photos ont été décodées et préparées.
- * Animation fluide en cascade, découpe polygonale M3 Expressive et suppression au clic.
+ * Réorganisation fluide par Framer Motion `layout` lors de la suppression sans décalage parasite.
  */
 const PhotoThumbItem = memo(function PhotoThumbItem({
   file,
@@ -57,15 +57,23 @@ const PhotoThumbItem = memo(function PhotoThumbItem({
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.1, rotate: -15 }}
+      layout
+      initial={{ opacity: 0, scale: 0.2, rotate: -10 }}
       animate={{ opacity: 1, scale: 1, rotate: 0 }}
-      exit={{ opacity: 0, scale: 0.1, rotate: 15 }}
+      exit={{ opacity: 0, scale: 0.1, transition: { duration: 0.15 } }}
       transition={{
-        delay: Math.min(index * 0.035, 0.45), // Décalage rapide en cascade
-        type: 'spring',
-        stiffness: 480,
-        damping: 26,
-        mass: 0.8,
+        layout: {
+          type: 'spring',
+          stiffness: 450,
+          damping: 30,
+        },
+        opacity: { duration: 0.2 },
+        scale: {
+          delay: Math.min(index * 0.035, 0.45),
+          type: 'spring',
+          stiffness: 480,
+          damping: 26,
+        },
       }}
       onClick={() => onRemove(index)}
       className="group relative size-24 shrink-0 cursor-pointer select-none"
@@ -154,6 +162,10 @@ export function AddPhotosModal({
 
   // Indicateur : true pendant le décodage et la préparation des photos avant déclenchement de l'animation
   const [isPreparingPhotos, setIsPreparingPhotos] = useState<boolean>(false);
+  const [preparingProgress, setPreparingProgress] = useState<{ current: number; total: number }>({
+    current: 0,
+    total: 0,
+  });
 
   const [photoAssignments, setPhotoAssignments] = useState<Record<number, string[]>>({});
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
@@ -172,6 +184,7 @@ export function AddPhotosModal({
     setThumbnails({});
     setFileShapes([]);
     setIsPreparingPhotos(false);
+    setPreparingProgress({ current: 0, total: 0 });
     setPhotoAssignments({});
     setActivePhotoIndex(0);
     setStudentSearchQuery('');
@@ -226,22 +239,23 @@ export function AddPhotosModal({
     if (validFiles.length > 0) {
       try {
         setIsPreparingPhotos(true);
+        setPreparingProgress({ current: 0, total: validFiles.length });
 
-        // Attente explicite que toutes les photos soient chargées, décodées et compressées
-        const results = await Promise.all(
+        let loadedCount = 0;
+        const newThumbnailsMap: Record<string, string> = {};
+
+        // Attente explicite avec progression que toutes les photos soient prêtes
+        await Promise.all(
           validFiles.map(async (file) => {
             const fileKey = `${file.name}-${file.size}`;
             const thumbUrl = await createThumbnailDataUrl(file, 200, 0.75);
-            return { fileKey, thumbUrl };
+            newThumbnailsMap[fileKey] = thumbUrl;
+            loadedCount++;
+            setPreparingProgress({ current: loadedCount, total: validFiles.length });
           })
         );
 
-        const newThumbnailsMap: Record<string, string> = {};
-        results.forEach(({ fileKey, thumbUrl }) => {
-          newThumbnailsMap[fileKey] = thumbUrl;
-        });
-
-        // Toutes les photos sont prêtes : mise à jour atomique qui déclenche l'animation
+        // Toutes les photos sont prêtes : mise à jour atomique déclenchant l'animation
         setSelectedFiles((prev) => [...prev, ...validFiles]);
         setFileShapes((prev) => [...prev, ...newShapes]);
         setThumbnails((prev) => ({ ...prev, ...newThumbnailsMap }));
@@ -470,7 +484,7 @@ export function AddPhotosModal({
                           nom={isPreparingPhotos ? 'cookie9' : isDragging ? 'soleil' : 'fleur'}
                           interactiveHover="cookie9"
                           tourne={isDragging || isPreparingPhotos}
-                          dureeTourne={isPreparingPhotos ? 6 : 15}
+                          dureeTourne={isPreparingPhotos ? 4 : 15}
                           className={`size-12 ${isDragging || isPreparingPhotos ? 'fill-primaire' : 'fill-ciel'}`}
                         />
                         <UploadCloud
@@ -483,7 +497,7 @@ export function AddPhotosModal({
                       <div className="flex flex-col gap-0.5">
                         <span className="font-titre text-carte text-encre">
                           {isPreparingPhotos
-                            ? 'Chargement des photos...'
+                            ? `Chargement des photos (${preparingProgress.current}/${preparingProgress.total})...`
                             : 'Glissez-déposez vos photos ici'}
                         </span>
                         <span className="text-etiquette text-encre-2">
@@ -493,16 +507,37 @@ export function AddPhotosModal({
                     </motion.div>
                   </div>
 
+                  {/* État de chargement élégant M3 pendant la préparation */}
+                  {isPreparingPhotos && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex items-center justify-center gap-3 py-6 px-4 rounded-xl bg-surface-2 border border-trait"
+                    >
+                      <MorphingForme
+                        nom="cookie7"
+                        suite={['soleil', 'fleur', 'trefle', 'cookie4']}
+                        tourne
+                        dureeTourne={3}
+                        dureeMorph={2}
+                        className="size-7 fill-primaire"
+                      />
+                      <span className="text-corps font-bold text-encre">
+                        Préparation des photos en cours ({preparingProgress.current} sur {preparingProgress.total})...
+                      </span>
+                    </motion.div>
+                  )}
+
                   {/* Galerie en flex wrap DIRECTEMENT DANS LA POPUP avec photos agrandies (size-24) */}
-                  {selectedFiles.length > 0 && (
+                  {selectedFiles.length > 0 && !isPreparingPhotos && (
                     <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-1">
                       <span className="text-etiquette font-bold text-encre shrink-0">
                         Photos sélectionnées ({selectedFiles.length})
                       </span>
 
-                      {/* Flex wrap épuré avec photos size-24 et animation déclenchée une fois chargées */}
-                      <div className="flex flex-wrap gap-3.5 items-center">
-                        <AnimatePresence mode="popLayout">
+                      {/* Flex wrap épuré avec photos size-24 et réorganisation fluide via layout */}
+                      <motion.div layout className="flex flex-wrap gap-3.5 items-center">
+                        <AnimatePresence>
                           {selectedFiles.map((file, idx) => {
                             const fileKey = `${file.name}-${file.size}`;
                             const thumbUrl = thumbnails[fileKey];
@@ -510,7 +545,7 @@ export function AddPhotosModal({
 
                             return (
                               <PhotoThumbItem
-                                key={`${file.name}-${idx}`}
+                                key={fileKey}
                                 file={file}
                                 index={idx}
                                 shape={fileShapes[idx] || 'cookie7'}
@@ -520,7 +555,7 @@ export function AddPhotosModal({
                             );
                           })}
                         </AnimatePresence>
-                      </div>
+                      </motion.div>
                     </div>
                   )}
                 </div>
