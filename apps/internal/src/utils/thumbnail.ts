@@ -1,39 +1,60 @@
 /**
- * Utilitaire client pour générer des miniatures ultra-légères (thumbnails)
- * directement sur le navigateur via HTML5 Canvas avant le rendu.
+ * Utilitaire client pour générer des URLs d'affichage immédiates et miniatures optimisées.
  * 
- * Évite le décodage et l'affichage en mémoire de photos brutes haute résolution (10-30 Mo),
- * prévenant tout lag ou gel du thread d'affichage.
+ * 1. Renvoie immédiatement une URL d'aperçu native (URL.createObjectURL) pour zéro délai d'affichage.
+ * 2. Génère une miniature redimensionnée (256x256 max) via Canvas en arrière-plan.
  */
 
-// Cache en mémoire des Data URLs miniatures pour chaque fichier
+const objectUrlCache = new WeakMap<File, string>();
 const thumbnailCache = new WeakMap<File, string>();
 
 /**
- * Génère une miniature redimensionnée (par défaut 160x160 max, qualité WebP/JPEG 0.65).
- * Renvoie une Data URL optimisée représentant quelques dizaines de Ko maximum.
+ * Renvoie une ObjectURL synchronisée immédiate (zéro attente).
+ */
+export function getImmediatePreviewUrl(file: File): string {
+  if (objectUrlCache.has(file)) {
+    return objectUrlCache.get(file)!;
+  }
+  const url = URL.createObjectURL(file);
+  objectUrlCache.set(file, url);
+  return url;
+}
+
+/**
+ * Révocation de l'ObjectURL si nécessaire.
+ */
+export function revokePreviewUrl(file: File): void {
+  if (objectUrlCache.has(file)) {
+    try {
+      URL.revokeObjectURL(objectUrlCache.get(file)!);
+    } catch {
+      // ignore
+    }
+    objectUrlCache.delete(file);
+  }
+}
+
+/**
+ * Génère une miniature redimensionnée (par défaut 256x256 max, qualité WebP/JPEG 0.70).
  */
 export async function createThumbnailDataUrl(
   file: File,
-  maxDimension = 160,
-  quality = 0.65
+  maxDimension = 256,
+  quality = 0.7
 ): Promise<string> {
   if (thumbnailCache.has(file)) {
     return thumbnailCache.get(file)!;
   }
 
-  // Pour les types non-images standard ou SVG
   if (!file.type.startsWith('image/')) {
-    return '';
+    return getImmediatePreviewUrl(file);
   }
 
   return new Promise((resolve) => {
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = getImmediatePreviewUrl(file);
     const img = new Image();
 
     img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-
       let width = img.naturalWidth || img.width;
       let height = img.naturalHeight || img.height;
 
@@ -63,7 +84,6 @@ export async function createThumbnailDataUrl(
       ctx.imageSmoothingQuality = 'medium';
       ctx.drawImage(img, 0, 0, width, height);
 
-      // WebP avec repli JPEG
       let dataUrl: string;
       try {
         dataUrl = canvas.toDataURL('image/webp', quality);
@@ -76,8 +96,7 @@ export async function createThumbnailDataUrl(
     };
 
     img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      resolve('');
+      resolve(objectUrl);
     };
 
     img.src = objectUrl;
