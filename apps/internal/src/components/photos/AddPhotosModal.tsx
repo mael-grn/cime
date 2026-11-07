@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { StepIndicator } from '@/components/ui/StepIndicator';
 import { StepTransition } from '@/components/animations/StepTransition';
 import { MorphingForme } from '@/components/animations/MorphingForme';
+import { ExpressiveLoader } from '@/components/ui/ExpressiveLoader';
 import { formeClipPath, type NomForme } from '@/utils/formes';
 import { StudentPhoto } from '@/models/StudentPhoto';
 import { studentPhotoService } from '@/services/StudentPhotoService';
@@ -237,16 +238,16 @@ export function AddPhotosModal({
 
         const newThumbnailsMap: Record<string, string> = {};
 
-        // Attente explicite que toutes les photos soient prêtes
+        // Attente asynchrone non bloquante que toutes les photos soient décodées
         await Promise.all(
           validFiles.map(async (file) => {
             const fileKey = `${file.name}-${file.size}`;
-            const thumbUrl = await createThumbnailDataUrl(file, 200, 0.75);
+            const thumbUrl = await createThumbnailDataUrl(file, 160, 0.65);
             newThumbnailsMap[fileKey] = thumbUrl;
           })
         );
 
-        // Toutes les photos sont prêtes : mise à jour atomique déclenchant l'animation
+        // Toutes les photos sont prêtes : mise à jour atomique
         setSelectedFiles((prev) => [...prev, ...validFiles]);
         setFileShapes((prev) => [...prev, ...newShapes]);
         setThumbnails((prev) => ({ ...prev, ...newThumbnailsMap }));
@@ -407,6 +408,8 @@ export function AddPhotosModal({
     ? thumbnails[`${activePhoto.name}-${activePhoto.size}`] || ''
     : '';
 
+  const hasPhotos = selectedFiles.length > 0;
+
   return (
     <Modal
       isOpen={isOpen}
@@ -437,8 +440,10 @@ export function AddPhotosModal({
               /* ========================================================== */
               <div className="flex flex-col h-full justify-between gap-4">
                 <div className="flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
-                  {/* Zone de drop Material 3 Expressive */}
-                  <div
+                  {/* Zone de drop Material 3 Expressive avec redimensionnement automatique fluide via layout */}
+                  <motion.div
+                    layout
+                    transition={{ type: 'spring', stiffness: 350, damping: 28 }}
                     onDragOver={handleDragOver}
                     onDragLeave={handleDragLeave}
                     onDrop={handleDrop}
@@ -447,7 +452,9 @@ export function AddPhotosModal({
                         fileInputRef.current?.click();
                       }
                     }}
-                    className={`relative group shrink-0 ${isPreparingPhotos ? 'cursor-wait' : 'cursor-pointer'}`}
+                    className={`relative group ${
+                      hasPhotos ? 'shrink-0' : 'flex-1'
+                    } ${isPreparingPhotos ? 'cursor-wait' : 'cursor-pointer'}`}
                   >
                     <input
                       ref={fileInputRef}
@@ -459,68 +466,80 @@ export function AddPhotosModal({
                       className="hidden"
                     />
 
-                    <motion.div
-                      animate={{
-                        scale: isDragging ? 1.02 : 1,
-                      }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                      className={`relative p-5 rounded-xl border-2 border-dashed flex flex-col items-center justify-center text-center gap-2.5 transition-colors ${
+                    <div
+                      className={`relative size-full rounded-xl border-2 border-dashed flex flex-col items-center justify-center text-center transition-colors ${
+                        hasPhotos ? 'py-4 px-5 gap-2' : 'p-8 gap-4'
+                      } ${
                         isDragging
                           ? 'border-primaire bg-surface-2'
                           : 'border-trait hover:border-primaire bg-surface-2'
                       }`}
                     >
-                      <div className="relative size-12 flex items-center justify-center">
-                        <MorphingForme
-                          nom={isPreparingPhotos ? 'cookie9' : isDragging ? 'soleil' : 'fleur'}
-                          interactiveHover="cookie9"
-                          tourne={isDragging || isPreparingPhotos}
-                          dureeTourne={isPreparingPhotos ? 4 : 15}
-                          className={`size-12 ${isDragging || isPreparingPhotos ? 'fill-primaire' : 'fill-ciel'}`}
-                        />
-                        <UploadCloud
-                          className={`absolute size-5 pointer-events-none ${
-                            isDragging || isPreparingPhotos ? 'text-sur-primaire' : 'text-sur-ciel'
-                          }`}
-                        />
-                      </div>
+                      <AnimatePresence mode="wait">
+                        {isPreparingPhotos ? (
+                          /* Loader M3 pur à l'intérieur de la zone de drop pendant le chargement */
+                          <ExpressiveLoader key="loader" size="lg" />
+                        ) : (
+                          /* Icône normale quand non en chargement */
+                          <motion.div
+                            key="icon"
+                            initial={{ opacity: 0, scale: 0.8 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.8 }}
+                            className="flex flex-col items-center gap-3"
+                          >
+                            <div
+                              className={`relative flex items-center justify-center ${
+                                hasPhotos ? 'size-10' : 'size-16'
+                              }`}
+                            >
+                              <MorphingForme
+                                nom={isDragging ? 'soleil' : 'fleur'}
+                                interactiveHover="cookie9"
+                                tourne={isDragging}
+                                dureeTourne={15}
+                                className={`size-full ${
+                                  isDragging ? 'fill-primaire' : 'fill-ciel'
+                                }`}
+                              />
+                              <UploadCloud
+                                className={`absolute pointer-events-none ${
+                                  hasPhotos ? 'size-4' : 'size-7'
+                                } ${isDragging ? 'text-sur-primaire' : 'text-sur-ciel'}`}
+                              />
+                            </div>
 
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-titre text-carte text-encre">
-                          Glissez-déposez vos photos ici
-                        </span>
-                        <span className="text-etiquette text-encre-2">
-                          ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
-                        </span>
-                      </div>
-                    </motion.div>
-                  </div>
-
-                  {/* Loader pur M3 Expressive sans conteneur ni texte avec animation d'apparition/disparition */}
-                  <AnimatePresence>
-                    {isPreparingPhotos && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.6 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.6 }}
-                        transition={{ type: 'spring', stiffness: 450, damping: 25 }}
-                        className="flex items-center justify-center py-6"
-                      >
-                        <MorphingForme
-                          nom="cookie7"
-                          suite={['soleil', 'fleur', 'trefle', 'cookie4']}
-                          tourne
-                          dureeTourne={2.5}
-                          dureeMorph={1.8}
-                          className="size-10 fill-primaire"
-                        />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                            <div className="flex flex-col gap-0.5">
+                              <span
+                                className={`font-titre text-encre ${
+                                  hasPhotos ? 'text-corps font-bold' : 'text-carte'
+                                }`}
+                              >
+                                {hasPhotos
+                                  ? 'Ajouter d’autres photos'
+                                  : 'Glissez-déposez vos photos ici'}
+                              </span>
+                              {!hasPhotos && (
+                                <span className="text-etiquette text-encre-2">
+                                  ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
+                                </span>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
 
                   {/* Galerie en flex wrap DIRECTEMENT DANS LA POPUP avec photos agrandies (size-24) */}
-                  {selectedFiles.length > 0 && !isPreparingPhotos && (
-                    <div className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-1">
+                  {hasPhotos && !isPreparingPhotos && (
+                    <motion.div
+                      layout
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+                      className="flex flex-col gap-2 flex-1 min-h-0 overflow-y-auto pr-1"
+                    >
                       <span className="text-etiquette font-bold text-encre shrink-0">
                         Photos sélectionnées ({selectedFiles.length})
                       </span>
@@ -546,7 +565,7 @@ export function AddPhotosModal({
                           })}
                         </AnimatePresence>
                       </motion.div>
-                    </div>
+                    </motion.div>
                   )}
                 </div>
 
