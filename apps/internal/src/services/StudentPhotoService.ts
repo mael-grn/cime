@@ -17,6 +17,18 @@ export interface StudentPhotosResponse {
  */
 export class StudentPhotoService {
   /**
+   * Récupère toutes les photos de la galerie (avec URLs sécurisées).
+   */
+  public async getAllPhotos(): Promise<(StudentPhotoDTO & { downloadUrl: string })[]> {
+    const res = await fetch('/api/students/photos');
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Erreur lors de la récupération des photos.');
+    }
+    return data.photos;
+  }
+
+  /**
    * Récupère toutes les photos associées à un élève (avec URLs sécurisées).
    */
   public async getPhotosByStudent(studentId: string): Promise<(StudentPhotoDTO & { downloadUrl: string })[]> {

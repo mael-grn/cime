@@ -74,6 +74,64 @@ export class StudentPhotoServerService {
   }
 
   /**
+   * Récupère toutes les photos (galerie complète) avec leurs associations d'élèves.
+   */
+  public static async getAll(): Promise<StudentPhoto[]> {
+    const res = await query<{
+      id: string;
+      s3_key: string;
+      s3_bucket: string;
+      original_name: string;
+      mime_type: string;
+      size_bytes: string | number;
+      uploaded_by: string;
+      kms_key_id: string | null;
+      is_encrypted: boolean;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `SELECT id, s3_key, s3_bucket, original_name, mime_type, size_bytes, uploaded_by, kms_key_id, is_encrypted, created_at, updated_at
+       FROM student_photos
+       ORDER BY created_at DESC`
+    );
+
+    if (!res.rows || res.rows.length === 0) {
+      return [];
+    }
+
+    const photoIds = res.rows.map((r) => r.id);
+    const assocRes = await query<{ photo_id: string; student_id: string }>(
+      `SELECT photo_id, student_id FROM student_photo_associations WHERE photo_id = ANY($1::uuid[])`,
+      [photoIds]
+    );
+
+    const assocMap = new Map<string, string[]>();
+    for (const a of assocRes.rows) {
+      const current = assocMap.get(a.photo_id) || [];
+      current.push(a.student_id);
+      assocMap.set(a.photo_id, current);
+    }
+
+    return res.rows.map(
+      (row) =>
+        new StudentPhoto({
+          id: row.id,
+          s3Key: row.s3_key,
+          s3Bucket: row.s3_bucket,
+          originalName: row.original_name,
+          mimeType: row.mime_type,
+          sizeBytes: Number(row.size_bytes),
+          uploadedBy: row.uploaded_by,
+          kmsKeyId: row.kms_key_id,
+          isEncrypted: row.is_encrypted,
+          studentIds: assocMap.get(row.id) || [],
+          createdAt: new Date(row.created_at),
+          updatedAt: new Date(row.updated_at),
+        })
+    );
+  }
+
+  /**
    * Récupère toutes les photos associées à un élève spécifique.
    */
   public static async getByStudentId(studentId: string): Promise<StudentPhoto[]> {

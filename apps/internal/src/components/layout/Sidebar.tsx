@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { LayoutDashboard, GraduationCap, Users, Settings } from 'lucide-react';
+import { LayoutDashboard, GraduationCap, Users, Image as ImageIcon, Settings } from 'lucide-react';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { ProfileModal } from '@/components/profile/ProfileModal';
 import { forme, type NomForme } from '@/utils/formes';
@@ -43,6 +43,7 @@ export function Sidebar({ user, className }: SidebarProps) {
   const isDashboardActive = pathname === '/secure';
   const isElevesActive = pathname.startsWith('/secure/eleves');
   const isParentsActive = pathname.startsWith('/secure/parents');
+  const isPhotosActive = pathname.startsWith('/secure/photos');
   const isSettingsActive = pathname.startsWith('/secure/settings');
 
   return (
@@ -159,6 +160,30 @@ export function Sidebar({ user, className }: SidebarProps) {
                   className="grid place-items-center size-12 cursor-pointer outline-none"
                 >
                   <Users className="size-6" />
+                </Link>
+              </motion.div>
+            </Tooltip>
+
+            <Tooltip label="Photos">
+              <motion.div
+                initial={{ borderRadius: isPhotosActive ? 16 : 24 }}
+                animate={{ borderRadius: isPhotosActive ? 16 : 24 }}
+                whileHover={{ scale: 1.08, borderRadius: 14 }}
+                whileTap={{ scale: 0.92, borderRadius: 10 }}
+                transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+                className={`overflow-hidden ${
+                  isPhotosActive
+                    ? 'bg-primaire text-sur-primaire'
+                    : 'bg-surface-2 text-encre-2 hover:text-encre'
+                }`}
+              >
+                <Link
+                  href="/secure/photos"
+                  aria-label="Photos"
+                  aria-current={isPhotosActive ? 'page' : undefined}
+                  className="grid place-items-center size-12 cursor-pointer outline-none"
+                >
+                  <ImageIcon className="size-6" />
                 </Link>
               </motion.div>
             </Tooltip>
