@@ -195,7 +195,9 @@ export class StudentPhotoServerService {
 
   /**
    * Upload par lot (batch) de photos et les associe à un ou plusieurs élèves.
-   * Gère le rollback logique si une étape échoue.
+   * Optimisé pour la performance :
+   * - Exécution concurrente contrôlée (pool de 5 uploads S3 simultanés) pour ne pas bloquer le thread Node.
+   * - Batch insert SQL pour insérer toutes les métadonnées et associations en une seule passe.
    */
   public static async uploadBatch(options: UploadBatchOptions): Promise<StudentPhoto[]> {
     const { photos, studentIds, uploadedBy, kmsKeyId } = options;
@@ -230,20 +232,11 @@ export class StudentPhotoServerService {
     const uploadedS3Keys: string[] = [];
 
     try {
+      // 1. Préparation des instances StudentPhoto
       for (const item of photos) {
         const photoId = crypto.randomUUID();
         const extension = item.originalName.split('.').pop() || 'jpg';
         const s3Key = `students/photos/${photoId}.${extension}`;
-
-        // 1. Upload dans le stockage objet S3/MinIO
-        await s3Storage.uploadBuffer({
-          key: s3Key,
-          buffer: item.buffer,
-          mimeType: item.mimeType,
-          kmsKeyId,
-        });
-        uploadedS3Keys.push(s3Key);
-
         const photoStudentIds = item.studentIds !== undefined ? item.studentIds : (studentIds || []);
 
         const photoInstance = new StudentPhoto({
@@ -259,48 +252,91 @@ export class StudentPhotoServerService {
           isEncrypted: Boolean(kmsKeyId),
         });
 
-        // 2. Insertion en base PostgreSQL (student_photos)
-        await query(
-          `INSERT INTO student_photos (id, s3_key, s3_bucket, original_name, mime_type, size_bytes, uploaded_by, kms_key_id, is_encrypted, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-          [
-            photoInstance.id,
-            photoInstance.s3Key,
-            photoInstance.s3Bucket,
-            photoInstance.originalName,
-            photoInstance.mimeType,
-            photoInstance.sizeBytes,
-            photoInstance.uploadedBy,
-            photoInstance.kmsKeyId,
-            photoInstance.isEncrypted,
-            photoInstance.createdAt,
-            photoInstance.updatedAt,
-          ]
-        );
-
-        // 3. Liaison avec les élèves (student_photo_associations) si des élèves sont associés
-        for (const sId of photoStudentIds) {
-          await query(
-            `INSERT INTO student_photo_associations (photo_id, student_id)
-             VALUES ($1, $2)
-             ON CONFLICT (photo_id, student_id) DO NOTHING`,
-            [photoInstance.id, sId]
-          );
-        }
-
         createdPhotos.push(photoInstance);
+      }
+
+      // 2. Uploads S3 / MinIO en concurrence contrôlée (concurrency pool = 5)
+      const CONCURRENCY_LIMIT = 5;
+      for (let i = 0; i < photos.length; i += CONCURRENCY_LIMIT) {
+        const slice = photos.slice(i, i + CONCURRENCY_LIMIT);
+        await Promise.all(
+          slice.map(async (item, sliceIdx) => {
+            const photoInstance = createdPhotos[i + sliceIdx]!;
+            await s3Storage.uploadBuffer({
+              key: photoInstance.s3Key,
+              buffer: item.buffer,
+              mimeType: item.mimeType,
+              kmsKeyId,
+            });
+            uploadedS3Keys.push(photoInstance.s3Key);
+          })
+        );
+      }
+
+      // 3. Batch insert SQL des photos en une seule requête
+      const photoValues: unknown[] = [];
+      const photoPlaceholders: string[] = [];
+      createdPhotos.forEach((p, idx) => {
+        const offset = idx * 11;
+        photoPlaceholders.push(
+          `($${offset + 1}, $${offset + 2}, $${offset + 3}, $${offset + 4}, $${offset + 5}, $${offset + 6}, $${offset + 7}, $${offset + 8}, $${offset + 9}, $${offset + 10}, $${offset + 11})`
+        );
+        photoValues.push(
+          p.id,
+          p.s3Key,
+          p.s3Bucket,
+          p.originalName,
+          p.mimeType,
+          p.sizeBytes,
+          p.uploadedBy,
+          p.kmsKeyId,
+          p.isEncrypted,
+          p.createdAt,
+          p.updatedAt
+        );
+      });
+
+      await query(
+        `INSERT INTO student_photos (id, s3_key, s3_bucket, original_name, mime_type, size_bytes, uploaded_by, kms_key_id, is_encrypted, created_at, updated_at)
+         VALUES ${photoPlaceholders.join(', ')}`,
+        photoValues
+      );
+
+      // 4. Batch insert SQL des associations (student_photo_associations)
+      const assocValues: unknown[] = [];
+      const assocPlaceholders: string[] = [];
+      let assocCount = 0;
+
+      for (const p of createdPhotos) {
+        for (const sId of p.studentIds) {
+          const offset = assocCount * 2;
+          assocPlaceholders.push(`($${offset + 1}, $${offset + 2})`);
+          assocValues.push(p.id, sId);
+          assocCount++;
+        }
+      }
+
+      if (assocPlaceholders.length > 0) {
+        await query(
+          `INSERT INTO student_photo_associations (photo_id, student_id)
+           VALUES ${assocPlaceholders.join(', ')}
+           ON CONFLICT (photo_id, student_id) DO NOTHING`,
+          assocValues
+        );
       }
 
       return createdPhotos;
     } catch (err) {
-      // Nettoyage en cas d'échec partiel
-      for (const key of uploadedS3Keys) {
-        try {
-          await s3Storage.deleteObject(key);
-        } catch {
-          // ignore cleanup errors
-        }
-      }
+      // Nettoyage en cas d'échec
+      await Promise.all(
+        uploadedS3Keys.map(async (key) => {
+          try {
+            await s3Storage.deleteObject(key);
+          } catch {
+            // ignore cleanup errors
+          }
+        })
+      );
       throw err;
     }
   }
