@@ -162,10 +162,6 @@ export function AddPhotosModal({
 
   // Indicateur : true pendant le décodage et la préparation des photos avant déclenchement de l'animation
   const [isPreparingPhotos, setIsPreparingPhotos] = useState<boolean>(false);
-  const [preparingProgress, setPreparingProgress] = useState<{ current: number; total: number }>({
-    current: 0,
-    total: 0,
-  });
 
   const [photoAssignments, setPhotoAssignments] = useState<Record<number, string[]>>({});
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
@@ -184,7 +180,6 @@ export function AddPhotosModal({
     setThumbnails({});
     setFileShapes([]);
     setIsPreparingPhotos(false);
-    setPreparingProgress({ current: 0, total: 0 });
     setPhotoAssignments({});
     setActivePhotoIndex(0);
     setStudentSearchQuery('');
@@ -239,19 +234,15 @@ export function AddPhotosModal({
     if (validFiles.length > 0) {
       try {
         setIsPreparingPhotos(true);
-        setPreparingProgress({ current: 0, total: validFiles.length });
 
-        let loadedCount = 0;
         const newThumbnailsMap: Record<string, string> = {};
 
-        // Attente explicite avec progression que toutes les photos soient prêtes
+        // Attente explicite que toutes les photos soient prêtes
         await Promise.all(
           validFiles.map(async (file) => {
             const fileKey = `${file.name}-${file.size}`;
             const thumbUrl = await createThumbnailDataUrl(file, 200, 0.75);
             newThumbnailsMap[fileKey] = thumbUrl;
-            loadedCount++;
-            setPreparingProgress({ current: loadedCount, total: validFiles.length });
           })
         );
 
@@ -496,9 +487,7 @@ export function AddPhotosModal({
 
                       <div className="flex flex-col gap-0.5">
                         <span className="font-titre text-carte text-encre">
-                          {isPreparingPhotos
-                            ? `Chargement des photos (${preparingProgress.current}/${preparingProgress.total})...`
-                            : 'Glissez-déposez vos photos ici'}
+                          Glissez-déposez vos photos ici
                         </span>
                         <span className="text-etiquette text-encre-2">
                           ou cliquez pour parcourir les fichiers (JPG, PNG, WEBP, HEIC - max 15 Mo)
@@ -507,26 +496,27 @@ export function AddPhotosModal({
                     </motion.div>
                   </div>
 
-                  {/* État de chargement élégant M3 pendant la préparation */}
-                  {isPreparingPhotos && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="flex items-center justify-center gap-3 py-6 px-4 rounded-xl bg-surface-2 border border-trait"
-                    >
-                      <MorphingForme
-                        nom="cookie7"
-                        suite={['soleil', 'fleur', 'trefle', 'cookie4']}
-                        tourne
-                        dureeTourne={3}
-                        dureeMorph={2}
-                        className="size-7 fill-primaire"
-                      />
-                      <span className="text-corps font-bold text-encre">
-                        Préparation des photos en cours ({preparingProgress.current} sur {preparingProgress.total})...
-                      </span>
-                    </motion.div>
-                  )}
+                  {/* Loader pur M3 Expressive sans conteneur ni texte avec animation d'apparition/disparition */}
+                  <AnimatePresence>
+                    {isPreparingPhotos && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.6 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.6 }}
+                        transition={{ type: 'spring', stiffness: 450, damping: 25 }}
+                        className="flex items-center justify-center py-6"
+                      >
+                        <MorphingForme
+                          nom="cookie7"
+                          suite={['soleil', 'fleur', 'trefle', 'cookie4']}
+                          tourne
+                          dureeTourne={2.5}
+                          dureeMorph={1.8}
+                          className="size-10 fill-primaire"
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {/* Galerie en flex wrap DIRECTEMENT DANS LA POPUP avec photos agrandies (size-24) */}
                   {selectedFiles.length > 0 && !isPreparingPhotos && (

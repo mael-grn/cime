@@ -66,44 +66,49 @@ export async function createThumbnailDataUrl(
 
     img.onload = () => {
       clearTimeout(timer);
-      let width = img.naturalWidth || img.width || maxDimension;
-      let height = img.naturalHeight || img.height || maxDimension;
 
-      if (width > height) {
-        if (width > maxDimension) {
-          height = Math.round((height * maxDimension) / width);
-          width = maxDimension;
+      // Laisser respirer l'event loop via requestAnimationFrame / setTimeout
+      // pour que le navigateur puisse animer le loader à 60 FPS sans freeze
+      setTimeout(() => {
+        let width = img.naturalWidth || img.width || maxDimension;
+        let height = img.naturalHeight || img.height || maxDimension;
+
+        if (width > height) {
+          if (width > maxDimension) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          }
+        } else {
+          if (height > maxDimension) {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
         }
-      } else {
-        if (height > maxDimension) {
-          width = Math.round((width * maxDimension) / height);
-          height = maxDimension;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, width);
+        canvas.height = Math.max(1, height);
+
+        const ctx = canvas.getContext ? canvas.getContext('2d', { alpha: false }) : null;
+        if (!ctx) {
+          resolve(objectUrl);
+          return;
         }
-      }
 
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, width);
-      canvas.height = Math.max(1, height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'medium';
+        ctx.drawImage(img, 0, 0, width, height);
 
-      const ctx = canvas.getContext ? canvas.getContext('2d', { alpha: false }) : null;
-      if (!ctx) {
-        resolve(objectUrl);
-        return;
-      }
+        let dataUrl: string;
+        try {
+          dataUrl = canvas.toDataURL('image/webp', quality);
+        } catch {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
 
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'medium';
-      ctx.drawImage(img, 0, 0, width, height);
-
-      let dataUrl: string;
-      try {
-        dataUrl = canvas.toDataURL('image/webp', quality);
-      } catch {
-        dataUrl = canvas.toDataURL('image/jpeg', quality);
-      }
-
-      thumbnailCache.set(file, dataUrl);
-      resolve(dataUrl);
+        thumbnailCache.set(file, dataUrl);
+        resolve(dataUrl);
+      }, 0);
     };
 
     img.onerror = () => {
