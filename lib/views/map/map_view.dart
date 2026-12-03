@@ -117,13 +117,12 @@ final class _MapViewState extends State<MapView> {
                       mapState.offlineOnly,
                     ),
                     maxNativeZoom: 17,
-                    panBuffer: 1,
+                    panBuffer: 0,
                     keepBuffer: 4,
                     tileDisplay: const TileDisplay.fadeIn(
                       duration: Duration(milliseconds: 100),
                     ),
-                    evictErrorTileStrategy:
-                        EvictErrorTileStrategy.notVisibleRespectMargin,
+                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
                   if (mapState.slopesLayer.isVisible)
                     Opacity(
@@ -134,12 +133,11 @@ final class _MapViewState extends State<MapView> {
                           LayerType.slopes,
                           mapState.offlineOnly,
                         ),
-                        maxNativeZoom: 17,
+                        maxNativeZoom: 16,
                         panBuffer: 0,
-                        keepBuffer: 3,
+                        keepBuffer: 2,
                         tileDisplay: const TileDisplay.instantaneous(),
-                        evictErrorTileStrategy:
-                            EvictErrorTileStrategy.notVisibleRespectMargin,
+                        evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                       ),
                     ),
                   if (mapState.winterRoutesLayer.isVisible)
@@ -149,12 +147,11 @@ final class _MapViewState extends State<MapView> {
                         LayerType.winterRoutes,
                         mapState.offlineOnly,
                       ),
-                      maxNativeZoom: 17,
+                      maxNativeZoom: 16,
                       panBuffer: 0,
-                      keepBuffer: 3,
+                      keepBuffer: 2,
                       tileDisplay: const TileDisplay.instantaneous(),
-                      evictErrorTileStrategy:
-                          EvictErrorTileStrategy.notVisibleRespectMargin,
+                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
                   if (activeTrack != null && activeTrack.points.length >= 2)
                     PolylineLayer(

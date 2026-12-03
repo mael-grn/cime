@@ -5,12 +5,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/enums/layer_type.dart';
+import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
-/// TileProvider 100 % Offline-First haute performance :
-/// 1. Lecture synchrone L1 RAM (< 0.1 ms).
-/// 2. Lecture L2 SQLite WAL.
-/// 3. Fetch HTTP/2 multiplexé -> affichage immédiat + écriture SQLite batchée non-bloquante.
+/// TileProvider 100 % Offline-First haute performance avec annulation des tuiles hors écran.
 final class CachedIgnTileProvider extends TileProvider {
   CachedIgnTileProvider({
     required this.layer,
@@ -25,9 +23,13 @@ final class CachedIgnTileProvider extends TileProvider {
   final bool offlineOnly;
 
   @override
-  ImageProvider<Object> getImage(
+  bool get supportsCancelLoading => true;
+
+  @override
+  ImageProvider<Object> getImageWithCancelLoadingSupport(
     TileCoordinates coordinates,
     TileLayer options,
+    Future<void> cancelLoading,
   ) {
     return _CachedTileImageProvider(
       layer: layer,
@@ -37,6 +39,7 @@ final class CachedIgnTileProvider extends TileProvider {
       cacheService: cacheService,
       httpClient: httpClient,
       offlineOnly: offlineOnly,
+      cancelLoading: cancelLoading,
     );
   }
 }
@@ -51,6 +54,7 @@ final class _CachedTileImageProvider
     required this.cacheService,
     required this.httpClient,
     required this.offlineOnly,
+    required this.cancelLoading,
   });
 
   final LayerType layer;
@@ -60,6 +64,7 @@ final class _CachedTileImageProvider
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
   final bool offlineOnly;
+  final Future<void> cancelLoading;
 
   static final Uint8List _transparentPng = Uint8List.fromList(const <int>[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -81,20 +86,28 @@ final class _CachedTileImageProvider
     ImageDecoderCallback decode,
   ) {
     return MultiFrameImageStreamCompleter(
-      codec: _loadAsync(decode),
+      codec: _loadAsync(key, decode),
       scale: 1.0,
     );
   }
 
-  Future<ui.Codec> _loadAsync(ImageDecoderCallback decode) async {
+  Future<ui.Codec> _loadAsync(
+    _CachedTileImageProvider key,
+    ImageDecoderCallback decode,
+  ) async {
     // 1. L1 RAM synchrone
     Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
 
     // 2. L2 SQLite WAL
     bytes ??= await cacheService.getTile(layer.id, z, x, y);
 
-    // 3. Réseau HTTP/2 + mise en file SQLite non-bloquante
-    if (bytes == null && !offlineOnly) {
+    // 3. Mode hors-ligne strict : renvoie transparent sans erreur.
+    if (bytes == null && offlineOnly) {
+      return _decodeBytes(decode, _transparentPng);
+    }
+
+    // 4. Réseau HTTP/2 LIFO annulable + écriture SQLite batchée non-bloquante.
+    if (bytes == null) {
       try {
         final url = IgnConfig.buildWmtsUrl(
           layer: layer.id,
@@ -103,16 +116,33 @@ final class _CachedTileImageProvider
           x: x,
           y: y,
         );
-        bytes = await httpClient.fetchTileBytes(url);
+        bytes = await httpClient.fetchTileBytes(
+          url,
+          cancelLoading: cancelLoading,
+        );
         cacheService.queueTileSave(layer.id, z, x, y, bytes);
+      } on TileDownloadException catch (e) {
+        // Pour un overlay (pentes/traces), HTTP 400/404 signifie "aucune donnée ici".
+        if (layer.isOverlay && (e.statusCode == 400 || e.statusCode == 404)) {
+          return _decodeBytes(decode, _transparentPng);
+        }
+        // Évite d'empoisonner ImageCache : la tuile sera rechargée automatiquement.
+        PaintingBinding.instance.imageCache.evict(key);
+        rethrow;
       } catch (_) {
-        bytes = _transparentPng;
+        PaintingBinding.instance.imageCache.evict(key);
+        rethrow;
       }
     }
 
-    final buffer = await ui.ImmutableBuffer.fromUint8List(
-      bytes ?? _transparentPng,
-    );
+    return _decodeBytes(decode, bytes);
+  }
+
+  Future<ui.Codec> _decodeBytes(
+    ImageDecoderCallback decode,
+    Uint8List bytes,
+  ) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     return decode(buffer);
   }
 
