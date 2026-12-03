@@ -17,9 +17,8 @@ dependencies:
   path: ^1.9.1
   path_provider: ^2.1.5
   xml: ^6.5.0
-  geolocator: ^13.0.2
-  file_picker: ^8.1.4
-  share_plus: ^10.1.4
+  geolocator: ^14.1.2
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:

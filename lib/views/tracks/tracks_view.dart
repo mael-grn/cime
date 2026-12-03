@@ -1,7 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/router/app_routes.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -16,11 +16,11 @@ final class TracksView extends StatelessWidget {
 
   Future<void> _importGpx(BuildContext context) async {
     final scope = AppScope.of(context);
-    final result = await FilePicker.platform.pickFiles(
+    final result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const <String>['gpx'],
     );
-    final filePath = result?.files.single.path;
+    final filePath = result.firstOrNull?.path;
     if (filePath == null) return;
 
     try {
@@ -159,9 +159,13 @@ final class TracksView extends StatelessWidget {
                                   size: 18,
                                   color: AppColors.neutralGray,
                                 ),
-                                onPressed: () {
+                                onPressed: () async {
                                   final xml = controller.exportTrackGpx(track);
-                                  Share.share(xml, subject: '${track.name}.gpx');
+                                  await FilePicker.saveFile(
+                                    dialogTitle: 'Exporter GPX',
+                                    fileName: '${track.name}.gpx',
+                                    bytes: utf8.encode(xml),
+                                  );
                                 },
                               ),
                             ],
