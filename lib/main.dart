@@ -59,6 +59,7 @@ final class _CimeAppState extends State<CimeApp> {
 
   @override
   void dispose() {
+    _tileCacheService.flushPendingWrites();
     _mapController.dispose();
     _trackController.dispose();
     _offlineController.dispose();

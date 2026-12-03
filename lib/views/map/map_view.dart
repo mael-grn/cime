@@ -23,6 +23,24 @@ final class MapView extends StatefulWidget {
 
 final class _MapViewState extends State<MapView> {
   final MapController _flutterMapController = MapController();
+  final Map<(LayerType, bool), CachedIgnTileProvider> _providerCache =
+      <(LayerType, bool), CachedIgnTileProvider>{};
+
+  CachedIgnTileProvider _providerFor(
+    AppScope scope,
+    LayerType layer,
+    bool offlineOnly,
+  ) {
+    return _providerCache.putIfAbsent(
+      (layer, offlineOnly),
+      () => CachedIgnTileProvider(
+        layer: layer,
+        cacheService: scope.tileCacheService,
+        httpClient: scope.httpTileClient,
+        offlineOnly: offlineOnly,
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -92,33 +110,51 @@ final class _MapViewState extends State<MapView> {
                 ),
                 children: <Widget>[
                   TileLayer(
-                    tileProvider: CachedIgnTileProvider(
-                      layer: mapState.baseLayer,
-                      cacheService: scope.tileCacheService,
-                      httpClient: scope.httpTileClient,
-                      offlineOnly: mapState.offlineOnly,
+                    key: ValueKey<LayerType>(mapState.baseLayer),
+                    tileProvider: _providerFor(
+                      scope,
+                      mapState.baseLayer,
+                      mapState.offlineOnly,
                     ),
+                    maxNativeZoom: 17,
+                    panBuffer: 1,
+                    keepBuffer: 4,
+                    tileDisplay: const TileDisplay.fadeIn(
+                      duration: Duration(milliseconds: 100),
+                    ),
+                    evictErrorTileStrategy:
+                        EvictErrorTileStrategy.notVisibleRespectMargin,
                   ),
                   if (mapState.slopesLayer.isVisible)
                     Opacity(
                       opacity: mapState.slopesLayer.opacity,
                       child: TileLayer(
-                        tileProvider: CachedIgnTileProvider(
-                          layer: LayerType.slopes,
-                          cacheService: scope.tileCacheService,
-                          httpClient: scope.httpTileClient,
-                          offlineOnly: mapState.offlineOnly,
+                        tileProvider: _providerFor(
+                          scope,
+                          LayerType.slopes,
+                          mapState.offlineOnly,
                         ),
+                        maxNativeZoom: 17,
+                        panBuffer: 0,
+                        keepBuffer: 3,
+                        tileDisplay: const TileDisplay.instantaneous(),
+                        evictErrorTileStrategy:
+                            EvictErrorTileStrategy.notVisibleRespectMargin,
                       ),
                     ),
                   if (mapState.winterRoutesLayer.isVisible)
                     TileLayer(
-                      tileProvider: CachedIgnTileProvider(
-                        layer: LayerType.winterRoutes,
-                        cacheService: scope.tileCacheService,
-                        httpClient: scope.httpTileClient,
-                        offlineOnly: mapState.offlineOnly,
+                      tileProvider: _providerFor(
+                        scope,
+                        LayerType.winterRoutes,
+                        mapState.offlineOnly,
                       ),
+                      maxNativeZoom: 17,
+                      panBuffer: 0,
+                      keepBuffer: 3,
+                      tileDisplay: const TileDisplay.instantaneous(),
+                      evictErrorTileStrategy:
+                          EvictErrorTileStrategy.notVisibleRespectMargin,
                     ),
                   if (activeTrack != null && activeTrack.points.length >= 2)
                     PolylineLayer(

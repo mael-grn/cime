@@ -7,10 +7,10 @@ import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
-/// TileProvider 100 % Offline-First :
-/// 1. Lit d'abord dans SQLite local.
-/// 2. Sinon télécharge depuis IGN Géoplateforme et met en cache.
-/// 3. En zone blanche sans tuile en cache, renvoie un PNG transparent sans bloquer.
+/// TileProvider 100 % Offline-First haute performance :
+/// 1. Lecture synchrone L1 RAM (< 0.1 ms).
+/// 2. Lecture L2 SQLite WAL.
+/// 3. Fetch HTTP/2 multiplexé -> affichage immédiat + écriture SQLite batchée non-bloquante.
 final class CachedIgnTileProvider extends TileProvider {
   CachedIgnTileProvider({
     required this.layer,
@@ -61,7 +61,6 @@ final class _CachedTileImageProvider
   final HttpTileClient httpClient;
   final bool offlineOnly;
 
-  // PNG 1x1 transparent valide (fallback hors-ligne sans erreur).
   static final Uint8List _transparentPng = Uint8List.fromList(const <int>[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
     0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
@@ -88,7 +87,13 @@ final class _CachedTileImageProvider
   }
 
   Future<ui.Codec> _loadAsync(ImageDecoderCallback decode) async {
-    Uint8List? bytes = await cacheService.getTile(layer.id, z, x, y);
+    // 1. L1 RAM synchrone
+    Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
+
+    // 2. L2 SQLite WAL
+    bytes ??= await cacheService.getTile(layer.id, z, x, y);
+
+    // 3. Réseau HTTP/2 + mise en file SQLite non-bloquante
     if (bytes == null && !offlineOnly) {
       try {
         final url = IgnConfig.buildWmtsUrl(
@@ -99,11 +104,12 @@ final class _CachedTileImageProvider
           y: y,
         );
         bytes = await httpClient.fetchTileBytes(url);
-        await cacheService.saveTile(layer.id, z, x, y, bytes);
+        cacheService.queueTileSave(layer.id, z, x, y, bytes);
       } catch (_) {
         bytes = _transparentPng;
       }
     }
+
     final buffer = await ui.ImmutableBuffer.fromUint8List(
       bytes ?? _transparentPng,
     );

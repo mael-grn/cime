@@ -21,10 +21,16 @@ final class LocalDatabase {
     final db = await openDatabase(
       fullPath,
       version: _dbVersion,
+      onConfigure: _onConfigure,
       onCreate: _onCreate,
     );
     _database = db;
     return db;
+  }
+
+  Future<void> _onConfigure(Database db) async {
+    await db.rawQuery('PRAGMA journal_mode = WAL');
+    await db.rawQuery('PRAGMA synchronous = NORMAL');
   }
 
   Future<void> _onCreate(Database db, int version) async {

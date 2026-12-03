@@ -1,26 +1,55 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/core/provider/local_database.dart';
+import 'package:cime/core/provider/tile_memory_cache.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/offline_region.dart';
 import 'package:cime/utils/geo_utils.dart';
 
 typedef DownloadProgressCallback = void Function(int completed, int total);
 
-/// Gestion du cache SQLite des tuiles IGN et pré-téléchargement rate-limité.
+final class _PendingTileWrite {
+  const _PendingTileWrite(this.layer, this.z, this.x, this.y, this.bytes);
+
+  final String layer;
+  final int z;
+  final int x;
+  final int y;
+  final Uint8List bytes;
+}
+
+/// Cache 2 niveaux (L1 LRU RAM + L2 SQLite WAL avec écritures batchées).
 final class TileCacheService {
   TileCacheService({
     required LocalDatabase database,
     required HttpTileClient httpClient,
+    TileMemoryCache? memoryCache,
   })  : _db = database,
-        _httpClient = httpClient;
+        _httpClient = httpClient,
+        _memoryCache = memoryCache ?? TileMemoryCache();
+
+  static const int _batchFlushThreshold = 25;
+  static const Duration _batchFlushDelay = Duration(milliseconds: 400);
 
   final LocalDatabase _db;
   final HttpTileClient _httpClient;
+  final TileMemoryCache _memoryCache;
+  final List<_PendingTileWrite> _writeQueue = <_PendingTileWrite>[];
+  Timer? _flushTimer;
+
+  /// Lecture synchrone L1 RAM (zéro I/O disque).
+  Uint8List? getMemoryTile(String layer, int z, int x, int y) {
+    return _memoryCache.get(TileMemoryCache.keyOf(layer, z, x, y));
+  }
 
   Future<Uint8List?> getTile(String layer, int z, int x, int y) async {
+    final memKey = TileMemoryCache.keyOf(layer, z, x, y);
+    final memHit = _memoryCache.get(memKey);
+    if (memHit != null) return memHit;
+
     final db = await _db.database;
     final rows = await db.query(
       'tiles',
@@ -31,33 +60,64 @@ final class TileCacheService {
     );
     if (rows.isEmpty) return null;
     final raw = rows.first['data'];
-    return raw is Uint8List ? raw : null;
+    if (raw is Uint8List) {
+      _memoryCache.put(memKey, raw);
+      return raw;
+    }
+    return null;
   }
 
-  Future<void> saveTile(
-    String layer,
-    int z,
-    int x,
-    int y,
-    Uint8List bytes,
-  ) async {
-    final db = await _db.database;
-    await db.insert(
-      'tiles',
-      <String, Object?>{
-        'layer': layer,
-        'z': z,
-        'x': x,
-        'y': y,
-        'data': bytes,
-        'size_bytes': bytes.lengthInBytes,
-        'updated_at': DateTime.now().millisecondsSinceEpoch,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+  /// Met immédiatement en cache RAM et planifie l'écriture SQLite en batch
+  /// sans jamais bloquer le décodage ni l'affichage de la tuile.
+  void queueTileSave(String layer, int z, int x, int y, Uint8List bytes) {
+    _memoryCache.put(TileMemoryCache.keyOf(layer, z, x, y), bytes);
+    _writeQueue.add(_PendingTileWrite(layer, z, x, y, bytes));
+
+    if (_writeQueue.length >= _batchFlushThreshold) {
+      unawaited(flushPendingWrites());
+      return;
+    }
+    _flushTimer ??= Timer(_batchFlushDelay, () {
+      _flushTimer = null;
+      unawaited(flushPendingWrites());
+    });
+  }
+
+  Future<void> flushPendingWrites() async {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    if (_writeQueue.isEmpty) return;
+
+    final items = List<_PendingTileWrite>.of(_writeQueue);
+    _writeQueue.clear();
+
+    try {
+      final db = await _db.database;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final batch = db.batch();
+      for (final item in items) {
+        batch.insert(
+          'tiles',
+          <String, Object?>{
+            'layer': item.layer,
+            'z': item.z,
+            'x': item.x,
+            'y': item.y,
+            'data': item.bytes,
+            'size_bytes': item.bytes.lengthInBytes,
+            'updated_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    } catch (_) {
+      // Échec disque non bloquant : la tuile reste en cache RAM L1.
+    }
   }
 
   Future<int> getTotalCacheSizeBytes() async {
+    await flushPendingWrites();
     final db = await _db.database;
     final rows = await db.rawQuery(
       'SELECT COALESCE(SUM(size_bytes), 0) AS total FROM tiles',
@@ -105,7 +165,6 @@ final class TileCacheService {
     var totalBytes = 0;
     final total = jobs.length;
 
-    // Rate limiting strict : paquets de maxConcurrentDownloads requêtes max.
     const batchSize = IgnConfig.maxConcurrentDownloads;
     for (var i = 0; i < jobs.length; i += batchSize) {
       final end = (i + batchSize).clamp(0, jobs.length);
@@ -120,6 +179,8 @@ final class TileCacheService {
         onProgress?.call(completed, total);
       }
     }
+
+    await flushPendingWrites();
 
     final region = OfflineRegion(
       id: id,
@@ -156,7 +217,7 @@ final class TileCacheService {
         y: coord.y,
       );
       final bytes = await _httpClient.fetchTileBytes(url);
-      await saveTile(layer.id, coord.z, coord.x, coord.y, bytes);
+      queueTileSave(layer.id, coord.z, coord.x, coord.y, bytes);
       return bytes.lengthInBytes;
     } catch (_) {
       return 0;
@@ -173,6 +234,10 @@ final class TileCacheService {
   }
 
   Future<void> clearAllTiles() async {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _writeQueue.clear();
+    _memoryCache.clear();
     final db = await _db.database;
     await db.delete('tiles');
     await db.delete('offline_regions');
