@@ -1,0 +1,45 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/enums/layer_type.dart';
+import 'package:cime/models/elevation_point.dart';
+
+void main() {
+  group('MapStateController', () {
+    test('gère les couches de base, pentes et mode hors-ligne', () {
+      final controller = MapStateController();
+
+      expect(controller.baseLayer, LayerType.planIgn);
+      controller.setBaseLayer(LayerType.ortho);
+      expect(controller.baseLayer, LayerType.ortho);
+
+      // Ignore une couche overlay passée en fond de carte
+      controller.setBaseLayer(LayerType.slopes);
+      expect(controller.baseLayer, LayerType.ortho);
+
+      controller.setSlopesOpacity(1.5);
+      expect(controller.slopesLayer.opacity, 1.0);
+
+      controller.setOfflineOnly(true);
+      expect(controller.offlineOnly, isTrue);
+
+      controller.dispose();
+    });
+
+    test('ignore les micro-déplacements GPS < 2m pour économiser le CPU', () {
+      final controller = MapStateController();
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      controller.updatePosition(const ElevationPoint(lat: 45.9237, lng: 6.8694));
+      controller.updatePosition(
+        const ElevationPoint(lat: 45.923701, lng: 6.869401),
+      );
+      expect(notifications, 1);
+
+      controller.updatePosition(const ElevationPoint(lat: 45.9245, lng: 6.8694));
+      expect(notifications, 2);
+
+      controller.dispose();
+    });
+  });
+}

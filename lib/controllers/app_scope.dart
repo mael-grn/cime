@@ -1,0 +1,39 @@
+import 'package:flutter/widgets.dart';
+import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/controllers/offline_controller.dart';
+import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/core/provider/http_tile_client.dart';
+import 'package:cime/services/gps_service.dart';
+import 'package:cime/services/tile_cache_service.dart';
+
+/// Conteneur léger d'injection de dépendances (zéro package tiers).
+final class AppScope extends InheritedWidget {
+  const AppScope({
+    super.key,
+    required this.mapController,
+    required this.trackController,
+    required this.offlineController,
+    required this.tileCacheService,
+    required this.httpTileClient,
+    required this.gpsService,
+    required super.child,
+  });
+
+  final MapStateController mapController;
+  final TrackController trackController;
+  final OfflineController offlineController;
+  final TileCacheService tileCacheService;
+  final HttpTileClient httpTileClient;
+  final GpsService gpsService;
+
+  static AppScope of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
+    if (scope == null) {
+      throw StateError('AppScope introuvable dans le BuildContext.');
+    }
+    return scope;
+  }
+
+  @override
+  bool updateShouldNotify(AppScope oldWidget) => false;
+}

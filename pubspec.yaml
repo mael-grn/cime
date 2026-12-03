@@ -1,0 +1,30 @@
+name: cime
+description: Application mobile de cartographie montagne, ski de randonnée et hors-piste (offline-first).
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.12.0
+  flutter_map: ^8.0.0
+  latlong2: ^0.9.1
+  http: ^1.2.2
+  sqflite: ^2.4.1
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  xml: ^6.5.0
+  geolocator: ^13.0.2
+  file_picker: ^8.1.4
+  share_plus: ^10.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
