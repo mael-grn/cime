@@ -25,6 +25,7 @@ final class _AppShellViewState extends State<AppShellView> {
   static const Curve _transitionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
   final PageStorageBucket _bucket = PageStorageBucket();
+  bool _isActivityExpanded = false;
 
   static const List<Widget> _pages = <Widget>[
     MapView(key: ValueKey<AppTab>(AppTab.map)),
@@ -82,6 +83,8 @@ final class _AppShellViewState extends State<AppShellView> {
           builder: (context, _) {
             final activeIndex = nav.currentIndex;
             final isOnMap = nav.currentTab == AppTab.map;
+            final activityExpanded =
+                trackController.isRecording && _isActivityExpanded;
             final activityBottomPadding = isOnMap
                 ? (nav.isMapInteracting ? 72.0 : 178.0)
                 : 84.0;
@@ -101,7 +104,16 @@ final class _AppShellViewState extends State<AppShellView> {
                       curve: _transitionCurve,
                       child: _pages[i],
                     ),
-                  // Dock unifié d'activité (morph bouton Activité <-> pilule persistante)
+                  // Barrière invisible pour refermer la pilule dépliée au clic en dehors
+                  if (activityExpanded)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () =>
+                            setState(() => _isActivityExpanded = false),
+                      ),
+                    ),
+                  // Dock d'activité (boutons repos <-> pilule persistante)
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: SafeArea(
@@ -113,7 +125,13 @@ final class _AppShellViewState extends State<AppShellView> {
                         child: ActivityRecordingPill(
                           controller: trackController,
                           currentTab: nav.currentTab,
+                          isExpanded: activityExpanded,
                           isHidden: nav.isSearchActive,
+                          onExpandedChanged: (expanded) {
+                            if (mounted) {
+                              setState(() => _isActivityExpanded = expanded);
+                            }
+                          },
                           onStartActivity: () => _startActivity(context),
                           onImportGpx: () => _importGpx(context),
                         ),
