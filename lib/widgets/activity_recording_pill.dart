@@ -115,7 +115,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
       containerRadius = 28.0;
     } else if (isExpanded) {
       containerWidth = 326.0;
-      containerHeight = 242.0;
+      containerHeight = 264.0;
       containerRadius = 28.0;
     } else if (isMini) {
       containerWidth = 148.0;
@@ -139,7 +139,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
       btnHeight = 56.0;
     } else if (isExpanded) {
       btnLeft = 22.0;
-      btnTop = 172.0;
+      btnTop = 194.0;
       btnWidth = isPaused ? 144.0 : 282.0;
       btnHeight = 50.0;
     } else if (isMini) {
@@ -162,10 +162,16 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
         ? Icons.play_arrow_rounded
         : Icons.pause_rounded;
 
-    // Géométrie continue du chrono (se déplace et change de taille dans le morphisme)
-    final double timerLeft = isExpanded ? 22.0 : (isMini ? 56.0 : 68.0);
+    // Géométrie continue du chrono (se centre horizontalement et grandit au déploiement)
+    final double timerLeft = isExpanded ? 0.0 : (isMini ? 56.0 : 68.0);
+    final double timerWidth = isExpanded ? containerWidth : 92.0;
     final double timerTop = isExpanded ? 18.0 : (isMini ? 15.0 : 21.0);
     final double timerFontSize = isExpanded ? 28.0 : (isMini ? 16.0 : 17.0);
+
+    final Color btnBg =
+        isRecording ? AppColors.pureWhite : AppColors.deepMidnightBlue;
+    final Color btnFg =
+        isRecording ? AppColors.deepMidnightBlue : AppColors.pureWhite;
 
     return IgnorePointer(
       ignoring: !isVisible,
@@ -207,40 +213,48 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                     child: Stack(
                       clipBehavior: Clip.hardEdge,
                       children: <Widget>[
-                        // 1. Chrono persistant qui glisse et grandit pendant le morphisme
+                        // 1. Chrono persistant qui glisse au centre et grandit pendant le morphisme
                         AnimatedPositioned(
                           duration: _morphDuration,
                           curve: _morphCurve,
                           left: timerLeft,
                           top: timerTop,
+                          width: timerWidth,
                           child: AnimatedOpacity(
                             opacity: isRecording ? 1.0 : 0.0,
                             duration: const Duration(milliseconds: 260),
                             curve: _morphCurve,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                _buildStatusDot(isPaused),
-                                SizedBox(width: isExpanded ? 10 : 8),
-                                AnimatedDefaultTextStyle(
-                                  duration: _morphDuration,
-                                  curve: _morphCurve,
-                                  style: TextStyle(
-                                    fontSize: timerFontSize,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: isExpanded ? -0.6 : -0.1,
-                                    fontFeatures: const <FontFeature>[
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    color: AppColors.deepMidnightBlue,
-                                  ),
-                                  child: Text(
-                                    _formatDuration(
-                                      controller.recordingDuration,
+                            child: AnimatedAlign(
+                              duration: _morphDuration,
+                              curve: _morphCurve,
+                              alignment: isExpanded
+                                  ? Alignment.center
+                                  : Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  _buildStatusDot(isPaused),
+                                  SizedBox(width: isExpanded ? 10 : 8),
+                                  AnimatedDefaultTextStyle(
+                                    duration: _morphDuration,
+                                    curve: _morphCurve,
+                                    style: TextStyle(
+                                      fontSize: timerFontSize,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: isExpanded ? -0.6 : -0.1,
+                                      fontFeatures: const <FontFeature>[
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: AppColors.deepMidnightBlue,
+                                    ),
+                                    child: Text(
+                                      _formatDuration(
+                                        controller.recordingDuration,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -340,7 +354,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                           duration: _morphDuration,
                           curve: _morphCurve,
                           left: isExpanded && isPaused ? 176.0 : 210.0,
-                          top: 172.0,
+                          top: 194.0,
                           width: 128.0,
                           height: 50.0,
                           child: IgnorePointer(
@@ -396,9 +410,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                               curve: _morphCurve,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                color: isRecording && isPaused
-                                    ? AppColors.electricCobalt
-                                    : AppColors.deepMidnightBlue,
+                                color: btnBg,
                                 borderRadius: BorderRadius.circular(
                                   AppDimensions.pillRadius,
                                 ),
@@ -411,7 +423,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                                     child: Icon(
                                       btnIcon,
                                       key: ValueKey<IconData>(btnIcon),
-                                      color: AppColors.pureWhite,
+                                      color: btnFg,
                                       size: isMini ? 20 : 23,
                                     ),
                                   ),
@@ -431,10 +443,10 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                                                 btnLabel,
                                                 key: ValueKey<String>(btnLabel),
                                                 maxLines: 1,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 15,
                                                   fontWeight: FontWeight.w600,
-                                                  color: AppColors.pureWhite,
+                                                  color: btnFg,
                                                 ),
                                               ),
                                             ),
