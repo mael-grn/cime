@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
@@ -10,7 +12,7 @@ import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 
-/// Shell principal avec glissé directionnel cohérent et pilule d'activité persistante.
+/// Shell principal avec glissé directionnel cohérent et pilule d'activité morphante.
 final class AppShellView extends StatefulWidget {
   const AppShellView({super.key});
 
@@ -30,6 +32,40 @@ final class _AppShellViewState extends State<AppShellView> {
     OfflineView(key: ValueKey<AppTab>(AppTab.offline)),
     SettingsView(key: ValueKey<AppTab>(AppTab.settings)),
   ];
+
+  Future<void> _startActivity(BuildContext context) async {
+    HapticFeedback.mediumImpact();
+    final controller = AppScope.of(context).trackController;
+    try {
+      await controller.startRecording();
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Permission GPS requise')),
+      );
+    }
+  }
+
+  Future<void> _importGpx(BuildContext context) async {
+    HapticFeedback.selectionClick();
+    final controller = AppScope.of(context).trackController;
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const <String>['gpx'],
+    );
+    final filePath = result.firstOrNull?.path;
+    if (filePath == null) return;
+
+    try {
+      final xmlContent = await File(filePath).readAsString();
+      await controller.importGpxXml(xmlContent);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossible de lire le fichier GPX')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +101,7 @@ final class _AppShellViewState extends State<AppShellView> {
                       curve: _transitionCurve,
                       child: _pages[i],
                     ),
-                  // Pilule d'activité persistante au-dessus de la barre de nav (et des filtres sur la carte)
+                  // Dock unifié d'activité (morph bouton Activité <-> pilule persistante)
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: SafeArea(
@@ -76,8 +112,10 @@ final class _AppShellViewState extends State<AppShellView> {
                         padding: EdgeInsets.only(bottom: activityBottomPadding),
                         child: ActivityRecordingPill(
                           controller: trackController,
-                          isOnMap: isOnMap,
+                          currentTab: nav.currentTab,
                           isHidden: nav.isSearchActive,
+                          onStartActivity: () => _startActivity(context),
+                          onImportGpx: () => _importGpx(context),
                         ),
                       ),
                     ),

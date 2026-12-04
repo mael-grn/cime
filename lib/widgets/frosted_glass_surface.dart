@@ -74,10 +74,12 @@ final class _FrostedGlassSurfaceState extends State<FrostedGlassSurface> {
                   Color.fromARGB(widget.bottomAlpha, 255, 255, 255),
                 ],
               ),
-              border: Border.all(
-                color: const Color(0x6BFFFFFF),
-                width: 0.85,
-              ),
+              border: widget.topAlpha > 0
+                  ? Border.all(
+                      color: const Color(0x6BFFFFFF),
+                      width: 0.85,
+                    )
+                  : null,
             ),
             child: widget.child,
           ),

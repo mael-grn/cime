@@ -55,6 +55,19 @@ void main() {
     expect(controller.recordingLossMeters, 30);
     expect(controller.recordingMaxSpeedKmh, closeTo(40.0, 2.0));
 
+    // En pause, les nouveaux points GPS sont ignorés
+    controller.togglePause();
+    expect(controller.isPaused, isTrue);
+    controller.recordPoint(
+      ElevationPoint(
+        lat: 45.9300,
+        lng: 6.8700,
+        elevationM: 2200,
+        timestamp: t0.add(const Duration(seconds: 30)),
+      ),
+    );
+    expect(controller.recordingGainMeters, 50);
+
     final saved = controller.stopRecording(name: 'Test ski');
     expect(saved, isNotNull);
     expect(saved?.name, 'Test ski');

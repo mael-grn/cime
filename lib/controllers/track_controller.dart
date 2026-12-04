@@ -8,7 +8,7 @@ import 'package:cime/services/gpx_service.dart';
 import 'package:cime/utils/geo_utils.dart';
 
 /// Contrôleur des itinéraires, import/export GPX et enregistrement d'activité live
-/// (durée, distance, D+, D-, vitesse maximale).
+/// avec support pause/reprise (durée, distance, D+, D-, vitesse maximale).
 final class TrackController extends ChangeNotifier {
   TrackController({
     required GpxService gpxService,
@@ -27,7 +27,9 @@ final class TrackController extends ChangeNotifier {
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
   bool _isRecording = false;
-  DateTime? _recordingStartedAt;
+  bool _isPaused = false;
+  DateTime? _segmentStartedAt;
+  Duration _accumulatedDuration = Duration.zero;
   Duration _recordingDuration = Duration.zero;
   double _recordingDistanceMeters = 0.0;
   double _recordingGainMeters = 0.0;
@@ -36,6 +38,7 @@ final class TrackController extends ChangeNotifier {
 
   List<Track> get tracks => List<Track>.unmodifiable(_tracks);
   bool get isRecording => _isRecording;
+  bool get isPaused => _isPaused;
   GpsAccuracyMode get accuracyMode => _accuracyMode;
   List<ElevationPoint> get recordingPoints =>
       List<ElevationPoint>.unmodifiable(_recordingPoints);
@@ -77,20 +80,23 @@ final class TrackController extends ChangeNotifier {
     await _gpsService.ensurePermission();
 
     _recordingPoints.clear();
-    _recordingStartedAt = DateTime.now();
+    _accumulatedDuration = Duration.zero;
+    _segmentStartedAt = DateTime.now();
     _recordingDuration = Duration.zero;
     _recordingDistanceMeters = 0.0;
     _recordingGainMeters = 0.0;
     _recordingLossMeters = 0.0;
     _recordingMaxSpeedKmh = 0.0;
+    _isPaused = false;
     _isRecording = true;
     notifyListeners();
 
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final started = _recordingStartedAt;
-      if (!_isRecording || started == null) return;
-      _recordingDuration = DateTime.now().difference(started);
+      final started = _segmentStartedAt;
+      if (!_isRecording || _isPaused || started == null) return;
+      _recordingDuration =
+          _accumulatedDuration + DateTime.now().difference(started);
       notifyListeners();
     });
 
@@ -100,9 +106,26 @@ final class TrackController extends ChangeNotifier {
         );
   }
 
-  /// Ajoute un point GPS à l'activité en cours et met à jour distance, D+, D- et vitesse max.
-  void recordPoint(ElevationPoint point) {
+  void togglePause() {
     if (!_isRecording) return;
+    if (_isPaused) {
+      _isPaused = false;
+      _segmentStartedAt = DateTime.now();
+    } else {
+      final started = _segmentStartedAt;
+      if (started != null) {
+        _accumulatedDuration += DateTime.now().difference(started);
+        _recordingDuration = _accumulatedDuration;
+      }
+      _segmentStartedAt = null;
+      _isPaused = true;
+    }
+    notifyListeners();
+  }
+
+  /// Ajoute un point GPS à l'activité active (ignoré si en pause).
+  void recordPoint(ElevationPoint point) {
+    if (!_isRecording || _isPaused) return;
 
     if (_recordingPoints.isNotEmpty) {
       final prev = _recordingPoints.last;
@@ -149,7 +172,9 @@ final class TrackController extends ChangeNotifier {
     _gpsSub?.cancel();
     _gpsSub = null;
     _isRecording = false;
-    _recordingStartedAt = null;
+    _isPaused = false;
+    _segmentStartedAt = null;
+    _accumulatedDuration = Duration.zero;
 
     if (_recordingPoints.isEmpty) {
       notifyListeners();

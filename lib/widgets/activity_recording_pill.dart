@@ -1,26 +1,35 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Pilule d'activité persistante au-dessus de la barre de navigation sur toutes les pages :
-/// - Sur la carte (non dépliée) : mini pilule avec uniquement la durée pour économiser l'espace
-/// - Sur les autres pages (non dépliée) : durée · distance · D+
-/// - Au clic : s'agrandit avec transition fluide pour afficher toutes les métriques (D-, Vmax)
+/// Dock unifié d'activité avec morphing continu :
+/// - Sur `Traces` au repos : bouton "Activité" + bouton circulaire `+` GPX
+/// - Au lancement : le bouton "Activité" se transforme en pilule d'enregistrement
+/// - Pilule compacte : bouton Pause circulaire à gauche + Durée · Distance · D+
+/// - Sur `Carte` : mini pilule Pause circulaire + Durée uniquement
+/// - Au clic : morphing organique (corner radius continu) vers toutes les métriques,
+///   bouton Pause centré avec texte, puis décalé à gauche pour révéler "Terminer" en pause
+/// - À la fermeture : redevient le bouton "Activité" sur `Traces`, sinon scale vers 0
 final class ActivityRecordingPill extends StatefulWidget {
   const ActivityRecordingPill({
     super.key,
     required this.controller,
-    required this.isOnMap,
+    required this.currentTab,
     required this.isHidden,
+    required this.onStartActivity,
+    required this.onImportGpx,
   });
 
   final TrackController controller;
-  final bool isOnMap;
+  final AppTab currentTab;
   final bool isHidden;
+  final VoidCallback onStartActivity;
+  final VoidCallback onImportGpx;
 
   @override
   State<ActivityRecordingPill> createState() => _ActivityRecordingPillState();
@@ -28,8 +37,8 @@ final class ActivityRecordingPill extends StatefulWidget {
 
 final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(milliseconds: 340);
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Duration _morphDuration = Duration(milliseconds: 420);
+  static const Curve _morphCurve = Cubic(0.18, 1.0, 0.30, 1.0);
 
   late final AnimationController _pulseController;
   bool _isExpanded = false;
@@ -46,7 +55,9 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   @override
   void didUpdateWidget(covariant ActivityRecordingPill oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isOnMap && !oldWidget.isOnMap && _isExpanded) {
+    if (widget.currentTab == AppTab.map &&
+        oldWidget.currentTab != AppTab.map &&
+        _isExpanded) {
       _isExpanded = false;
     }
     if (!widget.controller.isRecording && _isExpanded) {
@@ -64,10 +75,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     final hours = d.inHours;
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    if (hours > 0) {
-      return '$hours:$minutes:$seconds';
-    }
-    return '$minutes:$seconds';
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
   }
 
   void _toggleExpanded() {
@@ -75,7 +83,12 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     setState(() => _isExpanded = !_isExpanded);
   }
 
-  void _stopActivity() {
+  void _togglePause() {
+    HapticFeedback.selectionClick();
+    widget.controller.togglePause();
+  }
+
+  void _finishActivity() {
     HapticFeedback.mediumImpact();
     setState(() => _isExpanded = false);
     widget.controller.stopRecording();
@@ -84,68 +97,204 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final visible = controller.isRecording && !widget.isHidden;
+    final isRecording = controller.isRecording;
+    final isOnTracks = widget.currentTab == AppTab.tracks;
+    final isOnMap = widget.currentTab == AppTab.map;
+
+    // Visible si enregistrement en cours OU au repos sur l'onglet Traces
+    final isVisible = (isRecording || isOnTracks) && !widget.isHidden;
+    final showGpxButton = !isRecording && isOnTracks;
+    final targetRadius = _isExpanded ? 28.0 : 32.0;
 
     return IgnorePointer(
-      ignoring: !visible,
-      child: AnimatedOpacity(
-        opacity: visible ? 1.0 : 0.0,
-        duration: _duration,
-        curve: _curve,
-        child: AnimatedSlide(
-          offset: visible ? Offset.zero : const Offset(0, 0.35),
-          duration: _duration,
-          curve: _curve,
-          child: AnimatedScale(
-            scale: visible ? 1.0 : 0.90,
-            duration: _duration,
-            curve: _curve,
-            child: GestureDetector(
-              onTap: _toggleExpanded,
-              behavior: HitTestBehavior.opaque,
-              child: FrostedGlassSurface(
-                borderRadius: BorderRadius.circular(_isExpanded ? 26 : 999),
-                topAlpha: 0x99,
-                bottomAlpha: 0x7A,
+      ignoring: !isVisible,
+      child: AnimatedScale(
+        scale: isVisible ? 1.0 : 0.0,
+        alignment: Alignment.bottomCenter,
+        duration: _morphDuration,
+        curve: _morphCurve,
+        child: AnimatedOpacity(
+          opacity: isVisible ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 280),
+          curve: _morphCurve,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              // Conteneur principal morphant : bouton Activité <-> pilule <-> panneau déplié
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: targetRadius),
+                duration: _morphDuration,
+                curve: _morphCurve,
+                builder: (context, radius, child) {
+                  return GestureDetector(
+                    onTap: isRecording ? _toggleExpanded : widget.onStartActivity,
+                    behavior: HitTestBehavior.opaque,
+                    child: FrostedGlassSurface(
+                      borderRadius: BorderRadius.circular(radius),
+                      topAlpha: isRecording ? 0xA6 : 0x00,
+                      bottomAlpha: isRecording ? 0x85 : 0x00,
+                      blurSigma: isRecording ? 14.0 : 0.0,
+                      noiseOpacity: isRecording ? 0.045 : 0.0,
+                      child: AnimatedContainer(
+                        duration: _morphDuration,
+                        curve: _morphCurve,
+                        decoration: BoxDecoration(
+                          color: isRecording
+                              ? Colors.transparent
+                              : AppColors.deepMidnightBlue,
+                          borderRadius: BorderRadius.circular(radius),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                  );
+                },
                 child: AnimatedSize(
-                  duration: _duration,
-                  curve: _curve,
+                  duration: _morphDuration,
+                  curve: _morphCurve,
                   alignment: Alignment.bottomCenter,
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 240),
-                    switchInCurve: _curve,
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: _morphCurve,
                     switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, anim) {
+                    layoutBuilder: (currentChild, previousChildren) {
+                      return Stack(
+                        alignment: Alignment.center,
+                        children: <Widget>[
+                          ...previousChildren,
+                          ?currentChild,
+                        ],
+                      );
+                    },
+                    transitionBuilder: (child, animation) {
                       return FadeTransition(
-                        opacity: anim,
+                        opacity: animation,
                         child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.95, end: 1.0)
-                              .animate(anim),
+                          scale: Tween<double>(begin: 0.92, end: 1.0)
+                              .animate(animation),
                           child: child,
                         ),
                       );
                     },
-                    child: _isExpanded
-                        ? _buildExpanded(controller)
-                        : (widget.isOnMap
-                            ? _buildMapMini(controller)
-                            : _buildCompact(controller)),
+                    child: !isRecording
+                        ? _buildStartButton()
+                        : (_isExpanded
+                            ? _buildExpanded(controller)
+                            : (isOnMap
+                                ? _buildMapMini(controller)
+                                : _buildCompact(controller))),
                   ),
                 ),
               ),
-            ),
+              // Bouton circulaire "+" GPX qui se replie quand l'activité démarre
+              AnimatedSize(
+                duration: _morphDuration,
+                curve: _morphCurve,
+                alignment: Alignment.centerLeft,
+                child: showGpxButton
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: 10),
+                        child: GestureDetector(
+                          onTap: widget.onImportGpx,
+                          behavior: HitTestBehavior.opaque,
+                          child: FrostedGlassSurface(
+                            borderRadius: BorderRadius.circular(
+                              AppDimensions.pillRadius,
+                            ),
+                            topAlpha: 0x9E,
+                            bottomAlpha: 0x7A,
+                            child: const SizedBox(
+                              width: 56,
+                              height: 56,
+                              child: Icon(
+                                Icons.add_rounded,
+                                color: AppColors.deepMidnightBlue,
+                                size: 26,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildRecordingDot() {
+  Widget _buildStartButton() {
+    return const Padding(
+      key: ValueKey<String>('idle_start'),
+      padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            Icons.play_arrow_rounded,
+            color: AppColors.pureWhite,
+            size: 24,
+          ),
+          SizedBox(width: 8),
+          Text(
+            'Activité',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AppColors.pureWhite,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoundPauseButton(bool isPaused, {double size = 44}) {
+    return GestureDetector(
+      onTap: _togglePause,
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: _morphCurve,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: isPaused
+              ? AppColors.electricCobalt
+              : AppColors.deepMidnightBlue,
+          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+        ),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: Icon(
+            isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            key: ValueKey<bool>(isPaused),
+            color: AppColors.pureWhite,
+            size: size * 0.52,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusDot(bool isPaused) {
+    if (isPaused) {
+      return Container(
+        width: 9,
+        height: 9,
+        decoration: const BoxDecoration(
+          color: AppColors.slope35,
+          shape: BoxShape.circle,
+        ),
+      );
+    }
     return FadeTransition(
       opacity: Tween<double>(begin: 0.35, end: 1.0).animate(_pulseController),
       child: Container(
-        width: 8,
-        height: 8,
+        width: 9,
+        height: 9,
         decoration: const BoxDecoration(
           color: AppColors.slope40,
           shape: BoxShape.circle,
@@ -154,20 +303,22 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     );
   }
 
-  /// Sur la carte : mini pilule avec uniquement la durée.
+  /// Sur la carte : bouton pause circulaire à gauche + durée uniquement.
   Widget _buildMapMini(TrackController controller) {
     return Padding(
       key: const ValueKey<String>('map_mini'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      padding: const EdgeInsets.fromLTRB(7, 7, 18, 7),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          _buildRecordingDot(),
+          _buildRoundPauseButton(controller.isPaused, size: 38),
+          const SizedBox(width: 12),
+          _buildStatusDot(controller.isPaused),
           const SizedBox(width: 8),
           Text(
             _formatDuration(controller.recordingDuration),
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
               fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
               color: AppColors.deepMidnightBlue,
@@ -178,16 +329,16 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     );
   }
 
-  /// Sur les autres pages : durée · distance · D+.
+  /// Sur les autres pages : bouton pause circulaire à gauche + Durée · Distance · D+.
   Widget _buildCompact(TrackController controller) {
     return Padding(
       key: const ValueKey<String>('compact'),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(9, 9, 20, 9),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          _buildRecordingDot(),
-          const SizedBox(width: 10),
+          _buildRoundPauseButton(controller.isPaused, size: 46),
+          const SizedBox(width: 14),
           _InlineMetric(
             value: _formatDuration(controller.recordingDuration),
             isPrimary: true,
@@ -200,39 +351,35 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
           _InlineMetric(
             value: GeoUtils.formatElevation(controller.recordingGainMeters),
           ),
-          const SizedBox(width: 10),
-          const Icon(
-            Icons.keyboard_arrow_up_rounded,
-            size: 18,
-            color: AppColors.deepMidnightBlue,
-          ),
         ],
       ),
     );
   }
 
-  /// Mode déplié : toutes les métriques + bouton Terminer.
+  /// Déplié : toutes les métriques + bouton Pause centré avec texte qui se décale
+  /// à gauche pour faire apparaître "Terminer" à droite uniquement en pause.
   Widget _buildExpanded(TrackController controller) {
+    final isPaused = controller.isPaused;
     final maxSpeed = '${controller.recordingMaxSpeedKmh.toStringAsFixed(0)} km/h';
 
     return Padding(
       key: const ValueKey<String>('expanded'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
       child: SizedBox(
-        width: 312,
+        width: 326,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Row(
               children: <Widget>[
-                _buildRecordingDot(),
-                const SizedBox(width: 8),
+                _buildStatusDot(isPaused),
+                const SizedBox(width: 10),
                 Text(
                   _formatDuration(controller.recordingDuration),
                   style: const TextStyle(
-                    fontSize: 22,
+                    fontSize: 28,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
+                    letterSpacing: -0.6,
                     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     color: AppColors.deepMidnightBlue,
                   ),
@@ -240,12 +387,12 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                 const Spacer(),
                 const Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  size: 20,
+                  size: 24,
                   color: AppColors.deepMidnightBlue,
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Row(
               children: <Widget>[
                 Expanded(
@@ -266,7 +413,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Row(
               children: <Widget>[
                 Expanded(
@@ -283,28 +430,97 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            GestureDetector(
-              onTap: _stopActivity,
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                height: 44,
-                width: double.infinity,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.deepMidnightBlue,
-                  borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-                ),
-                child: const Text(
-                  'TERMINER',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.6,
-                    color: AppColors.pureWhite,
+            const SizedBox(height: 20),
+            // Zone actions : Pause centré avec texte ; en pause, décale à gauche + "Terminer" apparaît à droite
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Expanded(
+                  child: GestureDetector(
+                    onTap: _togglePause,
+                    behavior: HitTestBehavior.opaque,
+                    child: AnimatedContainer(
+                      duration: _morphDuration,
+                      curve: _morphCurve,
+                      height: 50,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: isPaused
+                            ? AppColors.electricCobalt
+                            : AppColors.deepMidnightBlue,
+                        borderRadius: BorderRadius.circular(
+                          AppDimensions.pillRadius,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            isPaused
+                                ? Icons.play_arrow_rounded
+                                : Icons.pause_rounded,
+                            color: AppColors.pureWhite,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 8),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            child: Text(
+                              isPaused ? 'Reprendre' : 'Pause',
+                              key: ValueKey<bool>(isPaused),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.pureWhite,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                AnimatedSize(
+                  duration: _morphDuration,
+                  curve: _morphCurve,
+                  alignment: Alignment.centerRight,
+                  child: isPaused
+                      ? Padding(
+                          padding: const EdgeInsets.only(left: 10),
+                          child: AnimatedOpacity(
+                            opacity: isPaused ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 260),
+                            curve: _morphCurve,
+                            child: GestureDetector(
+                              onTap: _finishActivity,
+                              behavior: HitTestBehavior.opaque,
+                              child: Container(
+                                height: 50,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.deepMidnightBlue,
+                                  borderRadius: BorderRadius.circular(
+                                    AppDimensions.pillRadius,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Terminer',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.pureWhite,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
             ),
           ],
         ),
@@ -324,7 +540,7 @@ final class _InlineMetric extends StatelessWidget {
     return Text(
       value,
       style: TextStyle(
-        fontSize: 13,
+        fontSize: isPrimary ? 17 : 15,
         fontWeight: isPrimary ? FontWeight.w700 : FontWeight.w600,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
         color: AppColors.deepMidnightBlue,
@@ -339,11 +555,11 @@ final class _DotSeparator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: 9),
       child: Text(
         '·',
         style: TextStyle(
-          fontSize: 14,
+          fontSize: 16,
           fontWeight: FontWeight.w700,
           color: Color(0x660C1E3E),
         ),
@@ -366,17 +582,17 @@ final class _StatCell extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
             color: Color(0x990C1E3E),
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 3),
         Text(
           value,
           style: const TextStyle(
-            fontSize: 16,
+            fontSize: 19,
             fontWeight: FontWeight.w600,
             fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
             color: AppColors.deepMidnightBlue,
