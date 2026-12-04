@@ -126,11 +126,11 @@ final class _CachedTileImageProvider
         PaintingBinding.instance.imageCache.evict(key);
         return _decodeBytes(decode, _transparentPng);
       } on TileDownloadException catch (e) {
-        // Pour un overlay (pentes/traces), HTTP 400/404 signifie "aucune donnée ici".
-        if (layer.isOverlay && (e.statusCode == 400 || e.statusCode == 404)) {
+        // HTTP 400/404 = hors couverture IGN (ex: Californie sur émulateur ou hors France).
+        if (e.statusCode == 400 || e.statusCode == 404) {
           return _decodeBytes(decode, _transparentPng);
         }
-        // Évite d'empoisonner ImageCache : la tuile sera rechargée automatiquement.
+        // Évite d'empoisonner ImageCache sur erreur réseau/timeout : retry auto possible.
         PaintingBinding.instance.imageCache.evict(key);
         rethrow;
       } catch (_) {
