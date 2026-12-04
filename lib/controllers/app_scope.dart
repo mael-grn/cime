@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
@@ -10,6 +11,7 @@ import 'package:cime/services/tile_cache_service.dart';
 final class AppScope extends InheritedWidget {
   const AppScope({
     super.key,
+    required this.navigationController,
     required this.mapController,
     required this.trackController,
     required this.offlineController,
@@ -19,6 +21,7 @@ final class AppScope extends InheritedWidget {
     required super.child,
   });
 
+  final NavigationController navigationController;
   final MapStateController mapController;
   final TrackController trackController;
   final OfflineController offlineController;

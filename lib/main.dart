@@ -1,7 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
@@ -36,6 +37,7 @@ final class _CimeAppState extends State<CimeApp> {
   late final HttpTileClient _httpTileClient;
   late final TileCacheService _tileCacheService;
   late final GpsService _gpsService;
+  late final NavigationController _navigationController;
   late final MapStateController _mapController;
   late final TrackController _trackController;
   late final OfflineController _offlineController;
@@ -49,6 +51,7 @@ final class _CimeAppState extends State<CimeApp> {
       httpClient: _httpTileClient,
     );
     _gpsService = const GpsService();
+    _navigationController = NavigationController();
     _mapController = MapStateController();
     _trackController = TrackController(
       gpxService: const GpxService(),
@@ -60,6 +63,7 @@ final class _CimeAppState extends State<CimeApp> {
   @override
   void dispose() {
     _tileCacheService.flushPendingWrites();
+    _navigationController.dispose();
     _mapController.dispose();
     _trackController.dispose();
     _offlineController.dispose();
@@ -70,6 +74,7 @@ final class _CimeAppState extends State<CimeApp> {
   @override
   Widget build(BuildContext context) {
     return AppScope(
+      navigationController: _navigationController,
       mapController: _mapController,
       trackController: _trackController,
       offlineController: _offlineController,

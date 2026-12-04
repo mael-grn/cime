@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
@@ -13,7 +13,7 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/slope_legend_bar.dart';
 
-/// Écran carte plein écran 100 % offline-first (IGN + Pentes + Traces hivernales).
+/// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
 final class MapView extends StatefulWidget {
   const MapView({super.key});
 
@@ -25,6 +25,7 @@ final class _MapViewState extends State<MapView> {
   final MapController _flutterMapController = MapController();
   final Map<(LayerType, bool), CachedIgnTileProvider> _providerCache =
       <(LayerType, bool), CachedIgnTileProvider>{};
+  String? _lastCenteredTrackId;
 
   CachedIgnTileProvider _providerFor(
     AppScope scope,
@@ -75,30 +76,43 @@ final class _MapViewState extends State<MapView> {
     );
   }
 
+  void _syncCameraToSelectedTrack(AppScope scope) {
+    final track = scope.mapController.activeTrack;
+    if (track == null ||
+        track.points.isEmpty ||
+        track.id == _lastCenteredTrackId) {
+      return;
+    }
+    _lastCenteredTrackId = track.id;
+    final first = track.points.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _flutterMapController.move(LatLng(first.lat, first.lng), 13.5);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final mapState = scope.mapController;
 
-    return Scaffold(
-      backgroundColor: AppColors.obsidianBlack,
-      body: ListenableBuilder(
+    return ColoredBox(
+      color: AppColors.obsidianBlack,
+      child: ListenableBuilder(
         listenable: mapState,
         builder: (context, _) {
+          _syncCameraToSelectedTrack(scope);
           final activeTrack = mapState.activeTrack;
-          final initialCenter = activeTrack != null && activeTrack.points.isNotEmpty
-              ? LatLng(
-                  activeTrack.points.first.lat,
-                  activeTrack.points.first.lng,
-                )
-              : const LatLng(IgnConfig.defaultLat, IgnConfig.defaultLng);
 
           return Stack(
             children: <Widget>[
               FlutterMap(
                 mapController: _flutterMapController,
                 options: MapOptions(
-                  initialCenter: initialCenter,
+                  initialCenter: const LatLng(
+                    IgnConfig.defaultLat,
+                    IgnConfig.defaultLng,
+                  ),
                   initialZoom: IgnConfig.defaultZoom,
                   minZoom: IgnConfig.minZoom,
                   maxZoom: IgnConfig.maxZoom,
@@ -192,16 +206,14 @@ final class _MapViewState extends State<MapView> {
               ),
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(AppDimensions.screenMargin),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimensions.screenMargin,
+                    12,
+                    AppDimensions.screenMargin,
+                    82,
+                  ),
                   child: Stack(
                     children: <Widget>[
-                      Align(
-                        alignment: Alignment.topLeft,
-                        child: MapControlButton(
-                          icon: Icons.arrow_back_rounded,
-                          onTap: () => Navigator.of(context).pop(),
-                        ),
-                      ),
                       Align(
                         alignment: Alignment.topRight,
                         child: Column(
