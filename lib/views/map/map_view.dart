@@ -33,7 +33,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   StreamSubscription<ElevationPoint>? _gpsSub;
   Timer? _interactionSettleTimer;
   String? _lastCenteredTrackId;
-  bool _isLocating = false;
+  bool _followUser = false;
 
   @override
   void initState() {
@@ -79,6 +79,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         event.source == MapEventSource.nonRotatedSizeChange) {
       return;
     }
+    if (_followUser &&
+        (event.source == MapEventSource.onDrag ||
+            event.source == MapEventSource.dragStart ||
+            event.source == MapEventSource.flingAnimationController)) {
+      setState(() => _followUser = false);
+    }
     final nav = AppScope.of(context).navigationController;
     nav.setMapInteracting(true);
     _interactionSettleTimer?.cancel();
@@ -122,15 +128,25 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     if (_gpsSub != null) return;
     final mode = scope.trackController.accuracyMode;
     _gpsSub = scope.gpsService.watchPosition(mode).listen((point) {
-      if (mounted) {
-        scope.mapController.updatePosition(point);
+      if (!mounted) return;
+      scope.mapController.updatePosition(point);
+      if (_followUser) {
+        _cameraAnimator.animateTo(
+          LatLng(point.lat, point.lng),
+          duration: const Duration(milliseconds: 450),
+        );
       }
     });
   }
 
-  Future<void> _centerOnGps(BuildContext context) async {
+  Future<void> _toggleFollowGps(BuildContext context) async {
+    if (_followUser) {
+      setState(() => _followUser = false);
+      return;
+    }
+
     final scope = AppScope.of(context);
-    setState(() => _isLocating = true);
+    setState(() => _followUser = true);
     try {
       await scope.gpsService.ensurePermission();
       if (!context.mounted) return;
@@ -147,8 +163,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       final fresh = await scope.gpsService.getCurrentPoint();
       if (!context.mounted) return;
       scope.mapController.updatePosition(fresh);
-      _cameraAnimator.animateTo(LatLng(fresh.lat, fresh.lng), zoom: 14.5);
+      if (_followUser) {
+        _cameraAnimator.animateTo(LatLng(fresh.lat, fresh.lng), zoom: 14.5);
+      }
     } on GpsPermissionException catch (e) {
+      if (mounted) setState(() => _followUser = false);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -160,14 +179,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         ),
       );
     } catch (_) {
+      if (mounted) setState(() => _followUser = false);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Position GPS indisponible')),
       );
-    } finally {
-      if (mounted) {
-        setState(() => _isLocating = false);
-      }
     }
   }
 
@@ -355,8 +371,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             const SizedBox(height: 10),
                             MapControlButton(
                               icon: Icons.my_location_rounded,
-                              isActive: _isLocating,
-                              onTap: () => _centerOnGps(context),
+                              isActive: _followUser,
+                              onTap: () => _toggleFollowGps(context),
                             ),
                           ],
                         ),
