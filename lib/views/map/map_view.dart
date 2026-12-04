@@ -235,10 +235,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 ),
                 children: <Widget>[
                   TileLayer(
-                    key: ValueKey<LayerType>(mapState.baseLayer),
                     tileProvider: _providerFor(
                       scope,
-                      mapState.baseLayer,
+                      LayerType.planIgn,
                       mapState.offlineOnly,
                     ),
                     maxNativeZoom: 17,
@@ -249,24 +248,44 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     ),
                     evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
-                  if (mapState.slopesLayer.isVisible)
-                    Opacity(
-                      opacity: mapState.slopesLayer.opacity,
-                      child: TileLayer(
-                        tileProvider: _providerFor(
-                          scope,
-                          LayerType.slopes,
-                          mapState.offlineOnly,
-                        ),
-                        maxNativeZoom: 16,
-                        panBuffer: 0,
-                        keepBuffer: 2,
-                        tileDisplay: const TileDisplay.instantaneous(),
-                        evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                  _AnimatedMapLayer(
+                    visible: mapState.baseLayer == LayerType.ortho,
+                    targetOpacity: 1.0,
+                    child: TileLayer(
+                      tileProvider: _providerFor(
+                        scope,
+                        LayerType.ortho,
+                        mapState.offlineOnly,
                       ),
+                      maxNativeZoom: 17,
+                      panBuffer: 0,
+                      keepBuffer: 3,
+                      tileDisplay: const TileDisplay.fadeIn(
+                        duration: Duration(milliseconds: 100),
+                      ),
+                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
-                  if (mapState.winterRoutesLayer.isVisible)
-                    TileLayer(
+                  ),
+                  _AnimatedMapLayer(
+                    visible: mapState.slopesLayer.isVisible,
+                    targetOpacity: mapState.slopesLayer.opacity,
+                    child: TileLayer(
+                      tileProvider: _providerFor(
+                        scope,
+                        LayerType.slopes,
+                        mapState.offlineOnly,
+                      ),
+                      maxNativeZoom: 16,
+                      panBuffer: 0,
+                      keepBuffer: 2,
+                      tileDisplay: const TileDisplay.instantaneous(),
+                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                    ),
+                  ),
+                  _AnimatedMapLayer(
+                    visible: mapState.winterRoutesLayer.isVisible,
+                    targetOpacity: mapState.winterRoutesLayer.opacity,
+                    child: TileLayer(
                       tileProvider: _providerFor(
                         scope,
                         LayerType.winterRoutes,
@@ -278,6 +297,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       tileDisplay: const TileDisplay.instantaneous(),
                       evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
+                  ),
                   if (activeTrack != null && activeTrack.points.length >= 2)
                     PolylineLayer(
                       polylines: <Polyline>[
@@ -368,6 +388,71 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
           );
         },
       ),
+    );
+  }
+}
+
+/// Anime l'apparition/disparition d'une couche cartographique puis la démonte
+/// après le fade-out pour ne déclencher aucune requête réseau lorsqu'elle est off.
+final class _AnimatedMapLayer extends StatefulWidget {
+  const _AnimatedMapLayer({
+    required this.visible,
+    required this.targetOpacity,
+    required this.child,
+  });
+
+  final bool visible;
+  final double targetOpacity;
+  final Widget child;
+
+  @override
+  State<_AnimatedMapLayer> createState() => _AnimatedMapLayerState();
+}
+
+final class _AnimatedMapLayerState extends State<_AnimatedMapLayer> {
+  late bool _mountedLayer;
+  late double _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _mountedLayer = widget.visible;
+    _opacity = widget.visible ? widget.targetOpacity : 0.0;
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnimatedMapLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible && !oldWidget.visible) {
+      _mountedLayer = true;
+      _opacity = 0.0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.visible) {
+          setState(() => _opacity = widget.targetOpacity);
+        }
+      });
+    } else if (!widget.visible && oldWidget.visible) {
+      _opacity = 0.0;
+    } else if (widget.visible &&
+        widget.targetOpacity != oldWidget.targetOpacity) {
+      _opacity = widget.targetOpacity;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_mountedLayer) return const SizedBox.shrink();
+
+    return AnimatedOpacity(
+      opacity: _opacity,
+      duration: const Duration(milliseconds: 280),
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      onEnd: () {
+        if (!widget.visible && mounted) {
+          setState(() => _mountedLayer = false);
+        }
+      },
+      child: widget.child,
     );
   }
 }

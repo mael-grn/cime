@@ -9,7 +9,7 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/slope_threshold.dart';
 
 /// Pilule flottante agrandie des filtres/couches 1-clic + légende des pentes intégrée.
-/// S'efface doucement pendant les déplacements sur la carte ([isHidden]).
+/// Anime chaque activation/désactivation (IGN/Sat, Pentes, opacité, Traces, Offline).
 final class FloatingLayersDock extends StatelessWidget {
   const FloatingLayersDock({
     super.key,
@@ -61,8 +61,10 @@ final class FloatingLayersDock extends StatelessWidget {
                   borderRadius: BorderRadius.circular(26),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                    child: AnimatedContainer(
+                      duration: _duration,
+                      curve: _curve,
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: const Color(0x9EFFFFFF),
                         borderRadius: BorderRadius.circular(26),
@@ -76,6 +78,7 @@ final class FloatingLayersDock extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
                                 _LayerPill(
+                                  contentKey: ValueKey<bool>(isOrtho),
                                   label: isOrtho ? 'Sat' : 'IGN',
                                   icon: isOrtho
                                       ? Icons.satellite_alt_rounded
@@ -99,17 +102,27 @@ final class FloatingLayersDock extends StatelessWidget {
                                     controller.toggleSlopes();
                                   },
                                 ),
-                                if (slopesOn) ...<Widget>[
-                                  const SizedBox(width: 6),
-                                  _LayerPill(
-                                    label: '$slopesPct%',
-                                    isActive: false,
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      _cycleSlopesOpacity();
-                                    },
-                                  ),
-                                ],
+                                AnimatedSize(
+                                  duration: _duration,
+                                  curve: _curve,
+                                  alignment: Alignment.centerLeft,
+                                  child: slopesOn
+                                      ? Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 6),
+                                          child: _LayerPill(
+                                            contentKey:
+                                                ValueKey<int>(slopesPct),
+                                            label: '$slopesPct%',
+                                            isActive: false,
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              _cycleSlopesOpacity();
+                                            },
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
                                 const SizedBox(width: 6),
                                 _LayerPill(
                                   label: 'Traces',
@@ -133,52 +146,65 @@ final class FloatingLayersDock extends StatelessWidget {
                               ],
                             ),
                           ),
-                          AnimatedSize(
-                            duration: _duration,
-                            curve: _curve,
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                top: 7,
-                                bottom: 1,
-                                left: 8,
-                                right: 8,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  if (slopesOn) ...<Widget>[
-                                    for (final t
-                                        in SlopeThreshold.values) ...<Widget>[
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: BoxDecoration(
-                                          color: t.color,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        t.label,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.inkBlack,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 9),
-                                    ],
-                                  ],
-                                  const Text(
-                                    IgnConfig.attribution,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0x990A0D14),
-                                    ),
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: 7,
+                              bottom: 1,
+                              left: 8,
+                              right: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                AnimatedSize(
+                                  duration: _duration,
+                                  curve: _curve,
+                                  alignment: Alignment.centerLeft,
+                                  child: slopesOn
+                                      ? AnimatedOpacity(
+                                          opacity: slopesOn ? 1.0 : 0.0,
+                                          duration: _duration,
+                                          curve: _curve,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              for (final t
+                                                  in SlopeThreshold.values)
+                                                ...<Widget>[
+                                                  Container(
+                                                    width: 8,
+                                                    height: 8,
+                                                    decoration: BoxDecoration(
+                                                      color: t.color,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    t.label,
+                                                    style: const TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: AppColors.inkBlack,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 9),
+                                                ],
+                                            ],
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                                const Text(
+                                  IgnConfig.attribution,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: Color(0x990A0D14),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -195,52 +221,93 @@ final class FloatingLayersDock extends StatelessWidget {
   }
 }
 
-final class _LayerPill extends StatelessWidget {
+final class _LayerPill extends StatefulWidget {
   const _LayerPill({
+    this.contentKey,
     this.label,
     this.icon,
     required this.isActive,
     required this.onTap,
   });
 
+  final Key? contentKey;
   final String? label;
   final IconData? icon;
   final bool isActive;
   final VoidCallback onTap;
 
   @override
+  State<_LayerPill> createState() => _LayerPillState();
+}
+
+final class _LayerPillState extends State<_LayerPill> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final fgColor = isActive ? AppColors.pureWhite : AppColors.inkBlack;
+    final fgColor = widget.isActive ? AppColors.pureWhite : AppColors.inkBlack;
+
+    final content = Row(
+      key: widget.contentKey,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (widget.icon != null) ...<Widget>[
+          Icon(widget.icon, size: 18, color: fgColor),
+          if (widget.label != null) const SizedBox(width: 6),
+        ],
+        if (widget.label != null)
+          Text(
+            widget.label ?? '',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: fgColor,
+            ),
+          ),
+      ],
+    );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-        height: 44,
-        padding: EdgeInsets.symmetric(horizontal: label != null ? 15 : 13),
-        decoration: BoxDecoration(
-          color: isActive ? AppColors.inkBlack : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            if (icon != null) ...<Widget>[
-              Icon(icon, size: 18, color: fgColor),
-              if (label != null) const SizedBox(width: 6),
-            ],
-            if (label != null)
-              Text(
-                label ?? '',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: fgColor,
-                ),
-              ),
-          ],
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onTap();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.91 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+          height: 44,
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.label != null ? 15 : 13,
+          ),
+          decoration: BoxDecoration(
+            color: widget.isActive ? AppColors.inkBlack : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+          ),
+          child: widget.contentKey != null
+              ? AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                  switchOutCurve: Curves.easeIn,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.88, end: 1.0)
+                            .animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: content,
+                )
+              : content,
         ),
       ),
     );
