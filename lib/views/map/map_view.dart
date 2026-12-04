@@ -367,52 +367,81 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     AppDimensions.screenMargin,
                     86,
                   ),
-                  child: Stack(
-                    children: <Widget>[
-                      Align(
-                        alignment: Alignment.topRight,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 60),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              MapControlButton(
-                                icon: Icons.navigation_rounded,
-                                isActive: _compassFollow,
-                                onTap: () => _toggleCompassFollow(context),
+                  child: ListenableBuilder(
+                    listenable: scope.navigationController,
+                    builder: (context, _) {
+                      final nav = scope.navigationController;
+                      final searchActive = nav.isSearchActive;
+
+                      return Stack(
+                        children: <Widget>[
+                          if (searchActive)
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onTap: () {
+                                  FocusScope.of(context).unfocus();
+                                  nav.setSearchActive(false);
+                                },
                               ),
-                              const SizedBox(height: 10),
-                              MapControlButton(
-                                icon: Icons.my_location_rounded,
-                                isActive: _followUser,
-                                onTap: () => _toggleFollowGps(context),
+                            ),
+                          Align(
+                            alignment: Alignment.topRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 68),
+                              child: IgnorePointer(
+                                ignoring: searchActive,
+                                child: AnimatedOpacity(
+                                  opacity: searchActive ? 0.0 : 1.0,
+                                  duration: const Duration(milliseconds: 240),
+                                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                  child: AnimatedScale(
+                                    scale: searchActive ? 0.88 : 1.0,
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        MapControlButton(
+                                          icon: Icons.navigation_rounded,
+                                          isActive: _compassFollow,
+                                          onTap: () =>
+                                              _toggleCompassFollow(context),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        MapControlButton(
+                                          icon: Icons.my_location_rounded,
+                                          isActive: _followUser,
+                                          onTap: () =>
+                                              _toggleFollowGps(context),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.topCenter,
-                        child: MapSearchBar(
-                          localTracks: scope.trackController.tracks,
-                          offlineOnly: mapState.offlineOnly,
-                          onPlaceSelected: _flyToPlace,
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.bottomCenter,
-                        child: ListenableBuilder(
-                          listenable: scope.navigationController,
-                          builder: (context, _) {
-                            return FloatingLayersDock(
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: MapSearchBar(
+                              localTracks: scope.trackController.tracks,
+                              offlineOnly: mapState.offlineOnly,
+                              isActive: searchActive,
+                              onActiveChanged: nav.setSearchActive,
+                              onPlaceSelected: _flyToPlace,
+                            ),
+                          ),
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: FloatingLayersDock(
                               controller: mapState,
-                              isHidden:
-                                  scope.navigationController.isMapInteracting,
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                              isHidden: nav.isMapInteracting || searchActive,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),

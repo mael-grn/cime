@@ -58,11 +58,26 @@ final class _AppShellViewState extends State<AppShellView> {
                   ),
                 Align(
                   alignment: Alignment.bottomCenter,
-                  child: PillNavBar(
-                    currentTab: nav.currentTab,
-                    isCompact:
-                        nav.currentTab == AppTab.map && nav.isMapInteracting,
-                    onSelect: nav.selectTab,
+                  child: IgnorePointer(
+                    ignoring: nav.isSearchActive,
+                    child: AnimatedOpacity(
+                      opacity: nav.isSearchActive ? 0.0 : 1.0,
+                      duration: _transitionDuration,
+                      curve: _transitionCurve,
+                      child: AnimatedSlide(
+                        offset: nav.isSearchActive
+                            ? const Offset(0, 0.35)
+                            : Offset.zero,
+                        duration: _transitionDuration,
+                        curve: _transitionCurve,
+                        child: PillNavBar(
+                          currentTab: nav.currentTab,
+                          isCompact: nav.currentTab == AppTab.map &&
+                              nav.isMapInteracting,
+                          onSelect: nav.selectTab,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],

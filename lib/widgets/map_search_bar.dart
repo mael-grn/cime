@@ -9,26 +9,33 @@ import 'package:cime/models/track.dart';
 import 'package:cime/services/geocoding_service.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Barre de recherche flottante en verre dépoli tout en haut de la carte.
+/// Barre de recherche agrandie (56px) avec panneau Frosted Glass bruité qui se
+/// déploie derrière et en dessous, et gestion propre du focus clavier (zéro curseur fantôme).
 final class MapSearchBar extends StatefulWidget {
   const MapSearchBar({
     super.key,
     required this.localTracks,
     required this.offlineOnly,
+    required this.isActive,
+    required this.onActiveChanged,
     required this.onPlaceSelected,
   });
 
   final List<Track> localTracks;
   final bool offlineOnly;
+  final bool isActive;
+  final ValueChanged<bool> onActiveChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
 
   @override
   State<MapSearchBar> createState() => _MapSearchBarState();
 }
 
-final class _MapSearchBarState extends State<MapSearchBar> {
-  static const Duration _duration = Duration(milliseconds: 240);
+final class _MapSearchBarState extends State<MapSearchBar>
+    with WidgetsBindingObserver {
+  static const Duration _duration = Duration(milliseconds: 280);
   static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const double _barHeight = 56.0;
 
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -36,9 +43,28 @@ final class _MapSearchBarState extends State<MapSearchBar> {
 
   Timer? _debounce;
   List<SearchPlace> _results = const <SearchPlace>[];
+  bool _isLoading = false;
+  bool _keyboardVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _focusNode.addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant MapSearchBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isActive && oldWidget.isActive && _focusNode.hasFocus) {
+      _focusNode.unfocus();
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _focusNode.removeListener(_onFocusChange);
     _debounce?.cancel();
     _textController.dispose();
     _focusNode.dispose();
@@ -46,21 +72,49 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     super.dispose();
   }
 
+  /// Retire automatiquement le focus quand le clavier système se ferme
+  /// (empêche la barre clignotante de rester bloquée sans clavier).
+  @override
+  void didChangeMetrics() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final bottomInset = views.first.viewInsets.bottom;
+    final isNowVisible = bottomInset > 0;
+    if (_keyboardVisible && !isNowVisible && _focusNode.hasFocus) {
+      _focusNode.unfocus();
+    }
+    _keyboardVisible = isNowVisible;
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus && !widget.isActive) {
+      widget.onActiveChanged(true);
+    }
+    if (mounted) setState(() {});
+  }
+
   void _onQueryChanged(String value) {
-    setState(() {});
     _debounce?.cancel();
-    if (value.trim().length < 2) {
-      setState(() => _results = const <SearchPlace>[]);
+    final trimmed = value.trim();
+    if (trimmed.length < 2) {
+      setState(() {
+        _isLoading = false;
+        _results = const <SearchPlace>[];
+      });
       return;
     }
+    setState(() => _isLoading = true);
     _debounce = Timer(const Duration(milliseconds: 280), () async {
       final matches = await _geocodingService.search(
-        value,
+        trimmed,
         localTracks: widget.localTracks,
         offlineOnly: widget.offlineOnly,
       );
       if (!mounted) return;
-      setState(() => _results = matches);
+      setState(() {
+        _isLoading = false;
+        _results = matches;
+      });
     });
   }
 
@@ -68,52 +122,115 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     HapticFeedback.selectionClick();
     _focusNode.unfocus();
     _textController.text = place.name;
-    setState(() => _results = const <SearchPlace>[]);
+    setState(() {
+      _isLoading = false;
+      _results = const <SearchPlace>[];
+    });
+    widget.onActiveChanged(false);
     widget.onPlaceSelected(place);
   }
 
-  void _clear() {
-    _textController.clear();
+  void _closeOrClear() {
+    HapticFeedback.selectionClick();
+    if (_textController.text.isNotEmpty) {
+      _textController.clear();
+      setState(() {
+        _isLoading = false;
+        _results = const <SearchPlace>[];
+      });
+      return;
+    }
     _focusNode.unfocus();
-    setState(() => _results = const <SearchPlace>[]);
+    widget.onActiveChanged(false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasText = _textController.text.isNotEmpty;
+    final isActive = widget.isActive;
+    final query = _textController.text.trim();
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return Stack(
+      alignment: Alignment.topCenter,
       children: <Widget>[
+        // Panneau Frosted Glass bruité qui se déploie derrière et en dessous de la barre
+        AnimatedOpacity(
+          opacity: isActive ? 1.0 : 0.0,
+          duration: _duration,
+          curve: _curve,
+          child: IgnorePointer(
+            ignoring: !isActive,
+            child: FrostedGlassSurface(
+              borderRadius: BorderRadius.circular(28),
+              topAlpha: 0x8F,
+              bottomAlpha: 0x6E,
+              child: AnimatedSize(
+                duration: _duration,
+                curve: _curve,
+                alignment: Alignment.topCenter,
+                child: isActive
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          18,
+                          _barHeight + 12,
+                          18,
+                          18,
+                        ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: _buildPanelContent(query),
+                        ),
+                      )
+                    : const SizedBox(
+                        width: double.infinity,
+                        height: _barHeight,
+                      ),
+              ),
+            ),
+          ),
+        ),
+        // Barre de recherche pilule agrandie au premier plan
         FrostedGlassSurface(
           borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           child: SizedBox(
-            height: 48,
+            height: _barHeight,
             child: Row(
               children: <Widget>[
-                const Icon(
-                  Icons.search_rounded,
-                  size: 20,
-                  color: AppColors.inkBlack,
+                GestureDetector(
+                  onTap: isActive
+                      ? () {
+                          _focusNode.unfocus();
+                          widget.onActiveChanged(false);
+                        }
+                      : null,
+                  behavior: HitTestBehavior.opaque,
+                  child: Icon(
+                    isActive ? Icons.arrow_back_rounded : Icons.search_rounded,
+                    size: 22,
+                    color: AppColors.inkBlack,
+                  ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
                     controller: _textController,
                     focusNode: _focusNode,
+                    showCursor: _focusNode.hasFocus,
+                    onTap: () {
+                      if (!isActive) widget.onActiveChanged(true);
+                    },
                     onChanged: _onQueryChanged,
                     textInputAction: TextInputAction.search,
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize: 16,
                       fontWeight: FontWeight.w500,
                       color: AppColors.inkBlack,
                     ),
-                    cursorColor: AppColors.inkBlack,
+                    cursorColor: AppColors.deepMidnightBlue,
                     decoration: const InputDecoration(
                       hintText: 'Sommet, col, station…',
                       hintStyle: TextStyle(
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w400,
                         color: Color(0x990A0D14),
                       ),
@@ -123,15 +240,15 @@ final class _MapSearchBarState extends State<MapSearchBar> {
                     ),
                   ),
                 ),
-                if (hasText)
+                if (isActive || _textController.text.isNotEmpty)
                   GestureDetector(
-                    onTap: _clear,
+                    onTap: _closeOrClear,
                     behavior: HitTestBehavior.opaque,
                     child: const Padding(
                       padding: EdgeInsets.only(left: 8),
                       child: Icon(
                         Icons.close_rounded,
-                        size: 18,
+                        size: 20,
                         color: AppColors.inkBlack,
                       ),
                     ),
@@ -140,41 +257,53 @@ final class _MapSearchBarState extends State<MapSearchBar> {
             ),
           ),
         ),
-        AnimatedSize(
-          duration: _duration,
-          curve: _curve,
-          alignment: Alignment.topCenter,
-          child: _results.isEmpty
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: FrostedGlassSurface(
-                    borderRadius: BorderRadius.circular(22),
-                    topAlpha: 0xCC,
-                    bottomAlpha: 0xB8,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          for (var i = 0; i < _results.length; i++) ...<Widget>[
-                            _ResultRow(
-                              place: _results[i],
-                              onTap: () => _selectPlace(_results[i]),
-                            ),
-                            if (i < _results.length - 1)
-                              const SizedBox(height: 12),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+      ],
+    );
+  }
+
+  Widget _buildPanelContent(String query) {
+    if (query.length < 2) {
+      return const Text(
+        'Tapez pour rechercher un sommet, un col ou une station',
+        style: TextStyle(
+          fontSize: 14,
+          color: Color(0xB30A0D14),
         ),
+      );
+    }
+
+    if (_isLoading) {
+      return const Text(
+        'Recherche en cours…',
+        style: TextStyle(
+          fontSize: 14,
+          color: Color(0xB30A0D14),
+        ),
+      );
+    }
+
+    if (_results.isEmpty) {
+      return Text(
+        widget.offlineOnly
+            ? 'Aucun résultat hors-ligne pour « $query »'
+            : 'Aucun résultat pour « $query »',
+        style: const TextStyle(
+          fontSize: 14,
+          color: Color(0xB30A0D14),
+        ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (var i = 0; i < _results.length; i++) ...<Widget>[
+          _ResultRow(
+            place: _results[i],
+            onTap: () => _selectPlace(_results[i]),
+          ),
+          if (i < _results.length - 1) const SizedBox(height: 14),
+        ],
       ],
     );
   }
@@ -195,8 +324,8 @@ final class _ResultRow extends StatelessWidget {
         children: <Widget>[
           Icon(
             place.isLocalTrack ? Icons.route_rounded : Icons.place_rounded,
-            size: 18,
-            color: AppColors.inkBlack,
+            size: 19,
+            color: AppColors.deepMidnightBlue,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -214,7 +343,10 @@ final class _ResultRow extends StatelessWidget {
                     place.subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.listSubtitle,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xA60A0D14),
+                    ),
                   ),
               ],
             ),
