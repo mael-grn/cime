@@ -8,7 +8,6 @@ import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/download_zone_sheet.dart';
-import 'package:cime/dialogs/safety_warning_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
@@ -358,11 +357,6 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               icon: Icons.my_location_rounded,
                               isActive: _isLocating,
                               onTap: () => _centerOnGps(context),
-                            ),
-                            const SizedBox(height: 10),
-                            MapControlButton(
-                              icon: Icons.shield_outlined,
-                              onTap: () => SafetyWarningDialog.show(context),
                             ),
                           ],
                         ),

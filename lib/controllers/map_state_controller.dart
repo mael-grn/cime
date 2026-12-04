@@ -20,7 +20,7 @@ final class MapStateController extends ChangeNotifier {
   );
 
   bool _offlineOnly = false;
-  bool _northLocked = true;
+  bool _northLocked = false;
   ElevationPoint? _currentPosition;
   Track? _activeTrack;
 
