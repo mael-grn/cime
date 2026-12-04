@@ -12,19 +12,30 @@ enum AppTab {
   final String label;
 }
 
-/// Contrôleur de l'onglet actif et de la direction de transition.
+/// Contrôleur de l'onglet actif, de la direction de transition et de l'état compact.
 final class NavigationController extends ChangeNotifier {
   AppTab _currentTab = AppTab.map;
   int _direction = 1;
+  bool _isMapInteracting = false;
 
   AppTab get currentTab => _currentTab;
   int get currentIndex => _currentTab.index;
   int get direction => _direction;
+  bool get isMapInteracting => _isMapInteracting;
 
   void selectTab(AppTab tab) {
     if (_currentTab == tab) return;
     _direction = tab.index > _currentTab.index ? 1 : -1;
     _currentTab = tab;
+    if (tab != AppTab.map) {
+      _isMapInteracting = false;
+    }
+    notifyListeners();
+  }
+
+  void setMapInteracting(bool interacting) {
+    if (_isMapInteracting == interacting) return;
+    _isMapInteracting = interacting;
     notifyListeners();
   }
 }

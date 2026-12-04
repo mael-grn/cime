@@ -8,12 +8,12 @@ import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/download_zone_sheet.dart';
-import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/safety_warning_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/utils/map_camera_animator.dart';
+import 'package:cime/widgets/floating_layers_dock.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/slope_legend_bar.dart';
 import 'package:cime/widgets/user_location_marker.dart';
@@ -33,6 +33,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       <(LayerType, bool), CachedIgnTileProvider>{};
 
   StreamSubscription<ElevationPoint>? _gpsSub;
+  Timer? _interactionSettleTimer;
   String? _lastCenteredTrackId;
   bool _isLocating = false;
 
@@ -68,10 +69,26 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _interactionSettleTimer?.cancel();
     _gpsSub?.cancel();
     _cameraAnimator.dispose();
     _flutterMapController.dispose();
     super.dispose();
+  }
+
+  void _handleMapEvent(MapEvent event) {
+    if (event.source == MapEventSource.mapController ||
+        event.source == MapEventSource.nonRotatedSizeChange) {
+      return;
+    }
+    final nav = AppScope.of(context).navigationController;
+    nav.setMapInteracting(true);
+    _interactionSettleTimer?.cancel();
+    _interactionSettleTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) {
+        nav.setMapInteracting(false);
+      }
+    });
   }
 
   Future<void> _initLocation({required bool flyOnFirstFix}) async {
@@ -210,6 +227,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   initialZoom: IgnConfig.defaultZoom,
                   minZoom: IgnConfig.minZoom,
                   maxZoom: IgnConfig.maxZoom,
+                  onMapEvent: _handleMapEvent,
                   interactionOptions: InteractionOptions(
                     flags: mapState.northLocked
                         ? InteractiveFlag.all & ~InteractiveFlag.rotate
@@ -292,23 +310,21 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     AppDimensions.screenMargin,
                     12,
                     AppDimensions.screenMargin,
-                    88,
+                    86,
                   ),
                   child: Stack(
                     children: <Widget>[
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: SlopeLegendBar(
+                          showSlopes: mapState.slopesLayer.isVisible,
+                        ),
+                      ),
                       Align(
                         alignment: Alignment.topRight,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            MapControlButton(
-                              icon: Icons.layers_rounded,
-                              onTap: () => LayerSelectorSheet.show(
-                                context,
-                                controller: mapState,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
                             MapControlButton(
                               icon: Icons.download_rounded,
                               onTap: () => _openDownloadSheet(context),
@@ -339,9 +355,16 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         ),
                       ),
                       Align(
-                        alignment: Alignment.bottomLeft,
-                        child: SlopeLegendBar(
-                          showSlopes: mapState.slopesLayer.isVisible,
+                        alignment: Alignment.bottomCenter,
+                        child: ListenableBuilder(
+                          listenable: scope.navigationController,
+                          builder: (context, _) {
+                            return FloatingLayersDock(
+                              controller: mapState,
+                              isHidden:
+                                  scope.navigationController.isMapInteracting,
+                            );
+                          },
                         ),
                       ),
                     ],

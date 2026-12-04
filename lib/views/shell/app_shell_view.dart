@@ -60,6 +60,8 @@ final class _AppShellViewState extends State<AppShellView> {
                   alignment: Alignment.bottomCenter,
                   child: PillNavBar(
                     currentTab: nav.currentTab,
+                    isCompact:
+                        nav.currentTab == AppTab.map && nav.isMapInteracting,
                     onSelect: nav.selectTab,
                   ),
                 ),

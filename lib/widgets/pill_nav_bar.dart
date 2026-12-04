@@ -6,19 +6,21 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 
 /// Barre de navigation flottante en forme de pilule (verre dépoli, 100 % flat).
-/// Affiche l'icône + le nom uniquement pour l'onglet actif avec animations fluides.
+/// Se réduit avec animation pendant les déplacements sur la carte ([isCompact]).
 final class PillNavBar extends StatelessWidget {
   const PillNavBar({
     super.key,
     required this.currentTab,
     required this.onSelect,
+    this.isCompact = false,
   });
 
   final AppTab currentTab;
   final ValueChanged<AppTab> onSelect;
+  final bool isCompact;
 
   static const Curve _springCurve = Cubic(0.22, 1.0, 0.36, 1.0);
-  static const Duration _duration = Duration(milliseconds: 360);
+  static const Duration _duration = Duration(milliseconds: 340);
 
   IconData _iconFor(AppTab tab) => switch (tab) {
         AppTab.map => Icons.map_rounded,
@@ -40,32 +42,48 @@ final class PillNavBar extends StatelessWidget {
         ),
         child: Center(
           heightFactor: 1.0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0x9EFFFFFF),
-                  borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    for (final tab in AppTab.values)
-                      _PillNavItem(
-                        icon: _iconFor(tab),
-                        label: tab.label,
-                        isSelected: tab == currentTab,
-                        duration: _duration,
-                        curve: _springCurve,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          onSelect(tab);
-                        },
+          child: AnimatedScale(
+            scale: isCompact ? 0.80 : 1.0,
+            alignment: Alignment.bottomCenter,
+            duration: _duration,
+            curve: _springCurve,
+            child: AnimatedOpacity(
+              opacity: isCompact ? 0.72 : 1.0,
+              duration: _duration,
+              curve: _springCurve,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: AnimatedContainer(
+                    duration: _duration,
+                    curve: _springCurve,
+                    padding: EdgeInsets.all(isCompact ? 5 : 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0x9EFFFFFF),
+                      borderRadius: BorderRadius.circular(
+                        AppDimensions.pillRadius,
                       ),
-                  ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        for (final tab in AppTab.values)
+                          _PillNavItem(
+                            icon: _iconFor(tab),
+                            label: tab.label,
+                            isSelected: tab == currentTab,
+                            isCompact: isCompact,
+                            duration: _duration,
+                            curve: _springCurve,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              onSelect(tab);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -81,6 +99,7 @@ final class _PillNavItem extends StatefulWidget {
     required this.icon,
     required this.label,
     required this.isSelected,
+    required this.isCompact,
     required this.duration,
     required this.curve,
     required this.onTap,
@@ -89,6 +108,7 @@ final class _PillNavItem extends StatefulWidget {
   final IconData icon;
   final String label;
   final bool isSelected;
+  final bool isCompact;
   final Duration duration;
   final Curve curve;
   final VoidCallback onTap;
@@ -102,6 +122,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
 
   @override
   Widget build(BuildContext context) {
+    final showLabel = widget.isSelected && !widget.isCompact;
     final fgColor =
         widget.isSelected ? AppColors.pureWhite : const Color(0xB30A0D14);
 
@@ -120,9 +141,9 @@ final class _PillNavItemState extends State<_PillNavItem> {
         child: AnimatedContainer(
           duration: widget.duration,
           curve: widget.curve,
-          height: 54,
+          height: widget.isCompact ? 42 : 54,
           padding: EdgeInsets.symmetric(
-            horizontal: widget.isSelected ? 22 : 18,
+            horizontal: showLabel ? 22 : (widget.isCompact ? 14 : 18),
           ),
           decoration: BoxDecoration(
             color: widget.isSelected ? AppColors.inkBlack : Colors.transparent,
@@ -135,17 +156,21 @@ final class _PillNavItemState extends State<_PillNavItem> {
                 scale: widget.isSelected ? 1.05 : 0.95,
                 duration: widget.duration,
                 curve: widget.curve,
-                child: Icon(widget.icon, size: 23, color: fgColor),
+                child: Icon(
+                  widget.icon,
+                  size: widget.isCompact ? 20 : 23,
+                  color: fgColor,
+                ),
               ),
               AnimatedSize(
                 duration: widget.duration,
                 curve: widget.curve,
                 alignment: Alignment.centerLeft,
-                child: widget.isSelected
+                child: showLabel
                     ? Padding(
                         padding: const EdgeInsets.only(left: 10),
                         child: AnimatedOpacity(
-                          opacity: widget.isSelected ? 1.0 : 0.0,
+                          opacity: showLabel ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOut,
                           child: Text(
