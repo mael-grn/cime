@@ -36,7 +36,7 @@ final class PillNavBar extends StatelessWidget {
           AppDimensions.screenMargin,
           0,
           AppDimensions.screenMargin,
-          12,
+          4,
         ),
         child: Center(
           heightFactor: 1.0,
@@ -47,7 +47,7 @@ final class PillNavBar extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0xE6070B12),
+                  color: const Color(0xEBFFFFFF),
                   borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
                 ),
                 child: Row(
@@ -103,7 +103,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
   @override
   Widget build(BuildContext context) {
     final fgColor =
-        widget.isSelected ? AppColors.inkBlack : const Color(0xB8FFFFFF);
+        widget.isSelected ? AppColors.pureWhite : const Color(0xB30A0D14);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -125,7 +125,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
             horizontal: widget.isSelected ? 18 : 14,
           ),
           decoration: BoxDecoration(
-            color: widget.isSelected ? AppColors.pureWhite : Colors.transparent,
+            color: widget.isSelected ? AppColors.inkBlack : Colors.transparent,
             borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
           ),
           child: Row(
@@ -155,7 +155,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               letterSpacing: -0.1,
-                              color: AppColors.inkBlack,
+                              color: AppColors.pureWhite,
                             ),
                           ),
                         ),
