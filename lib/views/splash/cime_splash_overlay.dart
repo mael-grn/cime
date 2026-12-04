@@ -6,9 +6,9 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Animation d'ouverture cinématique Cîme :
-/// - Découpage 3 plans parallaxe (sommets lointains, crête centrale, premier plan sapins)
-/// - Zoom en profondeur avec flou de profondeur de champ sur le premier plan
-/// - Transition finale floutée + bruitée révélant la carte déjà chargée dessous
+/// - Précharge d'abord les 4 plans PNG en mémoire GPU avant de démarrer l'horloge
+///   (garantit 100 % des 2.4 s visibles, zéro frame sautée au cold-start)
+/// - Parallaxe 3 plans + zoom en profondeur + transition finale flou/bruit
 final class CimeSplashOverlay extends StatefulWidget {
   const CimeSplashOverlay({
     super.key,
@@ -23,32 +23,55 @@ final class CimeSplashOverlay extends StatefulWidget {
 
 final class _CimeSplashOverlayState extends State<CimeSplashOverlay>
     with SingleTickerProviderStateMixin {
+  static const List<String> _assets = <String>[
+    'assets/images/splash_full.png',
+    'assets/images/splash_far.png',
+    'assets/images/splash_mid.png',
+    'assets/images/splash_near.png',
+  ];
+
   late final AnimationController _controller;
   ui.Image? _noiseImage;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2250),
+      duration: const Duration(milliseconds: 2400),
     );
-
-    final cached = NoiseTextureCache.cached;
-    if (cached != null) {
-      _noiseImage = cached;
-    } else {
-      NoiseTextureCache.load().then((img) {
-        if (mounted) setState(() => _noiseImage = img);
-      });
-    }
-
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
         widget.onFinished();
       }
     });
-    _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      _precacheAndStart();
+    }
+  }
+
+  Future<void> _precacheAndStart() async {
+    final noiseFuture = NoiseTextureCache.load();
+    await Future.wait<void>(<Future<void>>[
+      for (final path in _assets) precacheImage(AssetImage(path), context),
+    ]);
+    final noise = await noiseFuture;
+    if (!mounted) return;
+    setState(() => _noiseImage = noise);
+
+    // Démarre l'animation uniquement une fois tous les plans décodés en GPU
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _controller.forward();
+      }
+    });
   }
 
   @override
@@ -64,20 +87,15 @@ final class _CimeSplashOverlayState extends State<CimeSplashOverlay>
       builder: (context, _) {
         final t = _controller.value;
 
-        // Apparition douce (0.0 -> 0.28)
-        final enterT = Curves.easeOutCubic.transform((t / 0.28).clamp(0.0, 1.0));
-        // Zoom parallaxe continu (0.0 -> 0.88)
-        final zoomT = const Cubic(0.22, 0.0, 0.28, 1.0)
+        final enterT = Curves.easeOutCubic.transform((t / 0.26).clamp(0.0, 1.0));
+        final zoomT = const Cubic(0.22, 0.0, 0.25, 1.0)
             .transform((t / 0.88).clamp(0.0, 1.0));
-        // Transition flou + bruit + sortie (0.62 -> 1.0)
         final exitT = const Cubic(0.4, 0.0, 0.2, 1.0)
-            .transform(((t - 0.62) / 0.38).clamp(0.0, 1.0));
+            .transform(((t - 0.64) / 0.36).clamp(0.0, 1.0));
 
         final overlayOpacity = (1.0 - exitT).clamp(0.0, 1.0);
         final exitBlur = exitT * 18.0;
         final noiseBell = math.sin(exitT * math.pi);
-
-        // Profondeur de champ : le premier plan se floute légèrement en se rapprochant
         final nearDofBlur = (zoomT * 4.5).clamp(0.0, 4.5);
 
         return IgnorePointer(
@@ -88,28 +106,24 @@ final class _CimeSplashOverlayState extends State<CimeSplashOverlay>
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  // Plan 0 : base douce pour éviter toute couture
                   _ParallaxPlane(
                     assetPath: 'assets/images/splash_full.png',
                     scale: 1.0 + zoomT * 0.12,
                     offset: Offset(0, -zoomT * 6),
                     opacity: enterT * 0.85,
                   ),
-                  // Plan 1 : sommets lointains (lent)
                   _ParallaxPlane(
                     assetPath: 'assets/images/splash_far.png',
                     scale: 1.0 + zoomT * 0.16,
                     offset: Offset(-zoomT * 6, -zoomT * 12),
                     opacity: enterT,
                   ),
-                  // Plan 2 : crête centrale enneigée (vitesse moyenne)
                   _ParallaxPlane(
                     assetPath: 'assets/images/splash_mid.png',
                     scale: 1.02 + zoomT * 0.36,
                     offset: Offset(zoomT * 14, zoomT * 10),
                     opacity: enterT,
                   ),
-                  // Plan 3 : premier plan sapins + ombre (zoom rapide + profondeur de champ)
                   _ParallaxPlane(
                     assetPath: 'assets/images/splash_near.png',
                     scale: 1.05 + zoomT * 0.72,
@@ -117,7 +131,6 @@ final class _CimeSplashOverlayState extends State<CimeSplashOverlay>
                     opacity: enterT,
                     blurSigma: nearDofBlur,
                   ),
-                  // Titre minimaliste Cîme dans le ciel blanc
                   Positioned(
                     top: MediaQuery.sizeOf(context).height * 0.16,
                     left: 0,
@@ -139,7 +152,6 @@ final class _CimeSplashOverlayState extends State<CimeSplashOverlay>
                       ),
                     ),
                   ),
-                  // Transition finale flou + bruit givré
                   if (exitBlur > 0.2)
                     BackdropFilter(
                       filter: ui.ImageFilter.blur(
