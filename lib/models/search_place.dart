@@ -1,0 +1,50 @@
+/// Résultat immuable de recherche géographique (IGN Géoplateforme ou trace locale).
+final class SearchPlace {
+  const SearchPlace({
+    required this.name,
+    required this.subtitle,
+    required this.lat,
+    required this.lng,
+    this.isLocalTrack = false,
+  });
+
+  final String name;
+  final String subtitle;
+  final double lat;
+  final double lng;
+  final bool isLocalTrack;
+
+  static SearchPlace? tryFromIgnJson(Object? raw) {
+    if (raw is! Map<Object?, Object?>) return null;
+    final x = raw['x'];
+    final y = raw['y'];
+    if (x is! num || y is! num) return null;
+
+    final fulltext = raw['fulltext'] as String?;
+    final city = raw['city'] as String?;
+    final kind = raw['kind'] as String?;
+    final names = raw['names'];
+    final firstName =
+        names is List<Object?> && names.isNotEmpty && names.first is String
+            ? names.first as String
+            : null;
+
+    final title = (firstName ?? fulltext ?? city ?? '').trim();
+    if (title.isEmpty) return null;
+
+    final subtitleParts = <String>[
+      if (kind != null && kind.isNotEmpty) kind,
+      if (city != null && city.isNotEmpty && city != title) city,
+    ];
+    final subtitle = subtitleParts.isNotEmpty
+        ? subtitleParts.join(' · ')
+        : (fulltext ?? '');
+
+    return SearchPlace(
+      name: title,
+      subtitle: subtitle,
+      lat: y.toDouble(),
+      lng: x.toDouble(),
+    );
+  }
+}

@@ -7,13 +7,14 @@ import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
-import 'package:cime/dialogs/download_zone_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
+import 'package:cime/models/search_place.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/widgets/floating_layers_dock.dart';
 import 'package:cime/widgets/map_control_button.dart';
+import 'package:cime/widgets/map_search_bar.dart';
 import 'package:cime/widgets/user_location_marker.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
@@ -215,17 +216,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     }
   }
 
-  void _openDownloadSheet(BuildContext context) {
-    final scope = AppScope.of(context);
-    final bounds = _flutterMapController.camera.visibleBounds;
-    DownloadZoneSheet.show(
-      context,
-      controller: scope.offlineController,
-      minLat: bounds.south,
-      maxLat: bounds.north,
-      minLng: bounds.west,
-      maxLng: bounds.east,
-    );
+  void _flyToPlace(SearchPlace place) {
+    if (_followUser) {
+      setState(() => _followUser = false);
+    }
+    _cameraAnimator.animateTo(LatLng(place.lat, place.lng), zoom: 14.0);
   }
 
   void _syncCameraToSelectedTrack(AppScope scope) {
@@ -376,26 +371,32 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     children: <Widget>[
                       Align(
                         alignment: Alignment.topRight,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            MapControlButton(
-                              icon: Icons.download_rounded,
-                              onTap: () => _openDownloadSheet(context),
-                            ),
-                            const SizedBox(height: 10),
-                            MapControlButton(
-                              icon: Icons.navigation_rounded,
-                              isActive: _compassFollow,
-                              onTap: () => _toggleCompassFollow(context),
-                            ),
-                            const SizedBox(height: 10),
-                            MapControlButton(
-                              icon: Icons.my_location_rounded,
-                              isActive: _followUser,
-                              onTap: () => _toggleFollowGps(context),
-                            ),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 60),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              MapControlButton(
+                                icon: Icons.navigation_rounded,
+                                isActive: _compassFollow,
+                                onTap: () => _toggleCompassFollow(context),
+                              ),
+                              const SizedBox(height: 10),
+                              MapControlButton(
+                                icon: Icons.my_location_rounded,
+                                isActive: _followUser,
+                                onTap: () => _toggleFollowGps(context),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: MapSearchBar(
+                          localTracks: scope.trackController.tracks,
+                          offlineOnly: mapState.offlineOnly,
+                          onPlaceSelected: _flyToPlace,
                         ),
                       ),
                       Align(
