@@ -19,6 +19,10 @@ final class TileDownloadException extends CimeException {
   final int? statusCode;
 }
 
+final class TileCancelledException extends CimeException {
+  const TileCancelledException() : super('Tuile annulée hors écran');
+}
+
 final class GpxParseException extends CimeException {
   const GpxParseException(super.message, [super.cause]);
 }

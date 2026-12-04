@@ -121,6 +121,10 @@ final class _CachedTileImageProvider
           cancelLoading: cancelLoading,
         );
         cacheService.queueTileSave(layer.id, z, x, y, bytes);
+      } on TileCancelledException {
+        // Tuile déjà sortie de l'écran : on évince d'ImageCache et on termine silencieusement.
+        PaintingBinding.instance.imageCache.evict(key);
+        return _decodeBytes(decode, _transparentPng);
       } on TileDownloadException catch (e) {
         // Pour un overlay (pentes/traces), HTTP 400/404 signifie "aucune donnée ici".
         if (layer.isOverlay && (e.statusCode == 400 || e.statusCode == 404)) {

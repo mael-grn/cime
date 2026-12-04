@@ -56,9 +56,7 @@ final class HttpTileClient {
     cancelLoading?.then((_) {
       job.isCancelled = true;
       if (_queue.remove(job) && !job.completer.isCompleted) {
-        job.completer.completeError(
-          const TileDownloadException('Tuile annulée hors écran'),
-        );
+        job.completer.completeError(const TileCancelledException());
       }
     });
 
@@ -73,9 +71,7 @@ final class HttpTileClient {
       final job = _queue.removeLast();
       if (job.isCancelled) {
         if (!job.completer.isCompleted) {
-          job.completer.completeError(
-            const TileDownloadException('Tuile annulée hors écran'),
-          );
+          job.completer.completeError(const TileCancelledException());
         }
         continue;
       }
@@ -104,7 +100,7 @@ final class HttpTileClient {
 
     for (var attempt = 0; attempt <= backoffMs.length; attempt++) {
       if (job.isCancelled) {
-        throw const TileDownloadException('Tuile annulée hors écran');
+        throw const TileCancelledException();
       }
       try {
         final response = await _client
