@@ -6,6 +6,7 @@ abstract final class AppColors {
   // Surfaces & Bases
   static const Color obsidianBlack = Color(0xFF070B12);
   static const Color pureWhite = Color(0xFFFFFFFF);
+  static const Color snowWhite = Color(0xFFF6F9FD);
   static const Color surfaceFrostedLight = Color(0xCCFFFFFF);
   static const Color surfaceFrostedCard = Color(0xD9FFFFFF);
   static const Color surfaceDarkTranslucent = Color(0x1FFFFFFF);

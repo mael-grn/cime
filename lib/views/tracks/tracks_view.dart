@@ -8,11 +8,10 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/dark_search_bar.dart';
-import 'package:cime/widgets/frosted_mesh_background.dart';
+import 'package:cime/widgets/page_bottom_artwork.dart';
 import 'package:cime/widgets/track_list_item.dart';
 
-/// Vue des itinéraires ski de randonnée, recherche, import/export GPX et record live.
+/// Vue des itinéraires sur fond blanc légèrement bleuté avec `bg_1.png` en bas.
 final class TracksView extends StatelessWidget {
   const TracksView({super.key});
 
@@ -57,127 +56,201 @@ final class TracksView extends StatelessWidget {
     final scope = AppScope.of(context);
     final controller = scope.trackController;
 
-    return FrostedMeshBackground(
-      child: SafeArea(
-        bottom: false,
-        child: ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) {
-            final tracks = controller.tracks;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDimensions.screenMargin,
-                    12,
-                    AppDimensions.screenMargin,
-                    0,
-                  ),
-                  child: DarkSearchBar(onChanged: controller.setSearchQuery),
-                ),
-                const SizedBox(height: 20),
-                Padding(
-                  padding: AppDimensions.horizontalScreenPadding,
-                  child: Text(
-                    GeoUtils.formatElevation(
-                      controller.totalSeasonElevationGain,
-                    ),
-                    style: AppTypography.heroNumber,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Padding(
-                  padding: AppDimensions.horizontalScreenPadding,
-                  child: Row(
+    return ColoredBox(
+      color: AppColors.snowWhite,
+      child: Column(
+        children: <Widget>[
+          Expanded(
+            child: SafeArea(
+              bottom: false,
+              child: ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) {
+                  final tracks = controller.tracks;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => _importGpx(context),
-                          child: const Text('IMPORT GPX'),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppDimensions.screenMargin,
+                          16,
+                          AppDimensions.screenMargin,
+                          0,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: <Widget>[
+                            const Text(
+                              'Traces',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.5,
+                                color: AppColors.deepMidnightBlue,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              GeoUtils.formatElevation(
+                                controller.totalSeasonElevationGain,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.electricCobalt,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: AppDimensions.horizontalScreenPadding,
+                        child: _LightSearchField(
+                          onChanged: controller.setSearchQuery,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Padding(
+                        padding: AppDimensions.horizontalScreenPadding,
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.deepMidnightBlue,
+                                  foregroundColor: AppColors.pureWhite,
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                onPressed: () => _importGpx(context),
+                                child: const Text('IMPORT GPX'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: controller.isRecording
+                                      ? AppColors.slope40
+                                      : const Color(0xFFE7EEF7),
+                                  foregroundColor: controller.isRecording
+                                      ? AppColors.pureWhite
+                                      : AppColors.deepMidnightBlue,
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                onPressed: () => _toggleRecording(context),
+                                child: Text(
+                                  controller.isRecording ? 'STOP' : 'RECORD',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: controller.isRecording
-                                ? AppColors.slope40
-                                : AppColors.surfaceDarkTranslucent,
-                            foregroundColor: AppColors.pureWhite,
+                        child: ListView.separated(
+                          key: const PageStorageKey<String>('tracks_list'),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppDimensions.screenMargin,
+                            6,
+                            AppDimensions.screenMargin,
+                            16,
                           ),
-                          onPressed: () => _toggleRecording(context),
-                          child: Text(
-                            controller.isRecording ? 'STOP' : 'RECORD',
+                          itemCount: tracks.length,
+                          separatorBuilder: (_, _) => const SizedBox(
+                            height: AppDimensions.listItemGap,
                           ),
+                          itemBuilder: (context, index) {
+                            final track = tracks[index];
+                            return Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: TrackListItem(
+                                    track: track,
+                                    onTap: () {
+                                      scope.mapController.selectTrack(track);
+                                      scope.navigationController.selectTab(
+                                        AppTab.map,
+                                      );
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.ios_share_rounded,
+                                    size: 18,
+                                    color: AppColors.neutralGray,
+                                  ),
+                                  onPressed: () async {
+                                    final xml = controller.exportTrackGpx(track);
+                                    await FilePicker.saveFile(
+                                      dialogTitle: 'Exporter GPX',
+                                      fileName: '${track.name}.gpx',
+                                      bytes: utf8.encode(xml),
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: AppDimensions.sectionGap),
-                Expanded(
-                  child: Container(
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: AppColors.pureWhite,
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(AppDimensions.sheetTopRadius),
-                      ),
-                    ),
-                    child: ListView.separated(
-                      key: const PageStorageKey<String>('tracks_list'),
-                      padding: const EdgeInsets.fromLTRB(
-                        AppDimensions.screenMargin,
-                        24,
-                        AppDimensions.screenMargin,
-                        108,
-                      ),
-                      itemCount: tracks.length,
-                      separatorBuilder: (_, _) => const SizedBox(
-                        height: AppDimensions.listItemGap,
-                      ),
-                      itemBuilder: (context, index) {
-                        final track = tracks[index];
-                        return Row(
-                          children: <Widget>[
-                            Expanded(
-                              child: TrackListItem(
-                                track: track,
-                                onTap: () {
-                                  scope.mapController.selectTrack(track);
-                                  scope.navigationController.selectTab(
-                                    AppTab.map,
-                                  );
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.ios_share_rounded,
-                                size: 18,
-                                color: AppColors.neutralGray,
-                              ),
-                              onPressed: () async {
-                                final xml = controller.exportTrackGpx(track);
-                                await FilePicker.saveFile(
-                                  dialogTitle: 'Exporter GPX',
-                                  fileName: '${track.name}.gpx',
-                                  bytes: utf8.encode(xml),
-                                );
-                              },
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+                  );
+                },
+              ),
+            ),
+          ),
+          const PageBottomArtwork(
+            tab: AppTab.tracks,
+            assetPath: 'assets/images/bg_1.png',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _LightSearchField extends StatelessWidget {
+  const _LightSearchField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEBF1F8),
+        borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.search_rounded,
+            size: 18,
+            color: AppColors.neutralGray,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              onChanged: onChanged,
+              style: AppTypography.listTitle,
+              cursorColor: AppColors.deepMidnightBlue,
+              decoration: const InputDecoration(
+                hintText: 'Rechercher une trace',
+                hintStyle: AppTypography.listSubtitle,
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
