@@ -126,6 +126,7 @@ final class TracksView extends StatelessWidget {
                       ),
                     ),
                     child: ListView.separated(
+                      key: const PageStorageKey<String>('tracks_list'),
                       padding: const EdgeInsets.fromLTRB(
                         AppDimensions.screenMargin,
                         24,

@@ -45,6 +45,7 @@ final class SettingsView extends StatelessWidget {
                   listenable: trackController,
                   builder: (context, _) {
                     return ListView(
+                      key: const PageStorageKey<String>('settings_list'),
                       padding: const EdgeInsets.fromLTRB(
                         AppDimensions.screenMargin,
                         24,

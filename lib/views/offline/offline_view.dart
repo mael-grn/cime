@@ -79,6 +79,7 @@ final class _OfflineViewState extends State<OfflineView> {
                       ),
                     ),
                     child: ListView(
+                      key: const PageStorageKey<String>('offline_list'),
                       padding: const EdgeInsets.fromLTRB(
                         AppDimensions.screenMargin,
                         24,

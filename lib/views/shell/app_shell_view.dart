@@ -9,12 +9,28 @@ import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 
 /// Shell principal regroupant toutes les pages sous la barre pilule flottante.
-/// Garde MapView monté en permanence pour éviter tout rechargement de tuiles.
-final class AppShellView extends StatelessWidget {
+/// Garde toutes les vues montées en mémoire pour préserver 100 % du contexte
+/// (carte, recherche, scroll, formulaires) entre chaque changement d'onglet.
+final class AppShellView extends StatefulWidget {
   const AppShellView({super.key});
 
-  static const Duration _transitionDuration = Duration(milliseconds: 340);
+  @override
+  State<AppShellView> createState() => _AppShellViewState();
+}
+
+final class _AppShellViewState extends State<AppShellView> {
+  static const Duration _transitionDuration = Duration(milliseconds: 300);
   static const Curve _transitionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  final PageStorageBucket _bucket = PageStorageBucket();
+
+  // Instances conservées à l'identique pour garantir la persistance du State.
+  static const List<Widget> _pages = <Widget>[
+    MapView(key: ValueKey<AppTab>(AppTab.map)),
+    TracksView(key: ValueKey<AppTab>(AppTab.tracks)),
+    OfflineView(key: ValueKey<AppTab>(AppTab.offline)),
+    SettingsView(key: ValueKey<AppTab>(AppTab.settings)),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -22,56 +38,35 @@ final class AppShellView extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.obsidianBlack,
-      body: ListenableBuilder(
-        listenable: nav,
-        builder: (context, _) {
-          final activeIndex = nav.currentIndex;
-          final dir = nav.direction;
+      body: PageStorage(
+        bucket: _bucket,
+        child: ListenableBuilder(
+          listenable: nav,
+          builder: (context, _) {
+            final activeIndex = nav.currentIndex;
+            final dir = nav.direction;
 
-          return Stack(
-            children: <Widget>[
-              _AnimatedTabSlot(
-                isActive: activeIndex == AppTab.map.index,
-                direction: dir,
-                keepTickersAlive: true,
-                duration: _transitionDuration,
-                curve: _transitionCurve,
-                child: const MapView(),
-              ),
-              _AnimatedTabSlot(
-                isActive: activeIndex == AppTab.tracks.index,
-                direction: dir,
-                keepTickersAlive: false,
-                duration: _transitionDuration,
-                curve: _transitionCurve,
-                child: const TracksView(),
-              ),
-              _AnimatedTabSlot(
-                isActive: activeIndex == AppTab.offline.index,
-                direction: dir,
-                keepTickersAlive: false,
-                duration: _transitionDuration,
-                curve: _transitionCurve,
-                child: const OfflineView(),
-              ),
-              _AnimatedTabSlot(
-                isActive: activeIndex == AppTab.settings.index,
-                direction: dir,
-                keepTickersAlive: false,
-                duration: _transitionDuration,
-                curve: _transitionCurve,
-                child: const SettingsView(),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: PillNavBar(
-                  currentTab: nav.currentTab,
-                  onSelect: nav.selectTab,
+            return Stack(
+              children: <Widget>[
+                for (var i = 0; i < _pages.length; i++)
+                  _AnimatedTabSlot(
+                    isActive: activeIndex == i,
+                    direction: dir,
+                    duration: _transitionDuration,
+                    curve: _transitionCurve,
+                    child: _pages[i],
+                  ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: PillNavBar(
+                    currentTab: nav.currentTab,
+                    onSelect: nav.selectTab,
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -81,7 +76,6 @@ final class _AnimatedTabSlot extends StatelessWidget {
   const _AnimatedTabSlot({
     required this.isActive,
     required this.direction,
-    required this.keepTickersAlive,
     required this.duration,
     required this.curve,
     required this.child,
@@ -89,33 +83,29 @@ final class _AnimatedTabSlot extends StatelessWidget {
 
   final bool isActive;
   final int direction;
-  final bool keepTickersAlive;
   final Duration duration;
   final Curve curve;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final inactiveOffset = Offset(-0.03 * direction, 0);
+    final inactiveOffset = Offset(-0.025 * direction, 0);
 
     return IgnorePointer(
       ignoring: !isActive,
-      child: TickerMode(
-        enabled: isActive || keepTickersAlive,
-        child: AnimatedOpacity(
-          opacity: isActive ? 1.0 : 0.0,
+      child: AnimatedOpacity(
+        opacity: isActive ? 1.0 : 0.0,
+        duration: duration,
+        curve: curve,
+        child: AnimatedScale(
+          scale: isActive ? 1.0 : 0.975,
           duration: duration,
           curve: curve,
-          child: AnimatedScale(
-            scale: isActive ? 1.0 : 0.975,
+          child: AnimatedSlide(
+            offset: isActive ? Offset.zero : inactiveOffset,
             duration: duration,
             curve: curve,
-            child: AnimatedSlide(
-              offset: isActive ? Offset.zero : inactiveOffset,
-              duration: duration,
-              curve: curve,
-              child: child,
-            ),
+            child: child,
           ),
         ),
       ),
