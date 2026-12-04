@@ -1,19 +1,21 @@
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
-/// Surface verre dépoli (Frosted Glass) réutilisable :
-/// - Flou modéré (`sigma 12`) pour garder la transparence du fond
-/// - Dégradé translucide léger + liseré spéculaire subtil + micro-grain givré
-final class FrostedGlassSurface extends StatelessWidget {
+/// Surface verre dépoli (Frosted Glass) avec flou léger (`sigma 12`),
+/// reflet spéculaire et texture de bruit pixel par pixel répétée côté GPU.
+final class FrostedGlassSurface extends StatefulWidget {
   const FrostedGlassSurface({
     super.key,
     required this.borderRadius,
     required this.child,
     this.padding,
-    this.topAlpha = 0x78,
-    this.bottomAlpha = 0x52,
+    this.topAlpha = 0x76,
+    this.bottomAlpha = 0x4E,
     this.blurSigma = 12.0,
+    this.noiseOpacity = 0.085,
   });
 
   final BorderRadius borderRadius;
@@ -22,25 +24,54 @@ final class FrostedGlassSurface extends StatelessWidget {
   final int topAlpha;
   final int bottomAlpha;
   final double blurSigma;
+  final double noiseOpacity;
+
+  @override
+  State<FrostedGlassSurface> createState() => _FrostedGlassSurfaceState();
+}
+
+final class _FrostedGlassSurfaceState extends State<FrostedGlassSurface> {
+  ui.Image? _noiseImage;
+
+  @override
+  void initState() {
+    super.initState();
+    final cached = _NoiseTextureCache.cached;
+    if (cached != null) {
+      _noiseImage = cached;
+    } else {
+      _NoiseTextureCache.load().then((img) {
+        if (mounted) {
+          setState(() => _noiseImage = img);
+        }
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: borderRadius,
+      borderRadius: widget.borderRadius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        filter: ui.ImageFilter.blur(
+          sigmaX: widget.blurSigma,
+          sigmaY: widget.blurSigma,
+        ),
         child: CustomPaint(
-          painter: const _FrostGrainPainter(),
+          painter: _NoiseOverlayPainter(
+            image: _noiseImage,
+            opacity: widget.noiseOpacity,
+          ),
           child: Container(
-            padding: padding,
+            padding: widget.padding,
             decoration: BoxDecoration(
-              borderRadius: borderRadius,
+              borderRadius: widget.borderRadius,
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: <Color>[
-                  Color.fromARGB(topAlpha, 255, 255, 255),
-                  Color.fromARGB(bottomAlpha, 255, 255, 255),
+                  Color.fromARGB(widget.topAlpha, 255, 255, 255),
+                  Color.fromARGB(widget.bottomAlpha, 255, 255, 255),
                 ],
               ),
               border: Border.all(
@@ -48,7 +79,7 @@ final class FrostedGlassSurface extends StatelessWidget {
                 width: 0.85,
               ),
             ),
-            child: child,
+            child: widget.child,
           ),
         ),
       ),
@@ -56,35 +87,82 @@ final class FrostedGlassSurface extends StatelessWidget {
   }
 }
 
-/// Texture de micro-grain givré déterministe (très légère, ~3.5 % d'opacité).
-final class _FrostGrainPainter extends CustomPainter {
-  const _FrostGrainPainter();
+/// Génère une seule fois une tuile de bruit monochrome 64×64 partagée en GPU.
+abstract final class _NoiseTextureCache {
+  static const int _size = 64;
+  static ui.Image? cached;
+  static Future<ui.Image>? _loading;
 
-  static final List<Offset> _points = _generateNormalizedPoints();
-
-  static List<Offset> _generateNormalizedPoints() {
-    final rng = math.Random(42);
-    return List<Offset>.generate(
-      140,
-      (_) => Offset(rng.nextDouble(), rng.nextDouble()),
-      growable: false,
-    );
+  static Future<ui.Image> load() {
+    final existing = cached;
+    if (existing != null) return Future<ui.Image>.value(existing);
+    return _loading ??= _generate();
   }
+
+  static Future<ui.Image> _generate() {
+    final completer = Completer<ui.Image>();
+    final rng = math.Random(1337);
+    final pixels = Uint8List(_size * _size * 4);
+
+    for (var i = 0; i < _size * _size; i++) {
+      final offset = i * 4;
+      final luma = rng.nextInt(256);
+      pixels[offset] = luma;
+      pixels[offset + 1] = luma;
+      pixels[offset + 2] = luma;
+      pixels[offset + 3] = 255;
+    }
+
+    ui.decodeImageFromPixels(
+      pixels,
+      _size,
+      _size,
+      ui.PixelFormat.rgba8888,
+      (image) {
+        cached = image;
+        completer.complete(image);
+      },
+    );
+    return completer.future;
+  }
+}
+
+final class _NoiseOverlayPainter extends CustomPainter {
+  const _NoiseOverlayPainter({
+    required this.image,
+    required this.opacity,
+  });
+
+  final ui.Image? image;
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lightPaint = Paint()..color = const Color(0x0AFFFFFF);
-    final darkPaint = Paint()..color = const Color(0x070A0D14);
+    final img = image;
+    if (img == null || size.isEmpty) return;
 
-    for (var i = 0; i < _points.length; i++) {
-      final p = _points[i];
-      canvas.drawRect(
-        Rect.fromLTWH(p.dx * size.width, p.dy * size.height, 1.2, 1.2),
-        i.isEven ? lightPaint : darkPaint,
-      );
-    }
+    final shader = ui.ImageShader(
+      img,
+      ui.TileMode.repeated,
+      ui.TileMode.repeated,
+      Float64List.fromList(const <double>[
+        0.5, 0, 0, 0,
+        0, 0.5, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+      ]),
+    );
+
+    final paint = Paint()
+      ..shader = shader
+      ..color = Color.fromARGB((opacity * 255).round(), 255, 255, 255)
+      ..blendMode = BlendMode.srcOver;
+
+    canvas.drawRect(Offset.zero & size, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _FrostGrainPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _NoiseOverlayPainter oldDelegate) {
+    return oldDelegate.image != image || oldDelegate.opacity != opacity;
+  }
 }
