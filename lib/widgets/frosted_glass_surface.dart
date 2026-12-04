@@ -15,7 +15,7 @@ final class FrostedGlassSurface extends StatefulWidget {
     this.topAlpha = 0x76,
     this.bottomAlpha = 0x4E,
     this.blurSigma = 12.0,
-    this.noiseOpacity = 0.085,
+    this.noiseOpacity = 0.045,
   });
 
   final BorderRadius borderRadius;
