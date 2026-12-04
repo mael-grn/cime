@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/map_state_controller.dart';
@@ -12,7 +11,7 @@ import 'package:cime/widgets/fluid_slope_slider.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Pilule flottante des couches 1-clic + légende intégrée.
-/// Maintenir ou glisser "Pentes" transforme la pilule en slider fluide verrouillé sous le doigt.
+/// Maintenir ou glisser "Pentes" transforme la pilule en slider verrouillé sous le doigt.
 final class FloatingLayersDock extends StatefulWidget {
   const FloatingLayersDock({
     super.key,
@@ -36,28 +35,18 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
   static const double _dockPadding = 8.0;
 
   final GlobalKey _dockKey = GlobalKey();
-  Timer? _motionDecayTimer;
   bool _isSliding = false;
-  double _motionIntensity = 0.0;
-  double _wavePhase = 0.0;
-
-  @override
-  void dispose() {
-    _motionDecayTimer?.cancel();
-    super.dispose();
-  }
 
   @override
   void didUpdateWidget(covariant FloatingLayersDock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isHidden && _isSliding) {
       _isSliding = false;
-      _motionIntensity = 0.0;
     }
   }
 
   /// Convertit exactement `globalDx` du doigt en valeur normalisée [0..1]
-  /// de sorte que le centre du bouton soit toujours exactement sous le doigt.
+  /// de sorte que le bout du slider soit toujours exactement sous le doigt.
   void _syncToFingerGlobalDx(double globalDx) {
     final box = _dockKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || box.size.width <= _dockPadding * 2 + _sliderHeight) {
@@ -72,17 +61,6 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
     final nextOpacity = _minOpacity + normalized * (_maxOpacity - _minOpacity);
 
     widget.controller.setSlopesOpacity(nextOpacity);
-    setState(() {
-      _motionIntensity = 1.0;
-      _wavePhase += 0.32;
-    });
-
-    _motionDecayTimer?.cancel();
-    _motionDecayTimer = Timer(const Duration(milliseconds: 140), () {
-      if (mounted && _isSliding) {
-        setState(() => _motionIntensity = 0.0);
-      }
-    });
   }
 
   void _beginSlide(double globalDx) {
@@ -90,21 +68,14 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
     if (!widget.controller.slopesLayer.isVisible) {
       widget.controller.toggleSlopes();
     }
-    setState(() {
-      _isSliding = true;
-      _motionIntensity = 1.0;
-    });
+    setState(() => _isSliding = true);
     _syncToFingerGlobalDx(globalDx);
   }
 
   void _endSlide() {
     if (!_isSliding) return;
-    _motionDecayTimer?.cancel();
     HapticFeedback.lightImpact();
-    setState(() {
-      _isSliding = false;
-      _motionIntensity = 0.0;
-    });
+    setState(() => _isSliding = false);
   }
 
   double _normalizedValue(double opacity) {
@@ -177,20 +148,8 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
                                       duration:
                                           const Duration(milliseconds: 220),
                                       curve: _curve,
-                                      child: TweenAnimationBuilder<double>(
-                                        tween: Tween<double>(
-                                          end: _motionIntensity,
-                                        ),
-                                        duration:
-                                            const Duration(milliseconds: 260),
-                                        curve: Curves.easeOut,
-                                        builder: (context, smoothMotion, _) {
-                                          return FluidSlopeSlider(
-                                            value: normalized,
-                                            motionIntensity: smoothMotion,
-                                            phase: _wavePhase,
-                                          );
-                                        },
+                                      child: FluidSlopeSlider(
+                                        value: normalized,
                                       ),
                                     ),
                                   ),
