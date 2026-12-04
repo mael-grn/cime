@@ -11,12 +11,10 @@ final class PageBottomArtwork extends StatefulWidget {
     super.key,
     required this.tab,
     required this.assetPath,
-    this.height = 190,
   });
 
   final AppTab tab;
   final String assetPath;
-  final double height;
 
   @override
   State<PageBottomArtwork> createState() => _PageBottomArtworkState();
@@ -71,7 +69,6 @@ final class _PageBottomArtworkState extends State<PageBottomArtwork>
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: widget.height,
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
@@ -87,10 +84,9 @@ final class _PageBottomArtworkState extends State<PageBottomArtwork>
 
           Widget artwork = Image.asset(
             widget.assetPath,
-            fit: BoxFit.cover,
+            fit: BoxFit.fitWidth,
             alignment: Alignment.bottomCenter,
             width: double.infinity,
-            height: double.infinity,
             filterQuality: FilterQuality.high,
           );
 
