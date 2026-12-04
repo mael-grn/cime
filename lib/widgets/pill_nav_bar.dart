@@ -43,11 +43,11 @@ final class PillNavBar extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
               child: Container(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xEBFFFFFF),
+                  color: const Color(0x9EFFFFFF),
                   borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
                 ),
                 child: Row(
@@ -120,9 +120,9 @@ final class _PillNavItemState extends State<_PillNavItem> {
         child: AnimatedContainer(
           duration: widget.duration,
           curve: widget.curve,
-          height: 46,
+          height: 54,
           padding: EdgeInsets.symmetric(
-            horizontal: widget.isSelected ? 18 : 14,
+            horizontal: widget.isSelected ? 22 : 18,
           ),
           decoration: BoxDecoration(
             color: widget.isSelected ? AppColors.inkBlack : Colors.transparent,
@@ -135,7 +135,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
                 scale: widget.isSelected ? 1.05 : 0.95,
                 duration: widget.duration,
                 curve: widget.curve,
-                child: Icon(widget.icon, size: 20, color: fgColor),
+                child: Icon(widget.icon, size: 23, color: fgColor),
               ),
               AnimatedSize(
                 duration: widget.duration,
@@ -143,7 +143,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
                 alignment: Alignment.centerLeft,
                 child: widget.isSelected
                     ? Padding(
-                        padding: const EdgeInsets.only(left: 8),
+                        padding: const EdgeInsets.only(left: 10),
                         child: AnimatedOpacity(
                           opacity: widget.isSelected ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 220),
@@ -152,7 +152,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
                             widget.label,
                             maxLines: 1,
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 14,
                               fontWeight: FontWeight.w600,
                               letterSpacing: -0.1,
                               color: AppColors.pureWhite,

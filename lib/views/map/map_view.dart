@@ -292,7 +292,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     AppDimensions.screenMargin,
                     12,
                     AppDimensions.screenMargin,
-                    82,
+                    88,
                   ),
                   child: Stack(
                     children: <Widget>[
