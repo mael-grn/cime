@@ -36,11 +36,11 @@ final class _FrostedGlassSurfaceState extends State<FrostedGlassSurface> {
   @override
   void initState() {
     super.initState();
-    final cached = _NoiseTextureCache.cached;
+    final cached = NoiseTextureCache.cached;
     if (cached != null) {
       _noiseImage = cached;
     } else {
-      _NoiseTextureCache.load().then((img) {
+      NoiseTextureCache.load().then((img) {
         if (mounted) {
           setState(() => _noiseImage = img);
         }
@@ -88,7 +88,7 @@ final class _FrostedGlassSurfaceState extends State<FrostedGlassSurface> {
 }
 
 /// Génère une seule fois une tuile de bruit monochrome 64×64 partagée en GPU.
-abstract final class _NoiseTextureCache {
+abstract final class NoiseTextureCache {
   static const int _size = 64;
   static ui.Image? cached;
   static Future<ui.Image>? _loading;

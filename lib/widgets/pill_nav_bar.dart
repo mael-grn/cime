@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/frosted_fill_background.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Barre de navigation flottante en forme de pilule (verre dépoli, 100 % flat).
@@ -129,56 +130,69 @@ final class _PillNavItemState extends State<_PillNavItem> {
         scale: _isPressed ? 0.92 : 1.0,
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
-        child: AnimatedContainer(
-          duration: widget.duration,
-          curve: widget.curve,
-          height: widget.isCompact ? 42 : 54,
-          padding: EdgeInsets.symmetric(
-            horizontal: showLabel ? 22 : (widget.isCompact ? 14 : 18),
-          ),
-          decoration: BoxDecoration(
-            color: widget.isSelected ? AppColors.inkBlack : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              AnimatedScale(
-                scale: widget.isSelected ? 1.05 : 0.95,
-                duration: widget.duration,
-                curve: widget.curve,
-                child: Icon(
-                  widget.icon,
-                  size: widget.isCompact ? 20 : 23,
-                  color: fgColor,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+          child: SizedBox(
+            height: widget.isCompact ? 42 : 54,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Positioned.fill(
+                  child: FrostedFillBackground(
+                    isActive: widget.isSelected,
+                    duration: widget.duration,
+                    curve: widget.curve,
+                  ),
                 ),
-              ),
-              AnimatedSize(
-                duration: widget.duration,
-                curve: widget.curve,
-                alignment: Alignment.centerLeft,
-                child: showLabel
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: 10),
-                        child: AnimatedOpacity(
-                          opacity: showLabel ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOut,
-                          child: Text(
-                            widget.label,
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.1,
-                              color: AppColors.pureWhite,
-                            ),
-                          ),
+                AnimatedPadding(
+                  duration: widget.duration,
+                  curve: widget.curve,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: showLabel ? 22 : (widget.isCompact ? 14 : 18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      AnimatedScale(
+                        scale: widget.isSelected ? 1.05 : 0.95,
+                        duration: widget.duration,
+                        curve: widget.curve,
+                        child: Icon(
+                          widget.icon,
+                          size: widget.isCompact ? 20 : 23,
+                          color: fgColor,
                         ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+                      ),
+                      AnimatedSize(
+                        duration: widget.duration,
+                        curve: widget.curve,
+                        alignment: Alignment.centerLeft,
+                        child: showLabel
+                            ? Padding(
+                                padding: const EdgeInsets.only(left: 10),
+                                child: AnimatedOpacity(
+                                  opacity: showLabel ? 1.0 : 0.0,
+                                  duration: const Duration(milliseconds: 220),
+                                  curve: Curves.easeOut,
+                                  child: Text(
+                                    widget.label,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.1,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

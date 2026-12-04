@@ -162,7 +162,8 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
                                             heightFactor: 1.0,
                                             child: DecoratedBox(
                                               decoration: BoxDecoration(
-                                                color: AppColors.inkBlack,
+                                                color:
+                                                    AppColors.deepMidnightBlue,
                                                 borderRadius:
                                                     BorderRadius.circular(
                                                   AppDimensions.pillRadius,

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/frosted_fill_background.dart';
 
 /// Bouton pilule avec remplissage depuis la gauche, rebond tactile
 /// et gestes continus (appui long + glissement horizontal) pour le mode slider.
@@ -79,22 +80,10 @@ final class _FillTogglePillState extends State<FillTogglePill> {
               alignment: Alignment.center,
               children: <Widget>[
                 Positioned.fill(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedFractionallySizedBox(
-                      duration: _duration,
-                      curve: _curve,
-                      widthFactor: widget.isActive ? 1.0 : 0.0,
-                      heightFactor: 1.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.inkBlack,
-                          borderRadius: BorderRadius.circular(
-                            AppDimensions.pillRadius,
-                          ),
-                        ),
-                      ),
-                    ),
+                  child: FrostedFillBackground(
+                    isActive: widget.isActive,
+                    duration: _duration,
+                    curve: _curve,
                   ),
                 ),
                 Padding(

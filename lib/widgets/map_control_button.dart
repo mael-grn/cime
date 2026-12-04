@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/frosted_fill_background.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Bouton carte circulaire (full rounded) en verre dépoli Frosted Glass
@@ -52,15 +53,10 @@ final class _MapControlButtonState extends State<MapControlButton> {
               alignment: Alignment.center,
               children: <Widget>[
                 Positioned.fill(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: AnimatedFractionallySizedBox(
-                      duration: _duration,
-                      curve: _curve,
-                      widthFactor: widget.isActive ? 1.0 : 0.0,
-                      heightFactor: 1.0,
-                      child: const ColoredBox(color: AppColors.inkBlack),
-                    ),
+                  child: FrostedFillBackground(
+                    isActive: widget.isActive,
+                    duration: _duration,
+                    curve: _curve,
                   ),
                 ),
                 TweenAnimationBuilder<Color?>(
