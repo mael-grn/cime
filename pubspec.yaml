@@ -20,6 +20,7 @@ dependencies:
   path_provider: ^2.1.5
   xml: ^6.5.0
   geolocator: ^14.1.2
+  flutter_compass: ^0.8.1
   file_picker: ^13.4.1
 
 dev_dependencies:

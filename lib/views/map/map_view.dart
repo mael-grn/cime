@@ -31,9 +31,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       <(LayerType, bool), CachedIgnTileProvider>{};
 
   StreamSubscription<ElevationPoint>? _gpsSub;
+  StreamSubscription<double>? _compassSub;
   Timer? _interactionSettleTimer;
   String? _lastCenteredTrackId;
   bool _followUser = false;
+  bool _compassFollow = false;
 
   @override
   void initState() {
@@ -68,10 +70,31 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   @override
   void dispose() {
     _interactionSettleTimer?.cancel();
+    _compassSub?.cancel();
     _gpsSub?.cancel();
     _cameraAnimator.dispose();
     _flutterMapController.dispose();
     super.dispose();
+  }
+
+  void _toggleCompassFollow(BuildContext context) {
+    if (_compassFollow) {
+      _compassSub?.cancel();
+      _compassSub = null;
+      setState(() => _compassFollow = false);
+      _cameraAnimator.animateRotationTo(0);
+      return;
+    }
+
+    final compass = AppScope.of(context).compassService;
+    setState(() => _compassFollow = true);
+    _compassSub = compass.headingStream().listen((heading) {
+      if (!mounted || !_compassFollow) return;
+      _cameraAnimator.animateRotationTo(
+        -heading,
+        duration: const Duration(milliseconds: 180),
+      );
+    });
   }
 
   void _handleMapEvent(MapEvent event) {
@@ -84,6 +107,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
             event.source == MapEventSource.dragStart ||
             event.source == MapEventSource.flingAnimationController)) {
       setState(() => _followUser = false);
+    }
+    if (_compassFollow && event is MapEventRotate) {
+      _compassSub?.cancel();
+      _compassSub = null;
+      setState(() => _compassFollow = false);
     }
     final nav = AppScope.of(context).navigationController;
     nav.setMapInteracting(true);
@@ -242,10 +270,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   minZoom: IgnConfig.minZoom,
                   maxZoom: IgnConfig.maxZoom,
                   onMapEvent: _handleMapEvent,
-                  interactionOptions: InteractionOptions(
-                    flags: mapState.northLocked
-                        ? InteractiveFlag.all & ~InteractiveFlag.rotate
-                        : InteractiveFlag.all,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all,
                   ),
                 ),
                 children: <Widget>[
@@ -359,14 +385,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             ),
                             const SizedBox(height: 10),
                             MapControlButton(
-                              icon: Icons.explore_rounded,
-                              isActive: mapState.northLocked,
-                              onTap: () {
-                                mapState.toggleNorthLock();
-                                if (mapState.northLocked) {
-                                  _flutterMapController.rotate(0);
-                                }
-                              },
+                              icon: Icons.navigation_rounded,
+                              isActive: _compassFollow,
+                              onTap: () => _toggleCompassFollow(context),
                             ),
                             const SizedBox(height: 10),
                             MapControlButton(

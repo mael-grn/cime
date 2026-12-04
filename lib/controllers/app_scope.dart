@@ -4,6 +4,7 @@ import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
+import 'package:cime/services/compass_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
@@ -18,6 +19,7 @@ final class AppScope extends InheritedWidget {
     required this.tileCacheService,
     required this.httpTileClient,
     required this.gpsService,
+    required this.compassService,
     required super.child,
   });
 
@@ -28,6 +30,7 @@ final class AppScope extends InheritedWidget {
   final TileCacheService tileCacheService;
   final HttpTileClient httpTileClient;
   final GpsService gpsService;
+  final CompassService compassService;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();

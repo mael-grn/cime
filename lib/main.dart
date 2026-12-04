@@ -10,6 +10,7 @@ import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/core/router/app_router.dart';
 import 'package:cime/core/router/app_routes.dart';
 import 'package:cime/core/theme/app_theme.dart';
+import 'package:cime/services/compass_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
@@ -81,6 +82,7 @@ final class _CimeAppState extends State<CimeApp> {
       tileCacheService: _tileCacheService,
       httpTileClient: _httpTileClient,
       gpsService: _gpsService,
+      compassService: const CompassService(),
       child: MaterialApp(
         title: 'CIME',
         debugShowCheckedModeBanner: false,

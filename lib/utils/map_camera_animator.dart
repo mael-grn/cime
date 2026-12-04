@@ -15,6 +15,7 @@ final class MapCameraAnimator {
   final TickerProvider _vsync;
   final MapController _mapController;
   AnimationController? _controller;
+  AnimationController? _rotationController;
 
   void animateTo(
     LatLng target, {
@@ -62,9 +63,49 @@ final class MapCameraAnimator {
     controller.forward();
   }
 
+  /// Anime la rotation de la carte vers [targetDegrees] par le chemin le plus court.
+  void animateRotationTo(
+    double targetDegrees, {
+    Duration duration = const Duration(milliseconds: 350),
+  }) {
+    _rotationController?.stop();
+    _rotationController?.dispose();
+
+    final start = _mapController.camera.rotation;
+    final shortestDelta = ((targetDegrees - start + 540.0) % 360.0) - 180.0;
+    if (shortestDelta.abs() < 0.2) {
+      _mapController.rotate(targetDegrees);
+      return;
+    }
+
+    final rotTween = Tween<double>(begin: start, end: start + shortestDelta);
+    final controller = AnimationController(vsync: _vsync, duration: duration);
+    final animation = CurvedAnimation(parent: controller, curve: _curve);
+
+    controller.addListener(() {
+      _mapController.rotate(rotTween.evaluate(animation));
+    });
+
+    controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed ||
+          status == AnimationStatus.dismissed) {
+        if (_rotationController == controller) {
+          _rotationController = null;
+        }
+        controller.dispose();
+      }
+    });
+
+    _rotationController = controller;
+    controller.forward();
+  }
+
   void dispose() {
     _controller?.stop();
     _controller?.dispose();
     _controller = null;
+    _rotationController?.stop();
+    _rotationController?.dispose();
+    _rotationController = null;
   }
 }
