@@ -10,7 +10,8 @@ import 'package:cime/enums/slope_threshold.dart';
 import 'package:cime/widgets/fill_toggle_pill.dart';
 
 /// Pilule flottante des couches 1-clic + légende intégrée.
-/// Maintenir "Pentes" transforme toute la pilule en slider d'opacité animé.
+/// Maintenir ou glisser le bouton "Pentes" transforme la pilule en slider noir pur
+/// sans texte ni icône ni légende ; relâcher valide et revient instantanément.
 final class FloatingLayersDock extends StatefulWidget {
   const FloatingLayersDock({
     super.key,
@@ -26,30 +27,63 @@ final class FloatingLayersDock extends StatefulWidget {
 }
 
 final class _FloatingLayersDockState extends State<FloatingLayersDock> {
-  static const Duration _duration = Duration(milliseconds: 300);
+  static const Duration _duration = Duration(milliseconds: 280);
   static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const double _minOpacity = 0.15;
+  static const double _maxOpacity = 0.95;
 
-  bool _isSliderMode = false;
+  final GlobalKey _dockKey = GlobalKey();
+  bool _isSliding = false;
+  double _lastGlobalDx = 0.0;
 
   @override
   void didUpdateWidget(covariant FloatingLayersDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isHidden && _isSliderMode) {
-      _isSliderMode = false;
+    if (widget.isHidden && _isSliding) {
+      _isSliding = false;
     }
   }
 
-  void _openSlopeSlider() {
+  double _trackWidth() {
+    final box = _dockKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || box.size.width <= 16) return 260.0;
+    return box.size.width - 16.0;
+  }
+
+  void _beginSlide(double globalDx) {
     HapticFeedback.mediumImpact();
     if (!widget.controller.slopesLayer.isVisible) {
       widget.controller.toggleSlopes();
     }
-    setState(() => _isSliderMode = true);
+    _lastGlobalDx = globalDx;
+    setState(() => _isSliding = true);
   }
 
-  void _closeSlopeSlider() {
-    HapticFeedback.selectionClick();
-    setState(() => _isSliderMode = false);
+  void _updateSlideByDelta(double deltaDx) {
+    if (!_isSliding) return;
+    final width = _trackWidth();
+    final deltaOpacity = (deltaDx / width) * (_maxOpacity - _minOpacity);
+    final next = (widget.controller.slopesLayer.opacity + deltaOpacity)
+        .clamp(_minOpacity, _maxOpacity);
+    widget.controller.setSlopesOpacity(next);
+  }
+
+  void _updateSlideFromGlobalDx(double globalDx) {
+    final delta = globalDx - _lastGlobalDx;
+    _lastGlobalDx = globalDx;
+    _updateSlideByDelta(delta);
+  }
+
+  void _endSlide() {
+    if (!_isSliding) return;
+    HapticFeedback.lightImpact();
+    setState(() => _isSliding = false);
+  }
+
+  double _sliderFillFactor(double opacity) {
+    final normalized =
+        ((opacity - _minOpacity) / (_maxOpacity - _minOpacity)).clamp(0.0, 1.0);
+    return 0.12 + (normalized * 0.88);
   }
 
   @override
@@ -74,44 +108,93 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
               listenable: controller,
               builder: (context, _) {
                 final slopesOn = controller.slopesLayer.isVisible;
+                final fillFactor = _sliderFillFactor(
+                  controller.slopesLayer.opacity,
+                );
 
                 return ClipRRect(
-                  borderRadius: BorderRadius.circular(26),
+                  borderRadius: BorderRadius.circular(
+                    _isSliding ? AppDimensions.pillRadius : 26,
+                  ),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                     child: AnimatedContainer(
+                      key: _dockKey,
                       duration: _duration,
                       curve: _curve,
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: const Color(0x9EFFFFFF),
-                        borderRadius: BorderRadius.circular(26),
+                        borderRadius: BorderRadius.circular(
+                          _isSliding ? AppDimensions.pillRadius : 26,
+                        ),
                       ),
                       child: AnimatedSize(
                         duration: _duration,
                         curve: _curve,
+                        alignment: Alignment.bottomCenter,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            AnimatedSwitcher(
-                              duration: _duration,
-                              switchInCurve: _curve,
-                              switchOutCurve: Curves.easeIn,
-                              transitionBuilder: (child, animation) {
-                                return FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: Tween<double>(begin: 0.94, end: 1.0)
-                                        .animate(animation),
-                                    child: child,
+                            SizedBox(
+                              height: 44,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: <Widget>[
+                                  // Couche filtres : s'efface pendant le slide mais garde le geste actif
+                                  AnimatedOpacity(
+                                    opacity: _isSliding ? 0.0 : 1.0,
+                                    duration: const Duration(milliseconds: 180),
+                                    curve: _curve,
+                                    child: AnimatedScale(
+                                      scale: _isSliding ? 0.94 : 1.0,
+                                      duration: _duration,
+                                      curve: _curve,
+                                      child: _buildFilterPills(controller),
+                                    ),
                                   ),
-                                );
-                              },
-                              child: _isSliderMode
-                                  ? _buildOpacitySlider(controller)
-                                  : _buildFilterPills(controller),
+                                  // Couche slider pur noir : zéro icône, zéro texte
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: AnimatedOpacity(
+                                        opacity: _isSliding ? 1.0 : 0.0,
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: _curve,
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            AppDimensions.pillRadius,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: FractionallySizedBox(
+                                              widthFactor: fillFactor,
+                                              heightFactor: 1.0,
+                                              child: DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.inkBlack,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    AppDimensions.pillRadius,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            _buildLegendRow(slopesOn),
+                            AnimatedSize(
+                              duration: _duration,
+                              curve: _curve,
+                              child: _isSliding
+                                  ? const SizedBox.shrink()
+                                  : _buildLegendRow(slopesOn),
+                            ),
                           ],
                         ),
                       ),
@@ -129,9 +212,8 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
   Widget _buildFilterPills(MapStateController controller) {
     final isSatActive = controller.baseLayer == LayerType.ortho;
 
-    return SingleChildScrollView(
-      key: const ValueKey<String>('filters_mode'),
-      scrollDirection: Axis.horizontal,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -155,7 +237,13 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
               HapticFeedback.selectionClick();
               controller.toggleSlopes();
             },
-            onLongPress: _openSlopeSlider,
+            onLongPressStart: (d) => _beginSlide(d.globalPosition.dx),
+            onLongPressMoveUpdate: (d) =>
+                _updateSlideFromGlobalDx(d.globalPosition.dx),
+            onLongPressEnd: (_) => _endSlide(),
+            onHorizontalDragStart: (d) => _beginSlide(d.globalPosition.dx),
+            onHorizontalDragUpdate: (d) => _updateSlideByDelta(d.delta.dx),
+            onHorizontalDragEnd: (_) => _endSlide(),
           ),
           const SizedBox(width: 4),
           FillTogglePill(
@@ -176,73 +264,6 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
               HapticFeedback.selectionClick();
               controller.setOfflineOnly(!controller.offlineOnly);
             },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOpacitySlider(MapStateController controller) {
-    final pct = (controller.slopesLayer.opacity * 100).round();
-
-    return SizedBox(
-      key: const ValueKey<String>('slider_mode'),
-      height: 44,
-      child: Row(
-        children: <Widget>[
-          const SizedBox(width: 8),
-          const Icon(
-            Icons.terrain_rounded,
-            size: 18,
-            color: AppColors.inkBlack,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$pct%',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.inkBlack,
-            ),
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 8,
-                activeTrackColor: AppColors.inkBlack,
-                inactiveTrackColor: const Color(0x2E0A0D14),
-                thumbColor: AppColors.inkBlack,
-                overlayColor: const Color(0x1F0A0D14),
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 9,
-                  elevation: 0,
-                  pressedElevation: 0,
-                ),
-              ),
-              child: Slider(
-                value: controller.slopesLayer.opacity.clamp(0.15, 0.90),
-                min: 0.15,
-                max: 0.90,
-                onChanged: controller.setSlopesOpacity,
-              ),
-            ),
-          ),
-          GestureDetector(
-            onTap: _closeSlopeSlider,
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.inkBlack,
-                borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-              ),
-              child: const Icon(
-                Icons.check_rounded,
-                size: 18,
-                color: AppColors.pureWhite,
-              ),
-            ),
           ),
         ],
       ),

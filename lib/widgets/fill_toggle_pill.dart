@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 
-/// Bouton pilule avec animation de remplissage depuis la gauche (activé / désactivé),
-/// rebond tactile et support optionnel de l'appui long.
+/// Bouton pilule avec remplissage depuis la gauche, rebond tactile
+/// et gestes continus (appui long + glissement horizontal) pour le mode slider.
 final class FillTogglePill extends StatefulWidget {
   const FillTogglePill({
     super.key,
@@ -11,14 +11,24 @@ final class FillTogglePill extends StatefulWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.onLongPress,
+    this.onLongPressStart,
+    this.onLongPressMoveUpdate,
+    this.onLongPressEnd,
+    this.onHorizontalDragStart,
+    this.onHorizontalDragUpdate,
+    this.onHorizontalDragEnd,
   });
 
   final IconData icon;
   final String label;
   final bool isActive;
   final VoidCallback onTap;
-  final VoidCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
+  final GestureLongPressMoveUpdateCallback? onLongPressMoveUpdate;
+  final GestureLongPressEndCallback? onLongPressEnd;
+  final GestureDragStartCallback? onHorizontalDragStart;
+  final GestureDragUpdateCallback? onHorizontalDragUpdate;
+  final GestureDragEndCallback? onHorizontalDragEnd;
 
   @override
   State<FillTogglePill> createState() => _FillTogglePillState();
@@ -35,16 +45,27 @@ final class _FillTogglePillState extends State<FillTogglePill> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) {
-        setState(() => _pressed = false);
-        widget.onTap();
-      },
+      onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
-      onLongPress: widget.onLongPress != null
-          ? () {
+      onTap: widget.onTap,
+      onLongPressStart: widget.onLongPressStart != null
+          ? (details) {
               setState(() => _pressed = false);
-              widget.onLongPress?.call();
+              widget.onLongPressStart?.call(details);
             }
+          : null,
+      onLongPressMoveUpdate: widget.onLongPressMoveUpdate,
+      onLongPressEnd: widget.onLongPressEnd,
+      onHorizontalDragStart: widget.onHorizontalDragStart != null
+          ? (details) {
+              setState(() => _pressed = false);
+              widget.onHorizontalDragStart?.call(details);
+            }
+          : null,
+      onHorizontalDragUpdate: widget.onHorizontalDragUpdate,
+      onHorizontalDragEnd: widget.onHorizontalDragEnd,
+      onHorizontalDragCancel: widget.onHorizontalDragEnd != null
+          ? () => widget.onHorizontalDragEnd?.call(DragEndDetails())
           : null,
       child: AnimatedScale(
         scale: _pressed ? 0.92 : 1.0,
@@ -57,7 +78,6 @@ final class _FillTogglePillState extends State<FillTogglePill> {
             child: Stack(
               alignment: Alignment.center,
               children: <Widget>[
-                // Remplissage animé depuis la gauche vers la droite
                 Positioned.fill(
                   child: Align(
                     alignment: Alignment.centerLeft,
@@ -78,7 +98,7 @@ final class _FillTogglePillState extends State<FillTogglePill> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: TweenAnimationBuilder<Color?>(
                     tween: ColorTween(
                       end: widget.isActive
@@ -93,7 +113,7 @@ final class _FillTogglePillState extends State<FillTogglePill> {
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
                           Icon(widget.icon, size: 17, color: fg),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 5),
                           Text(
                             widget.label,
                             style: TextStyle(
