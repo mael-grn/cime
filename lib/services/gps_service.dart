@@ -3,9 +3,17 @@ import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
 
-/// Service GPS optimisé batterie avec filtrage de distance configurable.
+/// Service GPS optimisé batterie avec demande d'autorisation et dernier fix rapide.
 final class GpsService {
   const GpsService();
+
+  Future<bool> hasPermission() async {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+    if (!enabled) return false;
+    final permission = await Geolocator.checkPermission();
+    return permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
+  }
 
   Future<void> ensurePermission() async {
     final enabled = await Geolocator.isLocationServiceEnabled();
@@ -17,10 +25,22 @@ final class GpsService {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
-      throw const GpsPermissionException('Permission GPS refusée');
+    if (permission == LocationPermission.denied) {
+      throw const GpsPermissionException('Autorisation GPS refusée');
     }
+    if (permission == LocationPermission.deniedForever) {
+      throw const GpsPermissionException(
+        'Autorisation GPS bloquée dans les réglages',
+      );
+    }
+  }
+
+  Future<bool> openLocationSettings() => Geolocator.openAppSettings();
+
+  /// Retourne instantanément la dernière position connue par l'OS si disponible.
+  Future<ElevationPoint?> getLastKnownPoint() async {
+    final pos = await Geolocator.getLastKnownPosition();
+    return pos != null ? _toElevationPoint(pos) : null;
   }
 
   Future<ElevationPoint> getCurrentPoint() async {
@@ -28,6 +48,7 @@ final class GpsService {
     final position = await Geolocator.getCurrentPosition(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
+        timeLimit: Duration(seconds: 10),
       ),
     );
     return _toElevationPoint(position);

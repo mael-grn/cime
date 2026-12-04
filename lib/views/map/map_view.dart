@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,8 +11,12 @@ import 'package:cime/dialogs/download_zone_sheet.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/safety_warning_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
+import 'package:cime/exceptions/cime_exception.dart';
+import 'package:cime/models/elevation_point.dart';
+import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/slope_legend_bar.dart';
+import 'package:cime/widgets/user_location_marker.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
 final class MapView extends StatefulWidget {
@@ -21,11 +26,29 @@ final class MapView extends StatefulWidget {
   State<MapView> createState() => _MapViewState();
 }
 
-final class _MapViewState extends State<MapView> {
+final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   final MapController _flutterMapController = MapController();
+  late final MapCameraAnimator _cameraAnimator;
   final Map<(LayerType, bool), CachedIgnTileProvider> _providerCache =
       <(LayerType, bool), CachedIgnTileProvider>{};
+
+  StreamSubscription<ElevationPoint>? _gpsSub;
   String? _lastCenteredTrackId;
+  bool _isLocating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraAnimator = MapCameraAnimator(
+      vsync: this,
+      mapController: _flutterMapController,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _initLocation(flyOnFirstFix: true);
+      }
+    });
+  }
 
   CachedIgnTileProvider _providerFor(
     AppScope scope,
@@ -45,21 +68,91 @@ final class _MapViewState extends State<MapView> {
 
   @override
   void dispose() {
+    _gpsSub?.cancel();
+    _cameraAnimator.dispose();
     _flutterMapController.dispose();
     super.dispose();
   }
 
-  Future<void> _centerOnGps(BuildContext context) async {
+  Future<void> _initLocation({required bool flyOnFirstFix}) async {
     final scope = AppScope.of(context);
     try {
-      final point = await scope.gpsService.getCurrentPoint();
-      scope.mapController.updatePosition(point);
-      _flutterMapController.move(LatLng(point.lat, point.lng), 14.5);
+      await scope.gpsService.ensurePermission();
+      if (!mounted) return;
+      _startGpsStream(scope);
+
+      final lastKnown = await scope.gpsService.getLastKnownPoint();
+      if (lastKnown != null && mounted) {
+        scope.mapController.updatePosition(lastKnown);
+        if (flyOnFirstFix) {
+          _cameraAnimator.animateTo(
+            LatLng(lastKnown.lat, lastKnown.lng),
+            zoom: 14.0,
+          );
+        }
+      }
+
+      final fresh = await scope.gpsService.getCurrentPoint();
+      if (!mounted) return;
+      scope.mapController.updatePosition(fresh);
+      if (flyOnFirstFix && lastKnown == null) {
+        _cameraAnimator.animateTo(LatLng(fresh.lat, fresh.lng), zoom: 14.0);
+      }
+    } catch (_) {
+      // Silencieux au démarrage : l'utilisateur peut redemander via le bouton GPS.
+    }
+  }
+
+  void _startGpsStream(AppScope scope) {
+    if (_gpsSub != null) return;
+    final mode = scope.trackController.accuracyMode;
+    _gpsSub = scope.gpsService.watchPosition(mode).listen((point) {
+      if (mounted) {
+        scope.mapController.updatePosition(point);
+      }
+    });
+  }
+
+  Future<void> _centerOnGps(BuildContext context) async {
+    final scope = AppScope.of(context);
+    setState(() => _isLocating = true);
+    try {
+      await scope.gpsService.ensurePermission();
+      if (!context.mounted) return;
+      _startGpsStream(scope);
+
+      final existing = scope.mapController.currentPosition;
+      if (existing != null) {
+        _cameraAnimator.animateTo(
+          LatLng(existing.lat, existing.lng),
+          zoom: 14.5,
+        );
+      }
+
+      final fresh = await scope.gpsService.getCurrentPoint();
+      if (!context.mounted) return;
+      scope.mapController.updatePosition(fresh);
+      _cameraAnimator.animateTo(LatLng(fresh.lat, fresh.lng), zoom: 14.5);
+    } on GpsPermissionException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          action: SnackBarAction(
+            label: 'RÉGLAGES',
+            onPressed: scope.gpsService.openLocationSettings,
+          ),
+        ),
+      );
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('GPS indisponible')),
+        const SnackBar(content: Text('Position GPS indisponible')),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isLocating = false);
+      }
     }
   }
 
@@ -87,7 +180,7 @@ final class _MapViewState extends State<MapView> {
     final first = track.points.first;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _flutterMapController.move(LatLng(first.lat, first.lng), 13.5);
+      _cameraAnimator.animateTo(LatLng(first.lat, first.lng), zoom: 13.5);
     });
   }
 
@@ -103,6 +196,7 @@ final class _MapViewState extends State<MapView> {
         builder: (context, _) {
           _syncCameraToSelectedTrack(scope);
           final activeTrack = mapState.activeTrack;
+          final currentPos = mapState.currentPosition;
 
           return Stack(
             children: <Widget>[
@@ -179,26 +273,14 @@ final class _MapViewState extends State<MapView> {
                         ),
                       ],
                     ),
-                  if (mapState.currentPosition != null)
+                  if (currentPos != null)
                     MarkerLayer(
                       markers: <Marker>[
                         Marker(
-                          point: LatLng(
-                            mapState.currentPosition?.lat ?? IgnConfig.defaultLat,
-                            mapState.currentPosition?.lng ?? IgnConfig.defaultLng,
-                          ),
-                          width: 18,
-                          height: 18,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.electricCobalt,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.pureWhite,
-                                width: 3,
-                              ),
-                            ),
-                          ),
+                          point: LatLng(currentPos.lat, currentPos.lng),
+                          width: 44,
+                          height: 44,
+                          child: const UserLocationMarker(),
                         ),
                       ],
                     ),
@@ -245,6 +327,7 @@ final class _MapViewState extends State<MapView> {
                             const SizedBox(height: 10),
                             MapControlButton(
                               icon: Icons.my_location_rounded,
+                              isActive: _isLocating,
                               onTap: () => _centerOnGps(context),
                             ),
                             const SizedBox(height: 10),
