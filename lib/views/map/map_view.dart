@@ -15,7 +15,6 @@ import 'package:cime/models/elevation_point.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/widgets/floating_layers_dock.dart';
 import 'package:cime/widgets/map_control_button.dart';
-import 'package:cime/widgets/slope_legend_bar.dart';
 import 'package:cime/widgets/user_location_marker.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
@@ -314,12 +313,6 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   ),
                   child: Stack(
                     children: <Widget>[
-                      Align(
-                        alignment: Alignment.topLeft,
-                        child: SlopeLegendBar(
-                          showSlopes: mapState.slopesLayer.isVisible,
-                        ),
-                      ),
                       Align(
                         alignment: Alignment.topRight,
                         child: Column(

@@ -2,11 +2,13 @@ import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/enums/layer_type.dart';
+import 'package:cime/enums/slope_threshold.dart';
 
-/// Barre flottante des couches 1-clic au-dessus de la barre de navigation.
+/// Pilule flottante agrandie des filtres/couches 1-clic + légende des pentes intégrée.
 /// S'efface doucement pendant les déplacements sur la carte ([isHidden]).
 final class FloatingLayersDock extends StatelessWidget {
   const FloatingLayersDock({
@@ -56,77 +58,130 @@ final class FloatingLayersDock extends StatelessWidget {
                 final tracesOn = controller.winterRoutesLayer.isVisible;
 
                 return ClipRRect(
-                  borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+                  borderRadius: BorderRadius.circular(26),
                   child: BackdropFilter(
                     filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                     child: Container(
-                      padding: const EdgeInsets.all(5),
+                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
                       decoration: BoxDecoration(
                         color: const Color(0x9EFFFFFF),
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.pillRadius,
-                        ),
+                        borderRadius: BorderRadius.circular(26),
                       ),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            _LayerPill(
-                              label: isOrtho ? 'Sat' : 'IGN',
-                              icon: isOrtho
-                                  ? Icons.satellite_alt_rounded
-                                  : Icons.terrain_rounded,
-                              isActive: true,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                controller.setBaseLayer(
-                                  isOrtho ? LayerType.planIgn : LayerType.ortho,
-                                );
-                              },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                _LayerPill(
+                                  label: isOrtho ? 'Sat' : 'IGN',
+                                  icon: isOrtho
+                                      ? Icons.satellite_alt_rounded
+                                      : Icons.terrain_rounded,
+                                  isActive: true,
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    controller.setBaseLayer(
+                                      isOrtho
+                                          ? LayerType.planIgn
+                                          : LayerType.ortho,
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                _LayerPill(
+                                  label: 'Pentes',
+                                  isActive: slopesOn,
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    controller.toggleSlopes();
+                                  },
+                                ),
+                                if (slopesOn) ...<Widget>[
+                                  const SizedBox(width: 6),
+                                  _LayerPill(
+                                    label: '$slopesPct%',
+                                    isActive: false,
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      _cycleSlopesOpacity();
+                                    },
+                                  ),
+                                ],
+                                const SizedBox(width: 6),
+                                _LayerPill(
+                                  label: 'Traces',
+                                  isActive: tracesOn,
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    controller.toggleWinterRoutes();
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                _LayerPill(
+                                  icon: Icons.cloud_off_rounded,
+                                  isActive: controller.offlineOnly,
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    controller.setOfflineOnly(
+                                      !controller.offlineOnly,
+                                    );
+                                  },
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
-                            _LayerPill(
-                              label: 'Pentes',
-                              isActive: slopesOn,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                controller.toggleSlopes();
-                              },
-                            ),
-                            if (slopesOn) ...<Widget>[
-                              const SizedBox(width: 4),
-                              _LayerPill(
-                                label: '$slopesPct%',
-                                isActive: false,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  _cycleSlopesOpacity();
-                                },
+                          ),
+                          AnimatedSize(
+                            duration: _duration,
+                            curve: _curve,
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                top: 7,
+                                bottom: 1,
+                                left: 8,
+                                right: 8,
                               ),
-                            ],
-                            const SizedBox(width: 4),
-                            _LayerPill(
-                              label: 'Traces',
-                              isActive: tracesOn,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                controller.toggleWinterRoutes();
-                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  if (slopesOn) ...<Widget>[
+                                    for (final t
+                                        in SlopeThreshold.values) ...<Widget>[
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: t.color,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        t.label,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.inkBlack,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 9),
+                                    ],
+                                  ],
+                                  const Text(
+                                    IgnConfig.attribution,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w500,
+                                      color: Color(0x990A0D14),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            const SizedBox(width: 4),
-                            _LayerPill(
-                              icon: Icons.cloud_off_rounded,
-                              isActive: controller.offlineOnly,
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                controller.setOfflineOnly(
-                                  !controller.offlineOnly,
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -163,8 +218,8 @@ final class _LayerPill extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-        height: 36,
-        padding: EdgeInsets.symmetric(horizontal: label != null ? 13 : 11),
+        height: 44,
+        padding: EdgeInsets.symmetric(horizontal: label != null ? 15 : 13),
         decoration: BoxDecoration(
           color: isActive ? AppColors.inkBlack : Colors.transparent,
           borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
@@ -173,14 +228,14 @@ final class _LayerPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             if (icon != null) ...<Widget>[
-              Icon(icon, size: 16, color: fgColor),
-              if (label != null) const SizedBox(width: 5),
+              Icon(icon, size: 18, color: fgColor),
+              if (label != null) const SizedBox(width: 6),
             ],
             if (label != null)
               Text(
                 label ?? '',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: fgColor,
                 ),
