@@ -1,9 +1,9 @@
-import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Barre de navigation flottante en forme de pilule (verre dépoli, 100 % flat).
 /// Se réduit avec animation pendant les déplacements sur la carte ([isCompact]).
@@ -51,38 +51,29 @@ final class PillNavBar extends StatelessWidget {
               opacity: isCompact ? 0.72 : 1.0,
               duration: _duration,
               curve: _springCurve,
-              child: ClipRRect(
+              child: FrostedGlassSurface(
                 borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: AnimatedContainer(
-                    duration: _duration,
-                    curve: _springCurve,
-                    padding: EdgeInsets.all(isCompact ? 5 : 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0x9EFFFFFF),
-                      borderRadius: BorderRadius.circular(
-                        AppDimensions.pillRadius,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        for (final tab in AppTab.values)
-                          _PillNavItem(
-                            icon: _iconFor(tab),
-                            label: tab.label,
-                            isSelected: tab == currentTab,
-                            isCompact: isCompact,
-                            duration: _duration,
-                            curve: _springCurve,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              onSelect(tab);
-                            },
-                          ),
-                      ],
-                    ),
+                child: AnimatedContainer(
+                  duration: _duration,
+                  curve: _springCurve,
+                  padding: EdgeInsets.all(isCompact ? 5 : 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (final tab in AppTab.values)
+                        _PillNavItem(
+                          icon: _iconFor(tab),
+                          label: tab.label,
+                          isSelected: tab == currentTab,
+                          isCompact: isCompact,
+                          duration: _duration,
+                          curve: _springCurve,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onSelect(tab);
+                          },
+                        ),
+                    ],
                   ),
                 ),
               ),

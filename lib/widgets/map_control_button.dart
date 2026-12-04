@@ -1,11 +1,11 @@
-import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Bouton carte circulaire (full rounded) en verre dépoli avec animation
-/// de remplissage depuis la gauche identique à la barre de filtres.
+/// Bouton carte circulaire (full rounded) en verre dépoli Frosted Glass
+/// avec animation de remplissage depuis la gauche.
 final class MapControlButton extends StatefulWidget {
   const MapControlButton({
     super.key,
@@ -43,49 +43,43 @@ final class _MapControlButtonState extends State<MapControlButton> {
         scale: _pressed ? 0.91 : 1.0,
         duration: const Duration(milliseconds: 110),
         curve: Curves.easeOut,
-        child: ClipRRect(
+        child: FrostedGlassSurface(
           borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  const Positioned.fill(
-                    child: ColoredBox(color: Color(0x9EFFFFFF)),
-                  ),
-                  Positioned.fill(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: AnimatedFractionallySizedBox(
-                        duration: _duration,
-                        curve: _curve,
-                        widthFactor: widget.isActive ? 1.0 : 0.0,
-                        heightFactor: 1.0,
-                        child: const ColoredBox(color: AppColors.inkBlack),
-                      ),
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AnimatedFractionallySizedBox(
+                      duration: _duration,
+                      curve: _curve,
+                      widthFactor: widget.isActive ? 1.0 : 0.0,
+                      heightFactor: 1.0,
+                      child: const ColoredBox(color: AppColors.inkBlack),
                     ),
                   ),
-                  TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(
-                      end: widget.isActive
-                          ? AppColors.pureWhite
-                          : AppColors.inkBlack,
-                    ),
-                    duration: _duration,
-                    curve: _curve,
-                    builder: (context, color, _) {
-                      return Icon(
-                        widget.icon,
-                        color: color ?? AppColors.inkBlack,
-                        size: 22,
-                      );
-                    },
+                ),
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(
+                    end: widget.isActive
+                        ? AppColors.pureWhite
+                        : AppColors.inkBlack,
                   ),
-                ],
-              ),
+                  duration: _duration,
+                  curve: _curve,
+                  builder: (context, color, _) {
+                    return Icon(
+                      widget.icon,
+                      color: color ?? AppColors.inkBlack,
+                      size: 22,
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),

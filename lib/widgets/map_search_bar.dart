@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -8,6 +7,7 @@ import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/geocoding_service.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Barre de recherche flottante en verre dépoli tout en haut de la carte.
 final class MapSearchBar extends StatefulWidget {
@@ -85,65 +85,58 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        ClipRRect(
+        FrostedGlassSurface(
           borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: const Color(0x9EFFFFFF),
-                borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-              ),
-              child: Row(
-                children: <Widget>[
-                  const Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: AppColors.inkBlack,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _textController,
-                      focusNode: _focusNode,
-                      onChanged: _onQueryChanged,
-                      textInputAction: TextInputAction.search,
-                      style: const TextStyle(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.search_rounded,
+                  size: 20,
+                  color: AppColors.inkBlack,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _textController,
+                    focusNode: _focusNode,
+                    onChanged: _onQueryChanged,
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.inkBlack,
+                    ),
+                    cursorColor: AppColors.inkBlack,
+                    decoration: const InputDecoration(
+                      hintText: 'Sommet, col, station…',
+                      hintStyle: TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w400,
+                        color: Color(0x990A0D14),
+                      ),
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
+                if (hasText)
+                  GestureDetector(
+                    onTap: _clear,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.only(left: 8),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
                         color: AppColors.inkBlack,
                       ),
-                      cursorColor: AppColors.inkBlack,
-                      decoration: const InputDecoration(
-                        hintText: 'Sommet, col, station…',
-                        hintStyle: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0x990A0D14),
-                        ),
-                        isDense: true,
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.zero,
-                      ),
                     ),
                   ),
-                  if (hasText)
-                    GestureDetector(
-                      onTap: _clear,
-                      behavior: HitTestBehavior.opaque,
-                      child: const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: AppColors.inkBlack,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         ),
@@ -155,33 +148,28 @@ final class _MapSearchBarState extends State<MapSearchBar> {
               ? const SizedBox.shrink()
               : Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: ClipRRect(
+                  child: FrostedGlassSurface(
                     borderRadius: BorderRadius.circular(22),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xD9FFFFFF),
-                          borderRadius: BorderRadius.circular(22),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            for (var i = 0; i < _results.length; i++) ...<Widget>[
-                              _ResultRow(
-                                place: _results[i],
-                                onTap: () => _selectPlace(_results[i]),
-                              ),
-                              if (i < _results.length - 1)
-                                const SizedBox(height: 12),
-                            ],
+                    topAlpha: 0xCC,
+                    bottomAlpha: 0xB8,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          for (var i = 0; i < _results.length; i++) ...<Widget>[
+                            _ResultRow(
+                              place: _results[i],
+                              onTap: () => _selectPlace(_results[i]),
+                            ),
+                            if (i < _results.length - 1)
+                              const SizedBox(height: 12),
                           ],
-                        ),
+                        ],
                       ),
                     ),
                   ),

@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/map_state_controller.dart';
@@ -8,6 +7,7 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/slope_threshold.dart';
 import 'package:cime/widgets/fill_toggle_pill.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Pilule flottante des couches 1-clic + légende intégrée.
 /// Maintenir ou glisser le bouton "Pentes" transforme la pilule en slider noir pur
@@ -112,71 +112,60 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
                   controller.slopesLayer.opacity,
                 );
 
-                return ClipRRect(
+                return FrostedGlassSurface(
                   borderRadius: BorderRadius.circular(
                     _isSliding ? AppDimensions.pillRadius : 26,
                   ),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: AnimatedContainer(
-                      key: _dockKey,
+                  child: AnimatedContainer(
+                    key: _dockKey,
+                    duration: _duration,
+                    curve: _curve,
+                    padding: const EdgeInsets.all(8),
+                    child: AnimatedSize(
                       duration: _duration,
                       curve: _curve,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0x9EFFFFFF),
-                        borderRadius: BorderRadius.circular(
-                          _isSliding ? AppDimensions.pillRadius : 26,
-                        ),
-                      ),
-                      child: AnimatedSize(
-                        duration: _duration,
-                        curve: _curve,
-                        alignment: Alignment.bottomCenter,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            SizedBox(
-                              height: 44,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: <Widget>[
-                                  // Couche filtres : s'efface pendant le slide mais garde le geste actif
-                                  AnimatedOpacity(
-                                    opacity: _isSliding ? 0.0 : 1.0,
-                                    duration: const Duration(milliseconds: 180),
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          SizedBox(
+                            height: 44,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: <Widget>[
+                                AnimatedOpacity(
+                                  opacity: _isSliding ? 0.0 : 1.0,
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: _curve,
+                                  child: AnimatedScale(
+                                    scale: _isSliding ? 0.94 : 1.0,
+                                    duration: _duration,
                                     curve: _curve,
-                                    child: AnimatedScale(
-                                      scale: _isSliding ? 0.94 : 1.0,
-                                      duration: _duration,
-                                      curve: _curve,
-                                      child: _buildFilterPills(controller),
-                                    ),
+                                    child: _buildFilterPills(controller),
                                   ),
-                                  // Couche slider pur noir : zéro icône, zéro texte
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: AnimatedOpacity(
-                                        opacity: _isSliding ? 1.0 : 0.0,
-                                        duration:
-                                            const Duration(milliseconds: 220),
-                                        curve: _curve,
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            AppDimensions.pillRadius,
-                                          ),
-                                          child: Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: FractionallySizedBox(
-                                              widthFactor: fillFactor,
-                                              heightFactor: 1.0,
-                                              child: DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.inkBlack,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                    AppDimensions.pillRadius,
-                                                  ),
+                                ),
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: AnimatedOpacity(
+                                      opacity: _isSliding ? 1.0 : 0.0,
+                                      duration:
+                                          const Duration(milliseconds: 220),
+                                      curve: _curve,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          AppDimensions.pillRadius,
+                                        ),
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: FractionallySizedBox(
+                                            widthFactor: fillFactor,
+                                            heightFactor: 1.0,
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                color: AppColors.inkBlack,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                  AppDimensions.pillRadius,
                                                 ),
                                               ),
                                             ),
@@ -185,18 +174,18 @@ final class _FloatingLayersDockState extends State<FloatingLayersDock> {
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
-                            AnimatedSize(
-                              duration: _duration,
-                              curve: _curve,
-                              child: _isSliding
-                                  ? const SizedBox.shrink()
-                                  : _buildLegendRow(slopesOn),
-                            ),
-                          ],
-                        ),
+                          ),
+                          AnimatedSize(
+                            duration: _duration,
+                            curve: _curve,
+                            child: _isSliding
+                                ? const SizedBox.shrink()
+                                : _buildLegendRow(slopesOn),
+                          ),
+                        ],
                       ),
                     ),
                   ),
