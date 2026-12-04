@@ -252,7 +252,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         ]),
         builder: (context, _) {
           _syncCameraToSelectedTrack(scope);
-          final activeTrack = mapState.activeTrack;
+          final visibleTracks = scope.trackController.tracks
+              .where(
+                (t) => mapState.isTrackVisible(t.id) && t.points.length >= 2,
+              )
+              .toList(growable: false);
           final livePoints = scope.trackController.recordingPoints;
           final currentPos = mapState.currentPosition;
 
@@ -338,16 +342,19 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
                   ),
-                  if (activeTrack != null && activeTrack.points.length >= 2)
+                  if (visibleTracks.isNotEmpty)
                     PolylineLayer(
                       polylines: <Polyline>[
-                        Polyline(
-                          points: activeTrack.points
-                              .map((p) => LatLng(p.lat, p.lng))
-                              .toList(growable: false),
-                          color: AppColors.electricCobalt,
-                          strokeWidth: 4.0,
-                        ),
+                        for (final track in visibleTracks)
+                          Polyline(
+                            points: track.points
+                                .map((p) => LatLng(p.lat, p.lng))
+                                .toList(growable: false),
+                            color: track.isActivity
+                                ? AppColors.deepMidnightBlue
+                                : AppColors.electricCobalt,
+                            strokeWidth: 4.0,
+                          ),
                       ],
                     ),
                   if (livePoints.length >= 2)

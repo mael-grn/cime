@@ -1,23 +1,118 @@
-import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
+import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/models/track.dart';
+import 'package:cime/widgets/expandable_track_card.dart';
 import 'package:cime/widgets/page_bottom_artwork.dart';
-import 'package:cime/widgets/track_list_item.dart';
 
-/// Vue des traces épurée (sans titre ni barre de recherche).
-/// Les boutons flottants "Activité" et "+" GPX sont gérés dans AppShellView
-/// pour un morphing continu vers la pilule d'activité persistante.
-final class TracksView extends StatelessWidget {
+/// Vue des traces & activités triées du plus récent au plus ancien.
+/// Utilise `AnimatedList` pour insérer avec animation en haut toute nouvelle
+/// activité terminée ou trace GPX importée, en poussant les autres vers le bas.
+final class TracksView extends StatefulWidget {
   const TracksView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<TracksView> createState() => _TracksViewState();
+}
+
+final class _TracksViewState extends State<TracksView> {
+  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
+  final List<Track> _items = <Track>[];
+  TrackController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ctrl = AppScope.of(context).trackController;
+    if (_controller != ctrl) {
+      _controller?.removeListener(_syncFromController);
+      _controller = ctrl;
+      _items
+        ..clear()
+        ..addAll(ctrl.tracks);
+      ctrl.addListener(_syncFromController);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_syncFromController);
+    super.dispose();
+  }
+
+  void _syncFromController() {
+    final ctrl = _controller;
+    if (ctrl == null || !mounted) return;
+    final latest = ctrl.tracks;
+
+    // 1. Nouvelles entrées insérées en haut (ordre chronologique inversé)
+    final existingIds = _items.map((t) => t.id).toSet();
+    final added = latest.where((t) => !existingIds.contains(t.id)).toList();
+    for (var i = added.length - 1; i >= 0; i--) {
+      _items.insert(0, added[i]);
+      _listKey.currentState?.insertItem(
+        0,
+        duration: const Duration(milliseconds: 560),
+      );
+    }
+
+    // 2. Entrées supprimées ailleurs
+    final latestIds = latest.map((t) => t.id).toSet();
+    for (var i = _items.length - 1; i >= 0; i--) {
+      if (!latestIds.contains(_items[i].id)) {
+        final removed = _items.removeAt(i);
+        _listKey.currentState?.removeItem(
+          i,
+          (context, animation) => _buildRemovedItem(removed, animation),
+          duration: const Duration(milliseconds: 340),
+        );
+      }
+    }
+  }
+
+  void _deleteTrack(Track track) {
+    final index = _items.indexWhere((t) => t.id == track.id);
+    if (index == -1) return;
+
     final scope = AppScope.of(context);
-    final controller = scope.trackController;
+    final removed = _items.removeAt(index);
+    _listKey.currentState?.removeItem(
+      index,
+      (context, animation) => _buildRemovedItem(removed, animation),
+      duration: const Duration(milliseconds: 340),
+    );
+    scope.mapController.hideTrack(track.id);
+    scope.trackController.removeTrack(track.id);
+  }
+
+  Widget _buildRemovedItem(Track track, Animation<double> animation) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+    );
+    return SizeTransition(
+      sizeFactor: curved,
+      child: FadeTransition(
+        opacity: curved,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: ExpandableTrackCard(
+            track: track,
+            isVisibleOnMap: false,
+            onToggleMapVisibility: () {},
+            onDelete: () {},
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mapController = AppScope.of(context).mapController;
 
     return ColoredBox(
       color: AppColors.snowWhite,
@@ -27,53 +122,47 @@ final class TracksView extends StatelessWidget {
             child: SafeArea(
               bottom: false,
               child: ListenableBuilder(
-                listenable: controller,
+                listenable: mapController,
                 builder: (context, _) {
-                  final tracks = controller.tracks;
-                  return ListView.separated(
-                    key: const PageStorageKey<String>('tracks_list'),
+                  return AnimatedList(
+                    key: _listKey,
+                    initialItemCount: _items.length,
                     padding: const EdgeInsets.fromLTRB(
                       AppDimensions.screenMargin,
-                      20,
+                      18,
                       AppDimensions.screenMargin,
-                      16,
+                      12,
                     ),
-                    itemCount: tracks.length,
-                    separatorBuilder: (_, _) => const SizedBox(
-                      height: AppDimensions.listItemGap,
-                    ),
-                    itemBuilder: (context, index) {
-                      final track = tracks[index];
-                      return Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: TrackListItem(
-                              track: track,
-                              onTap: () {
-                                scope.mapController.selectTrack(track);
-                                scope.navigationController.selectTab(
-                                  AppTab.map,
-                                );
-                              },
+                    itemBuilder: (context, index, animation) {
+                      final track = _items[index];
+                      final curved = CurvedAnimation(
+                        parent: animation,
+                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                      );
+                      return SizeTransition(
+                        sizeFactor: curved,
+                        alignment: Alignment.topCenter,
+                        child: FadeTransition(
+                          opacity: curved,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, -0.22),
+                              end: Offset.zero,
+                            ).animate(curved),
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: ExpandableTrackCard(
+                                key: ValueKey<String>(track.id),
+                                track: track,
+                                isVisibleOnMap:
+                                    mapController.isTrackVisible(track.id),
+                                onToggleMapVisibility: () =>
+                                    mapController.toggleTrackVisibility(track),
+                                onDelete: () => _deleteTrack(track),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.ios_share_rounded,
-                              size: 18,
-                              color: AppColors.neutralGray,
-                            ),
-                            onPressed: () async {
-                              final xml = controller.exportTrackGpx(track);
-                              await FilePicker.saveFile(
-                                dialogTitle: 'Exporter GPX',
-                                fileName: '${track.name}.gpx',
-                                bytes: utf8.encode(xml),
-                              );
-                            },
-                          ),
-                        ],
+                        ),
                       );
                     },
                   );

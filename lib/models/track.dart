@@ -1,7 +1,7 @@
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/waypoint.dart';
 
-/// Trace d'itinéraire ski de randonnée / hors-piste immuable.
+/// Trace GPX ou activité ski de randonnée enregistrée immuable.
 final class Track {
   const Track({
     required this.id,
@@ -13,6 +13,9 @@ final class Track {
     this.elevationGainMeters = 0.0,
     this.elevationLossMeters = 0.0,
     this.massif = 'Alpes',
+    this.isActivity = false,
+    this.duration,
+    this.maxSpeedKmh,
   });
 
   final String id;
@@ -24,6 +27,9 @@ final class Track {
   final double elevationGainMeters;
   final double elevationLossMeters;
   final String massif;
+  final bool isActivity;
+  final Duration? duration;
+  final double? maxSpeedKmh;
 
   Track copyWith({
     String? name,
@@ -33,6 +39,9 @@ final class Track {
     double? elevationGainMeters,
     double? elevationLossMeters,
     String? massif,
+    bool? isActivity,
+    Duration? duration,
+    double? maxSpeedKmh,
   }) {
     return Track(
       id: id,
@@ -44,6 +53,9 @@ final class Track {
       elevationGainMeters: elevationGainMeters ?? this.elevationGainMeters,
       elevationLossMeters: elevationLossMeters ?? this.elevationLossMeters,
       massif: massif ?? this.massif,
+      isActivity: isActivity ?? this.isActivity,
+      duration: duration ?? this.duration,
+      maxSpeedKmh: maxSpeedKmh ?? this.maxSpeedKmh,
     );
   }
 }

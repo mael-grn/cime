@@ -167,6 +167,12 @@ final class TrackController extends ChangeNotifier {
 
   Track? stopRecording({String name = 'Sortie ski'}) {
     if (!_isRecording) return null;
+    final started = _segmentStartedAt;
+    if (!_isPaused && started != null) {
+      _accumulatedDuration += DateTime.now().difference(started);
+      _recordingDuration = _accumulatedDuration;
+    }
+
     _elapsedTimer?.cancel();
     _elapsedTimer = null;
     _gpsSub?.cancel();
@@ -174,12 +180,8 @@ final class TrackController extends ChangeNotifier {
     _isRecording = false;
     _isPaused = false;
     _segmentStartedAt = null;
+    final totalDuration = _recordingDuration;
     _accumulatedDuration = Duration.zero;
-
-    if (_recordingPoints.isEmpty) {
-      notifyListeners();
-      return null;
-    }
 
     final points = List<ElevationPoint>.of(_recordingPoints);
     final track = Track(
@@ -190,7 +192,10 @@ final class TrackController extends ChangeNotifier {
       distanceMeters: _recordingDistanceMeters,
       elevationGainMeters: _recordingGainMeters,
       elevationLossMeters: _recordingLossMeters,
-      massif: 'Activité',
+      massif: 'Chamonix',
+      isActivity: true,
+      duration: totalDuration,
+      maxSpeedKmh: _recordingMaxSpeedKmh,
     );
     _tracks.insert(0, track);
     _recordingPoints.clear();

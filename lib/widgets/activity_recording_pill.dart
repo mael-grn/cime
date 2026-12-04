@@ -4,6 +4,7 @@ import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/activity_summary_dialog.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
@@ -39,6 +40,7 @@ final class ActivityRecordingPill extends StatefulWidget {
 final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     with SingleTickerProviderStateMixin {
   static const Duration _morphDuration = Duration(milliseconds: 420);
+  static const Duration _appearDuration = Duration(milliseconds: 650);
   static const Curve _morphCurve = Cubic(0.18, 1.0, 0.30, 1.0);
 
   late final AnimationController _pulseController;
@@ -83,7 +85,10 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   void _finishActivity() {
     HapticFeedback.mediumImpact();
     widget.onExpandedChanged(false);
-    widget.controller.stopRecording();
+    final saved = widget.controller.stopRecording();
+    if (saved != null && mounted) {
+      ActivitySummaryDialog.show(context, track: saved);
+    }
   }
 
   @override
@@ -155,16 +160,16 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
           ignoring: !showIdleButtons,
           child: AnimatedSlide(
             offset: showIdleButtons ? Offset.zero : const Offset(0, 0.55),
-            duration: _morphDuration,
+            duration: _appearDuration,
             curve: _morphCurve,
             child: AnimatedScale(
               scale: showIdleButtons ? 1.0 : 0.0,
               alignment: Alignment.bottomCenter,
-              duration: _morphDuration,
+              duration: _appearDuration,
               curve: _morphCurve,
               child: AnimatedOpacity(
                 opacity: showIdleButtons ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 260),
+                duration: const Duration(milliseconds: 420),
                 curve: _morphCurve,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -234,16 +239,16 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
           ignoring: !showPill,
           child: AnimatedSlide(
             offset: showPill ? Offset.zero : const Offset(0, 0.55),
-            duration: _morphDuration,
+            duration: _appearDuration,
             curve: _morphCurve,
             child: AnimatedScale(
               scale: showPill ? 1.0 : 0.0,
               alignment: Alignment.bottomCenter,
-              duration: _morphDuration,
+              duration: _appearDuration,
               curve: _morphCurve,
               child: AnimatedOpacity(
                 opacity: showPill ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 260),
+                duration: const Duration(milliseconds: 420),
                 curve: _morphCurve,
                 child: GestureDetector(
                   onTap: _toggleExpanded,

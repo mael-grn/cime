@@ -5,7 +5,7 @@ import 'package:cime/models/map_layer_config.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
 
-/// Contrôleur d'état de la carte : couches IGN, opacité pentes, mode hors-ligne et GPS.
+/// Contrôleur d'état de la carte : couches IGN, opacité pentes, traces affichées et GPS.
 final class MapStateController extends ChangeNotifier {
   LayerType _baseLayer = LayerType.planIgn;
   MapLayerConfig _slopesLayer = const MapLayerConfig(
@@ -23,6 +23,7 @@ final class MapStateController extends ChangeNotifier {
   bool _northLocked = false;
   ElevationPoint? _currentPosition;
   Track? _activeTrack;
+  final Set<String> _visibleTrackIds = <String>{};
 
   LayerType get baseLayer => _baseLayer;
   MapLayerConfig get slopesLayer => _slopesLayer;
@@ -31,6 +32,30 @@ final class MapStateController extends ChangeNotifier {
   bool get northLocked => _northLocked;
   ElevationPoint? get currentPosition => _currentPosition;
   Track? get activeTrack => _activeTrack;
+  Set<String> get visibleTrackIds => Set<String>.unmodifiable(_visibleTrackIds);
+
+  bool isTrackVisible(String trackId) => _visibleTrackIds.contains(trackId);
+
+  void toggleTrackVisibility(Track track) {
+    if (_visibleTrackIds.contains(track.id)) {
+      _visibleTrackIds.remove(track.id);
+      if (_activeTrack?.id == track.id) {
+        _activeTrack = null;
+      }
+    } else {
+      _visibleTrackIds.add(track.id);
+      _activeTrack = track;
+    }
+    notifyListeners();
+  }
+
+  void hideTrack(String trackId) {
+    final removed = _visibleTrackIds.remove(trackId);
+    if (_activeTrack?.id == trackId) {
+      _activeTrack = null;
+    }
+    if (removed) notifyListeners();
+  }
 
   void setBaseLayer(LayerType layer) {
     if (layer.isOverlay || _baseLayer == layer) return;
@@ -68,6 +93,9 @@ final class MapStateController extends ChangeNotifier {
 
   void selectTrack(Track? track) {
     _activeTrack = track;
+    if (track != null) {
+      _visibleTrackIds.add(track.id);
+    }
     notifyListeners();
   }
 
