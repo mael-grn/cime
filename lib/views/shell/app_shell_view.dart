@@ -5,6 +5,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/offline/offline_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
+import 'package:cime/views/splash/cime_splash_overlay.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 
@@ -23,6 +24,7 @@ final class _AppShellViewState extends State<AppShellView> {
   static const Curve _transitionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
   final PageStorageBucket _bucket = PageStorageBucket();
+  bool _showSplash = true;
 
   // Instances conservées à l'identique pour garantir la persistance du State.
   static const List<Widget> _pages = <Widget>[
@@ -80,6 +82,16 @@ final class _AppShellViewState extends State<AppShellView> {
                     ),
                   ),
                 ),
+                if (_showSplash)
+                  Positioned.fill(
+                    child: CimeSplashOverlay(
+                      onFinished: () {
+                        if (mounted) {
+                          setState(() => _showSplash = false);
+                        }
+                      },
+                    ),
+                  ),
               ],
             );
           },

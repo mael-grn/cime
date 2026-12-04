@@ -84,7 +84,7 @@ final class _CimeAppState extends State<CimeApp> {
       gpsService: _gpsService,
       compassService: const CompassService(),
       child: MaterialApp(
-        title: 'CIME',
+        title: 'Cîme',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
         initialRoute: AppRoutes.home,
