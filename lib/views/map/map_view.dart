@@ -246,10 +246,14 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     return ColoredBox(
       color: AppColors.obsidianBlack,
       child: ListenableBuilder(
-        listenable: mapState,
+        listenable: Listenable.merge(<Listenable>[
+          mapState,
+          scope.trackController,
+        ]),
         builder: (context, _) {
           _syncCameraToSelectedTrack(scope);
           final activeTrack = mapState.activeTrack;
+          final livePoints = scope.trackController.recordingPoints;
           final currentPos = mapState.currentPosition;
 
           return Stack(
@@ -342,6 +346,18 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               .map((p) => LatLng(p.lat, p.lng))
                               .toList(growable: false),
                           color: AppColors.electricCobalt,
+                          strokeWidth: 4.0,
+                        ),
+                      ],
+                    ),
+                  if (livePoints.length >= 2)
+                    PolylineLayer(
+                      polylines: <Polyline>[
+                        Polyline(
+                          points: livePoints
+                              .map((p) => LatLng(p.lat, p.lng))
+                              .toList(growable: false),
+                          color: AppColors.slope40,
                           strokeWidth: 4.0,
                         ),
                       ],

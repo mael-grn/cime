@@ -7,10 +7,10 @@ import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/offline/offline_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
+import 'package:cime/widgets/activity_recording_pill.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 
-/// Shell principal avec glissé directionnel cohérent selon la position de chaque onglet.
-/// Garde toutes les vues montées en mémoire pour préserver 100 % du contexte.
+/// Shell principal avec glissé directionnel cohérent et pilule d'activité persistante.
 final class AppShellView extends StatefulWidget {
   const AppShellView({super.key});
 
@@ -33,23 +33,27 @@ final class _AppShellViewState extends State<AppShellView> {
 
   @override
   Widget build(BuildContext context) {
-    final nav = AppScope.of(context).navigationController;
+    final scope = AppScope.of(context);
+    final nav = scope.navigationController;
+    final trackController = scope.trackController;
 
     return Scaffold(
       backgroundColor: AppColors.snowWhite,
       body: PageStorage(
         bucket: _bucket,
         child: ListenableBuilder(
-          listenable: nav,
+          listenable: Listenable.merge(<Listenable>[nav, trackController]),
           builder: (context, _) {
             final activeIndex = nav.currentIndex;
-            final isLightPage = nav.currentTab != AppTab.map;
+            final isOnMap = nav.currentTab == AppTab.map;
+            final activityBottomPadding = isOnMap
+                ? (nav.isMapInteracting ? 72.0 : 178.0)
+                : 84.0;
 
             return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: SystemUiOverlayStyle(
+              value: const SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
-                statusBarIconBrightness:
-                    isLightPage ? Brightness.dark : Brightness.dark,
+                statusBarIconBrightness: Brightness.dark,
               ),
               child: Stack(
                 children: <Widget>[
@@ -61,6 +65,23 @@ final class _AppShellViewState extends State<AppShellView> {
                       curve: _transitionCurve,
                       child: _pages[i],
                     ),
+                  // Pilule d'activité persistante au-dessus de la barre de nav (et des filtres sur la carte)
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SafeArea(
+                      top: false,
+                      child: AnimatedPadding(
+                        duration: _transitionDuration,
+                        curve: _transitionCurve,
+                        padding: EdgeInsets.only(bottom: activityBottomPadding),
+                        child: ActivityRecordingPill(
+                          controller: trackController,
+                          isOnMap: isOnMap,
+                          isHidden: nav.isSearchActive,
+                        ),
+                      ),
+                    ),
+                  ),
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: IgnorePointer(
@@ -77,8 +98,7 @@ final class _AppShellViewState extends State<AppShellView> {
                           curve: _transitionCurve,
                           child: PillNavBar(
                             currentTab: nav.currentTab,
-                            isCompact: nav.currentTab == AppTab.map &&
-                                nav.isMapInteracting,
+                            isCompact: isOnMap && nav.isMapInteracting,
                             onSelect: nav.selectTab,
                           ),
                         ),

@@ -7,7 +7,8 @@ import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
 import 'package:cime/utils/geo_utils.dart';
 
-/// Contrôleur des itinéraires ski de rando, import/export GPX et enregistrement live.
+/// Contrôleur des itinéraires, import/export GPX et enregistrement d'activité live
+/// (durée, distance, D+, D-, vitesse maximale).
 final class TrackController extends ChangeNotifier {
   TrackController({
     required GpxService gpxService,
@@ -22,39 +23,33 @@ final class TrackController extends ChangeNotifier {
   final List<Track> _tracks;
   final List<ElevationPoint> _recordingPoints = <ElevationPoint>[];
   StreamSubscription<ElevationPoint>? _gpsSub;
+  Timer? _elapsedTimer;
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
   bool _isRecording = false;
-  String _searchQuery = '';
+  DateTime? _recordingStartedAt;
+  Duration _recordingDuration = Duration.zero;
+  double _recordingDistanceMeters = 0.0;
+  double _recordingGainMeters = 0.0;
+  double _recordingLossMeters = 0.0;
+  double _recordingMaxSpeedKmh = 0.0;
 
-  List<Track> get tracks {
-    if (_searchQuery.isEmpty) {
-      return List<Track>.unmodifiable(_tracks);
-    }
-    final q = _searchQuery.toLowerCase();
-    return _tracks
-        .where(
-          (t) =>
-              t.name.toLowerCase().contains(q) ||
-              t.massif.toLowerCase().contains(q),
-        )
-        .toList(growable: false);
-  }
-
+  List<Track> get tracks => List<Track>.unmodifiable(_tracks);
   bool get isRecording => _isRecording;
   GpsAccuracyMode get accuracyMode => _accuracyMode;
   List<ElevationPoint> get recordingPoints =>
       List<ElevationPoint>.unmodifiable(_recordingPoints);
 
+  Duration get recordingDuration => _recordingDuration;
+  double get recordingDistanceMeters => _recordingDistanceMeters;
+  double get recordingGainMeters => _recordingGainMeters;
+  double get recordingLossMeters => _recordingLossMeters;
+  double get recordingMaxSpeedKmh => _recordingMaxSpeedKmh;
+
   double get totalSeasonElevationGain => _tracks.fold<double>(
         0,
         (sum, t) => sum + t.elevationGainMeters,
       );
-
-  void setSearchQuery(String query) {
-    _searchQuery = query.trim();
-    notifyListeners();
-  }
 
   void setAccuracyMode(GpsAccuracyMode mode) {
     if (_accuracyMode == mode) return;
@@ -80,21 +75,81 @@ final class TrackController extends ChangeNotifier {
   Future<void> startRecording() async {
     if (_isRecording) return;
     await _gpsService.ensurePermission();
+
     _recordingPoints.clear();
+    _recordingStartedAt = DateTime.now();
+    _recordingDuration = Duration.zero;
+    _recordingDistanceMeters = 0.0;
+    _recordingGainMeters = 0.0;
+    _recordingLossMeters = 0.0;
+    _recordingMaxSpeedKmh = 0.0;
     _isRecording = true;
     notifyListeners();
 
-    _gpsSub = _gpsService.watchPosition(_accuracyMode).listen((point) {
-      _recordingPoints.add(point);
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final started = _recordingStartedAt;
+      if (!_isRecording || started == null) return;
+      _recordingDuration = DateTime.now().difference(started);
       notifyListeners();
     });
+
+    _gpsSub = _gpsService.watchPosition(_accuracyMode).listen(
+          recordPoint,
+          onError: (_) {},
+        );
+  }
+
+  /// Ajoute un point GPS à l'activité en cours et met à jour distance, D+, D- et vitesse max.
+  void recordPoint(ElevationPoint point) {
+    if (!_isRecording) return;
+
+    if (_recordingPoints.isNotEmpty) {
+      final prev = _recordingPoints.last;
+      final dist = GeoUtils.distanceMeters(
+        prev.lat,
+        prev.lng,
+        point.lat,
+        point.lng,
+      );
+      _recordingDistanceMeters += dist;
+
+      final prevEle = prev.elevationM;
+      final currEle = point.elevationM;
+      if (prevEle != null && currEle != null) {
+        final delta = currEle - prevEle;
+        if (delta > 0) {
+          _recordingGainMeters += delta;
+        } else {
+          _recordingLossMeters += -delta;
+        }
+      }
+
+      final prevTime = prev.timestamp;
+      final currTime = point.timestamp;
+      if (prevTime != null && currTime != null) {
+        final dtSec = currTime.difference(prevTime).inMilliseconds / 1000.0;
+        if (dtSec >= 0.5) {
+          final speedKmh = (dist / dtSec) * 3.6;
+          if (speedKmh <= 160.0 && speedKmh > _recordingMaxSpeedKmh) {
+            _recordingMaxSpeedKmh = speedKmh;
+          }
+        }
+      }
+    }
+
+    _recordingPoints.add(point);
+    notifyListeners();
   }
 
   Track? stopRecording({String name = 'Sortie ski'}) {
     if (!_isRecording) return null;
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
     _gpsSub?.cancel();
     _gpsSub = null;
     _isRecording = false;
+    _recordingStartedAt = null;
 
     if (_recordingPoints.isEmpty) {
       notifyListeners();
@@ -102,16 +157,15 @@ final class TrackController extends ChangeNotifier {
     }
 
     final points = List<ElevationPoint>.of(_recordingPoints);
-    final stats = GeoUtils.computeStats(points);
     final track = Track(
       id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
       name: name,
       points: points,
       createdAt: DateTime.now(),
-      distanceMeters: stats.distanceMeters,
-      elevationGainMeters: stats.elevationGainMeters,
-      elevationLossMeters: stats.elevationLossMeters,
-      massif: 'Enregistrement',
+      distanceMeters: _recordingDistanceMeters,
+      elevationGainMeters: _recordingGainMeters,
+      elevationLossMeters: _recordingLossMeters,
+      massif: 'Activité',
     );
     _tracks.insert(0, track);
     _recordingPoints.clear();
@@ -121,6 +175,7 @@ final class TrackController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _elapsedTimer?.cancel();
     _gpsSub?.cancel();
     super.dispose();
   }

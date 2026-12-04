@@ -4,7 +4,7 @@ import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
 
 /// Service GPS optimisé batterie avec demande d'autorisation et dernier fix rapide.
-final class GpsService {
+class GpsService {
   const GpsService();
 
   Future<bool> hasPermission() async {

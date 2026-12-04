@@ -1,0 +1,65 @@
+import 'dart:async';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/enums/gps_accuracy_mode.dart';
+import 'package:cime/models/elevation_point.dart';
+import 'package:cime/services/gps_service.dart';
+import 'package:cime/services/gpx_service.dart';
+
+final class _FakeGpsService extends GpsService {
+  const _FakeGpsService();
+
+  @override
+  Future<void> ensurePermission() async {}
+
+  @override
+  Stream<ElevationPoint> watchPosition(GpsAccuracyMode mode) {
+    return const Stream<ElevationPoint>.empty();
+  }
+}
+
+void main() {
+  test('TrackController mesure distance, D+, D- et vitesse max en temps réel',
+      () async {
+    final controller = TrackController(
+      gpxService: const GpxService(),
+      gpsService: const _FakeGpsService(),
+    );
+
+    await controller.startRecording();
+    expect(controller.isRecording, isTrue);
+
+    final t0 = DateTime(2026, 2, 14, 9, 0, 0);
+    controller.recordPoint(
+      ElevationPoint(lat: 45.9200, lng: 6.8700, elevationM: 1800, timestamp: t0),
+    );
+    controller.recordPoint(
+      ElevationPoint(
+        lat: 45.9210,
+        lng: 6.8700,
+        elevationM: 1850,
+        timestamp: t0.add(const Duration(seconds: 10)),
+      ),
+    );
+    controller.recordPoint(
+      ElevationPoint(
+        lat: 45.9220,
+        lng: 6.8700,
+        elevationM: 1820,
+        timestamp: t0.add(const Duration(seconds: 20)),
+      ),
+    );
+
+    expect(controller.recordingDistanceMeters, closeTo(222.4, 5.0));
+    expect(controller.recordingGainMeters, 50);
+    expect(controller.recordingLossMeters, 30);
+    expect(controller.recordingMaxSpeedKmh, closeTo(40.0, 2.0));
+
+    final saved = controller.stopRecording(name: 'Test ski');
+    expect(saved, isNotNull);
+    expect(saved?.name, 'Test ski');
+    expect(controller.isRecording, isFalse);
+
+    controller.dispose();
+  });
+}
