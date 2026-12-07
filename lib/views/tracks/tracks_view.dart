@@ -22,6 +22,7 @@ final class _TracksViewState extends State<TracksView> {
   final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
   final List<Track> _items = <Track>[];
   TrackController? _controller;
+  String? _expandedTrackId;
 
   @override
   void didChangeDependencies() {
@@ -78,6 +79,9 @@ final class _TracksViewState extends State<TracksView> {
     if (index == -1) return;
 
     final scope = AppScope.of(context);
+    if (_expandedTrackId == track.id) {
+      setState(() => _expandedTrackId = null);
+    }
     final removed = _items.removeAt(index);
     _listKey.currentState?.removeItem(
       index,
@@ -106,7 +110,9 @@ final class _TracksViewState extends State<TracksView> {
           ),
           child: ExpandableTrackCard(
             track: track,
+            isExpanded: false,
             isVisibleOnMap: false,
+            onToggleExpand: () {},
             onToggleMapVisibility: () {},
             onDelete: () {},
           ),
@@ -160,8 +166,15 @@ final class _TracksViewState extends State<TracksView> {
                               child: ExpandableTrackCard(
                                 key: ValueKey<String>(track.id),
                                 track: track,
+                                isExpanded: _expandedTrackId == track.id,
                                 isVisibleOnMap:
                                     mapController.isTrackVisible(track.id),
+                                onToggleExpand: () => setState(() {
+                                  _expandedTrackId =
+                                      _expandedTrackId == track.id
+                                          ? null
+                                          : track.id;
+                                }),
                                 onToggleMapVisibility: () =>
                                     mapController.toggleTrackVisibility(track),
                                 onDelete: () => _deleteTrack(track),

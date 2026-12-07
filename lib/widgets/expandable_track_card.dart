@@ -1,30 +1,36 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/track.dart';
-import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/modern_toggle.dart';
 import 'package:cime/widgets/noisy_card_surface.dart';
+import 'package:cime/widgets/track_card_parts.dart';
+import 'package:cime/widgets/track_map_preview.dart';
 import 'package:cime/widgets/track_shape_miniature.dart';
 
-/// Carte dépliable unifiée pour chaque activité et trace GPX de la liste :
-/// - Pilule full-rounded par défaut (s'arrondit en douceur au dépliage)
-/// - Icône nue sans arrière-plan à gauche + silhouette du tracé sans carte
-/// - Titre = montagne / ville la plus proche, date en dessous
-/// - À droite dans une pilule plus grande : durée et distance (sans dénivelé).
+/// Tuile dépliable en verre dépoli à morphisme complet :
+/// - Rayon constant (36px) entre état replié et déplié
+/// - Micro-réduction tactile à l'appui
+/// - Le tracé glisse au centre dessous et s'agrandit sur fond IGN
+/// - La pilule de droite glisse dessous, s'élargit à 100 % et révèle les stats
+/// - Case à cocher "Afficher" + bouton supprimer rouge icône seule.
 final class ExpandableTrackCard extends StatefulWidget {
   const ExpandableTrackCard({
     super.key,
     required this.track,
+    required this.isExpanded,
     required this.isVisibleOnMap,
+    required this.onToggleExpand,
     required this.onToggleMapVisibility,
     required this.onDelete,
   });
 
   final Track track;
+  final bool isExpanded;
   final bool isVisibleOnMap;
+  final VoidCallback onToggleExpand;
   final VoidCallback onToggleMapVisibility;
   final VoidCallback onDelete;
 
@@ -32,9 +38,15 @@ final class ExpandableTrackCard extends StatefulWidget {
   State<ExpandableTrackCard> createState() => _ExpandableTrackCardState();
 }
 
-final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
-  static const Duration _duration = Duration(milliseconds: 300);
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
+    with SingleTickerProviderStateMixin {
+  static const double _cardRadius = 36.0;
+  static const double _collapsedInnerHeight = 52.0;
+  static const double _mapTop = 56.0;
+  static const double _mapHeight = 196.0;
+  static const double _pillTop = _mapTop + _mapHeight + 12.0;
+  static const double _actionsHeight = 44.0;
+
   static const List<String> _months = <String>[
     'janv.',
     'févr.',
@@ -50,7 +62,43 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
     'déc.',
   ];
 
-  bool _isExpanded = false;
+  late final AnimationController _controller;
+  late final Animation<double> _anim;
+  bool _isPressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 540),
+      reverseDuration: const Duration(milliseconds: 420),
+      value: widget.isExpanded ? 1.0 : 0.0,
+    );
+    _anim = CurvedAnimation(
+      parent: _controller,
+      curve: const Cubic(0.18, 1.0, 0.28, 1.0),
+      reverseCurve: const Cubic(0.32, 0.0, 0.65, 1.0),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpandableTrackCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isExpanded != oldWidget.isExpanded) {
+      if (widget.isExpanded) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   String _formatDuration(Duration d) {
     final h = d.inHours;
@@ -67,314 +115,203 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
   @override
   Widget build(BuildContext context) {
     final track = widget.track;
-    final targetRadius = _isExpanded ? 24.0 : 44.0;
+    final formattedDuration = track.duration != null
+        ? _formatDuration(track.duration ?? Duration.zero)
+        : null;
+    final formattedDate = _formatDate(track.createdAt);
+    final title = track.massif.isNotEmpty ? track.massif : track.name;
+    final expandedPillHeight = formattedDuration != null ? 122.0 : 72.0;
+    final actionsTop = _pillTop + expandedPillHeight + 12.0;
+    final expandedInnerHeight = actionsTop + _actionsHeight;
 
     return GestureDetector(
-      onTap: () {
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapCancel: () => setState(() => _isPressed = false),
+      onTapUp: (_) {
+        setState(() => _isPressed = false);
         HapticFeedback.selectionClick();
-        setState(() => _isExpanded = !_isExpanded);
+        widget.onToggleExpand();
       },
       behavior: HitTestBehavior.opaque,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: targetRadius),
-        duration: _duration,
-        curve: _curve,
-        builder: (context, radius, child) {
-          return NoisyCardSurface(
-            borderRadius: BorderRadius.circular(radius),
-            padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-            child: child ?? const SizedBox.shrink(),
-          );
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            _TrackPillHeader(
-              track: track,
-              formattedDate: _formatDate(track.createdAt),
-              formattedDuration: track.duration != null
-                  ? _formatDuration(track.duration ?? Duration.zero)
-                  : null,
-            ),
-            AnimatedSize(
-              duration: _duration,
-              curve: _curve,
-              alignment: Alignment.topCenter,
-              child: _isExpanded
-                  ? _ExpandedBody(
-                      track: track,
-                      isVisibleOnMap: widget.isVisibleOnMap,
-                      onToggleMapVisibility: widget.onToggleMapVisibility,
-                      onDelete: widget.onDelete,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+      child: AnimatedScale(
+        scale: _isPressed ? 0.965 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutCubic,
+        child: NoisyCardSurface(
+          borderRadius: BorderRadius.circular(_cardRadius),
+          padding: const EdgeInsets.all(12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxW = constraints.maxWidth;
+              final collapsedPillW = math.min(
+                maxW * 0.46,
+                formattedDuration != null ? 136.0 : 88.0,
+              );
 
-final class _TrackPillHeader extends StatelessWidget {
-  const _TrackPillHeader({
-    required this.track,
-    required this.formattedDate,
-    required this.formattedDuration,
-  });
+              return AnimatedBuilder(
+                animation: _anim,
+                builder: (context, _) {
+                  final t = _anim.value.clamp(0.0, 1.0);
+                  final currentHeight = ui.lerpDouble(
+                        _collapsedInnerHeight,
+                        expandedInnerHeight,
+                        t,
+                      ) ??
+                      _collapsedInnerHeight;
 
-  final Track track;
-  final String formattedDate;
-  final String? formattedDuration;
+                  // Géométrie continue du tracé -> carte IGN pleine largeur
+                  final trackLeft = ui.lerpDouble(36.0, 0.0, t) ?? 0.0;
+                  final trackTop = ui.lerpDouble(11.0, _mapTop, t) ?? _mapTop;
+                  final trackW = ui.lerpDouble(34.0, maxW, t) ?? maxW;
+                  final trackH =
+                      ui.lerpDouble(30.0, _mapHeight, t) ?? _mapHeight;
+                  final trackRadius = ui.lerpDouble(8.0, 24.0, t) ?? 24.0;
+                  final mapOpacity = ((t - 0.14) / 0.56).clamp(0.0, 1.0);
+                  final miniOpacity = (1.0 - (t - 0.12) / 0.42).clamp(0.0, 1.0);
 
-  @override
-  Widget build(BuildContext context) {
-    final title = track.massif.isNotEmpty ? track.massif : track.name;
-    final duration = formattedDuration;
+                  // Géométrie continue de la pilule de stats
+                  final pillLeft =
+                      ui.lerpDouble(maxW - collapsedPillW, 0.0, t) ?? 0.0;
+                  final pillTop = ui.lerpDouble(4.0, _pillTop, t) ?? _pillTop;
+                  final pillW =
+                      ui.lerpDouble(collapsedPillW, maxW, t) ?? maxW;
+                  final pillH =
+                      ui.lerpDouble(44.0, expandedPillHeight, t) ?? 44.0;
 
-    return Row(
-      children: <Widget>[
-        Icon(
-          track.isActivity
-              ? Icons.downhill_skiing_rounded
-              : Icons.route_rounded,
-          color: AppColors.deepMidnightBlue,
-          size: 22,
-        ),
-        const SizedBox(width: 8),
-        TrackShapeMiniature(
-          points: track.points,
-          width: 34,
-          height: 28,
-          color: AppColors.deepMidnightBlue,
-          strokeWidth: 2.1,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.listTitle,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                formattedDate,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.listSubtitle,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                Color(0xFAFFFFFF),
-                Color(0xF0F1F6FC),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-            border: Border.all(
-              color: const Color(0xCCFFFFFF),
-              width: 0.9,
-            ),
-            boxShadow: const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x120C1E3E),
-                blurRadius: 8,
-                offset: Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              if (duration != null) ...<Widget>[
-                Text(
-                  duration,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    color: AppColors.deepMidnightBlue,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  GeoUtils.formatDistance(track.distanceMeters),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    color: AppColors.neutralGray,
-                  ),
-                ),
-              ] else
-                Text(
-                  GeoUtils.formatDistance(track.distanceMeters),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                    color: AppColors.deepMidnightBlue,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
+                  // Géométrie du titre (récupère la place du tracé au dépliage)
+                  final titleLeft = ui.lerpDouble(80.0, 40.0, t) ?? 40.0;
+                  final titleRight =
+                      ui.lerpDouble(collapsedPillW + 8.0, 6.0, t) ?? 6.0;
+                  final actionsOpacity = ((t - 0.45) / 0.50).clamp(0.0, 1.0);
 
-final class _ExpandedBody extends StatelessWidget {
-  const _ExpandedBody({
-    required this.track,
-    required this.isVisibleOnMap,
-    required this.onToggleMapVisibility,
-    required this.onDelete,
-  });
-
-  final Track track;
-  final bool isVisibleOnMap;
-  final VoidCallback onToggleMapVisibility;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 16, 6, 4),
-      child: Column(
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _DetailStat(
-                  label: 'D+',
-                  value: GeoUtils.formatElevation(track.elevationGainMeters),
-                ),
-              ),
-              Expanded(
-                child: _DetailStat(
-                  label: 'D-',
-                  value: '-${track.elevationLossMeters.round()} m',
-                ),
-              ),
-              if (track.isActivity)
-                Expanded(
-                  child: _DetailStat(
-                    label: 'VITESSE MAX',
-                    value:
-                        '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: <Widget>[
-              const Text(
-                'Sur la carte',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.deepMidnightBlue,
-                ),
-              ),
-              const SizedBox(width: 12),
-              ModernToggle(
-                value: isVisibleOnMap,
-                onChanged: (_) => onToggleMapVisibility(),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  onDelete();
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0x1FEF4444),
-                    borderRadius: BorderRadius.circular(
-                      AppDimensions.pillRadius,
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.delete_outline_rounded,
-                        size: 16,
-                        color: AppColors.slope40,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Supprimer',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.slope40,
+                  return SizedBox(
+                    width: maxW,
+                    height: currentHeight,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        // 1. Icône nue en haut à gauche
+                        Positioned(
+                          left: 6,
+                          top: ui.lerpDouble(15.0, 11.0, t) ?? 11.0,
+                          child: Icon(
+                            track.isActivity
+                                ? Icons.downhill_skiing_rounded
+                                : Icons.route_rounded,
+                            color: AppColors.deepMidnightBlue,
+                            size: 22,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+                        // 2. Titre (ville/montagne) + date
+                        Positioned(
+                          left: titleLeft,
+                          right: titleRight,
+                          top: ui.lerpDouble(7.0, 4.0, t) ?? 4.0,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.listTitle,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                formattedDate,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.listSubtitle,
+                              ),
+                            ],
+                          ),
+                        ),
+                        // 3. Tracé qui glisse dessous et s'agrandit sur fond IGN
+                        Positioned(
+                          left: trackLeft,
+                          top: trackTop,
+                          width: trackW,
+                          height: trackH,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(trackRadius),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: <Widget>[
+                                if (t > 0.02)
+                                  Opacity(
+                                    opacity: mapOpacity,
+                                    child: TrackMapPreview(
+                                      track: track,
+                                      borderRadius: trackRadius,
+                                      aspectRatio: null,
+                                    ),
+                                  ),
+                                if (miniOpacity > 0.01)
+                                  Opacity(
+                                    opacity: miniOpacity,
+                                    child: Center(
+                                      child: TrackShapeMiniature(
+                                        points: track.points,
+                                        width: trackW,
+                                        height: trackH,
+                                        color: AppColors.deepMidnightBlue,
+                                        strokeWidth:
+                                            ui.lerpDouble(2.1, 3.0, t) ?? 2.1,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // 4. Pilule de stats qui glisse dessous et s'élargit à 100 %
+                        Positioned(
+                          left: pillLeft,
+                          top: pillTop,
+                          width: pillW,
+                          height: pillH,
+                          child: MorphingStatsPill(
+                            track: track,
+                            formattedDuration: formattedDuration,
+                            progress: t,
+                          ),
+                        ),
+                        // 5. Case à cocher "Afficher" + bouton supprimer rouge icône seule
+                        if (actionsOpacity > 0.01)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: actionsTop,
+                            height: _actionsHeight,
+                            child: IgnorePointer(
+                              ignoring: t < 0.7,
+                              child: Opacity(
+                                opacity: actionsOpacity,
+                                child: Transform.translate(
+                                  offset: Offset(
+                                    0,
+                                    (1.0 - actionsOpacity) * 8.0,
+                                  ),
+                                  child: TrackCardActionsRow(
+                                    isVisibleOnMap: widget.isVisibleOnMap,
+                                    onToggleMapVisibility:
+                                        widget.onToggleMapVisibility,
+                                    onDelete: widget.onDelete,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
           ),
-        ],
+        ),
       ),
-    );
-  }
-}
-
-final class _DetailStat extends StatelessWidget {
-  const _DetailStat({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.6,
-            color: AppColors.neutralGray,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            color: AppColors.deepMidnightBlue,
-          ),
-        ),
-      ],
     );
   }
 }
