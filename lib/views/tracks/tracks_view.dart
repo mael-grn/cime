@@ -4,6 +4,7 @@ import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/delete_track_dialog.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/widgets/expandable_track_card.dart';
 import 'package:cime/widgets/page_bottom_artwork.dart';
@@ -74,7 +75,10 @@ final class _TracksViewState extends State<TracksView> {
     }
   }
 
-  void _deleteTrack(Track track) {
+  Future<void> _deleteTrack(Track track) async {
+    final confirmed = await DeleteTrackDialog.show(context, track: track);
+    if (!confirmed || !mounted) return;
+
     final index = _items.indexWhere((t) => t.id == track.id);
     if (index == -1) return;
 
@@ -86,7 +90,7 @@ final class _TracksViewState extends State<TracksView> {
     _listKey.currentState?.removeItem(
       index,
       (context, animation) => _buildRemovedItem(removed, animation),
-      duration: const Duration(milliseconds: 340),
+      duration: const Duration(milliseconds: 440),
     );
     scope.mapController.hideTrack(track.id);
     scope.trackController.removeTrack(track.id);
@@ -99,22 +103,27 @@ final class _TracksViewState extends State<TracksView> {
     );
     return SizeTransition(
       sizeFactor: curved,
+      alignment: Alignment.topCenter,
       child: FadeTransition(
         opacity: curved,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppDimensions.screenMargin,
-            0,
-            AppDimensions.screenMargin,
-            14,
-          ),
-          child: ExpandableTrackCard(
-            track: track,
-            isExpanded: false,
-            isVisibleOnMap: false,
-            onToggleExpand: () {},
-            onToggleMapVisibility: () {},
-            onDelete: () {},
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+          alignment: Alignment.center,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screenMargin,
+              0,
+              AppDimensions.screenMargin,
+              14,
+            ),
+            child: ExpandableTrackCard(
+              track: track,
+              isExpanded: false,
+              isVisibleOnMap: false,
+              onToggleExpand: () {},
+              onToggleMapVisibility: () {},
+              onDelete: () {},
+            ),
           ),
         ),
       ),
