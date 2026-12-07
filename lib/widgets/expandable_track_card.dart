@@ -176,8 +176,26 @@ final class _TrackPillHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: AppColors.pureWhite,
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                Color(0xFAFFFFFF),
+                Color(0xF0F1F6FC),
+              ],
+            ),
             borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+            border: Border.all(
+              color: const Color(0xCCFFFFFF),
+              width: 0.9,
+            ),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x120C1E3E),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
