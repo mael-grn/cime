@@ -147,6 +147,16 @@ final class _TracksViewState extends State<TracksView> {
       color: AppColors.snowWhite,
       child: Stack(
         children: <Widget>[
+          // Illustration montagne en arrière-plan (floutée par les tuiles en verre dépoli).
+          const Align(
+            alignment: Alignment.bottomCenter,
+            child: IgnorePointer(
+              child: PageBottomArtwork(
+                tab: AppTab.tracks,
+                assetPath: 'assets/images/bg_1.png',
+              ),
+            ),
+          ),
           Positioned.fill(
             child: SafeArea(
               bottom: false,
@@ -250,17 +260,6 @@ final class _TracksViewState extends State<TracksView> {
                     ],
                   );
                 },
-              ),
-            ),
-          ),
-          // Illustration montagne au premier plan : les tuiles défilent derrière
-          // et restent visibles dans les zones transparentes jusqu'en bas.
-          const Align(
-            alignment: Alignment.bottomCenter,
-            child: IgnorePointer(
-              child: PageBottomArtwork(
-                tab: AppTab.tracks,
-                assetPath: 'assets/images/bg_1.png',
               ),
             ),
           ),
