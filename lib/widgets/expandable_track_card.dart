@@ -82,7 +82,7 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
         builder: (context, radius, child) {
           return NoisyCardSurface(
             borderRadius: BorderRadius.circular(radius),
-            padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+            padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
             child: child ?? const SizedBox.shrink(),
           );
         },
@@ -139,17 +139,17 @@ final class _TrackPillHeader extends StatelessWidget {
               ? Icons.downhill_skiing_rounded
               : Icons.route_rounded,
           color: AppColors.deepMidnightBlue,
-          size: 23,
+          size: 22,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         TrackShapeMiniature(
           points: track.points,
-          width: 40,
-          height: 32,
+          width: 34,
+          height: 28,
           color: AppColors.deepMidnightBlue,
-          strokeWidth: 2.2,
+          strokeWidth: 2.1,
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -170,10 +170,10 @@ final class _TrackPillHeader extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Container(
-          constraints: const BoxConstraints(minHeight: 54, minWidth: 84),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
@@ -197,25 +197,25 @@ final class _TrackPillHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               if (duration != null) ...<Widget>[
                 Text(
                   duration,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     color: AppColors.deepMidnightBlue,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(width: 8),
                 Text(
                   GeoUtils.formatDistance(track.distanceMeters),
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     color: AppColors.neutralGray,
@@ -225,7 +225,7 @@ final class _TrackPillHeader extends StatelessWidget {
                 Text(
                   GeoUtils.formatDistance(track.distanceMeters),
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     color: AppColors.deepMidnightBlue,

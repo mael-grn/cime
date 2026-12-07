@@ -98,7 +98,12 @@ final class _TracksViewState extends State<TracksView> {
       child: FadeTransition(
         opacity: curved,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimensions.screenMargin,
+            0,
+            AppDimensions.screenMargin,
+            14,
+          ),
           child: ExpandableTrackCard(
             track: track,
             isVisibleOnMap: false,
@@ -127,12 +132,8 @@ final class _TracksViewState extends State<TracksView> {
                   return AnimatedList(
                     key: _listKey,
                     initialItemCount: _items.length,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppDimensions.screenMargin,
-                      18,
-                      AppDimensions.screenMargin,
-                      12,
-                    ),
+                    clipBehavior: Clip.none,
+                    padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
                     itemBuilder: (context, index, animation) {
                       final track = _items[index];
                       final curved = CurvedAnimation(
@@ -150,7 +151,12 @@ final class _TracksViewState extends State<TracksView> {
                               end: Offset.zero,
                             ).animate(curved),
                             child: Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.fromLTRB(
+                                AppDimensions.screenMargin,
+                                0,
+                                AppDimensions.screenMargin,
+                                14,
+                              ),
                               child: ExpandableTrackCard(
                                 key: ValueKey<String>(track.id),
                                 track: track,
