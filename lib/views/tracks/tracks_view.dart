@@ -236,7 +236,7 @@ final class _TracksViewState extends State<TracksView> {
                                   Icon(
                                     Icons.route_rounded,
                                     size: 28,
-                                    color: AppColors.glacierBlue,
+                                    color: AppColors.inkBlack,
                                   ),
                                   SizedBox(height: 12),
                                   Text(
