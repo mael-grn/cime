@@ -6,8 +6,10 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Composant unique pour toutes les popups ancrées en bas de Cîme.
-/// Animation moderne d'apparition et de disparition depuis le bas avec flou + bruit GPU.
+/// Composant unique pour toutes les popups ancrées en bas de Cîme :
+/// - Arrière-plan très légèrement flouté + bruité
+/// - Carte flottante sans poignée, avec petite marge latérale/basse et
+///   rayons inférieurs concentriques aux coins de l'écran du téléphone.
 abstract final class CimeBottomSheet {
   static Future<T?> show<T>(
     BuildContext context, {
@@ -53,40 +55,37 @@ final class _AnimatedBottomPopup extends StatelessWidget {
       curve: _curve,
       reverseCurve: Curves.easeInCubic,
     );
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final bottomMargin = math.max(12.0, bottomInset * 0.45);
+    // Rayon concentrique adapté aux coins arrondis d'un écran de smartphone moderne
+    final bottomCornerRadius = bottomInset > 0 ? 36.0 : 28.0;
 
     return AnimatedBuilder(
       animation: curved,
       builder: (context, sheetContent) {
         final t = curved.value;
-        // Flou + bruit transitoire qui s'estompe à l'arrivée et revient à la fermeture
         final transient = math.sin(t * math.pi);
-        final backdropBlur = t * 10.0;
-        final sheetBlur = (1.0 - t) * 10.0;
+        final backdropBlur = t * 3.5;
+        final sheetBlur = (1.0 - t) * 9.0;
 
-        Widget sheet = Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            color: AppColors.snowWhite,
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppDimensions.sheetTopRadius),
+        Widget sheet = Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.snowWhite,
+              borderRadius: BorderRadius.vertical(
+                top: const Radius.circular(AppDimensions.sheetTopRadius),
+                bottom: Radius.circular(bottomCornerRadius),
+              ),
             ),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SizedBox(height: 10),
-                Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0x330C1E3E),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                ?sheetContent,
-              ],
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              child: Material(
+                color: Colors.transparent,
+                child: sheetContent,
+              ),
             ),
           ),
         );
@@ -104,7 +103,7 @@ final class _AnimatedBottomPopup extends StatelessWidget {
 
         return Stack(
           children: <Widget>[
-            // Fond flouté + léger grain bruité
+            // Arrière-plan très légèrement flouté + bruit fin
             Positioned.fill(
               child: GestureDetector(
                 onTap: barrierDismissible
@@ -119,16 +118,16 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                   child: CustomPaint(
                     painter: _SheetTransitionNoisePainter(
                       image: NoiseTextureCache.cached,
-                      opacity: (t * 0.04) + (transient * 0.10),
+                      opacity: (t * 0.05) + (transient * 0.08),
                     ),
                     child: ColoredBox(
-                      color: Color.fromARGB((t * 88).round(), 7, 11, 18),
+                      color: Color.fromARGB((t * 42).round(), 7, 11, 18),
                     ),
                   ),
                 ),
               ),
             ),
-            // Popup ancrée en bas qui surgit depuis le dessous
+            // Popup flottante surgissant depuis le bas
             Align(
               alignment: Alignment.bottomCenter,
               child: FractionalTranslation(
