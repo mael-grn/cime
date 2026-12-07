@@ -145,9 +145,9 @@ final class _TracksViewState extends State<TracksView> {
 
     return ColoredBox(
       color: AppColors.snowWhite,
-      child: Column(
+      child: Stack(
         children: <Widget>[
-          Expanded(
+          Positioned.fill(
             child: SafeArea(
               bottom: false,
               child: ListenableBuilder(
@@ -159,7 +159,7 @@ final class _TracksViewState extends State<TracksView> {
                         key: _listKey,
                         initialItemCount: _items.length,
                         clipBehavior: Clip.none,
-                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
+                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 210),
                         itemBuilder: (context, index, animation) {
                           final track = _items[index];
                           final curved = CurvedAnimation(
@@ -212,7 +212,7 @@ final class _TracksViewState extends State<TracksView> {
                           curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                           child: const Center(
                             child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 36),
+                              padding: EdgeInsets.fromLTRB(36, 0, 36, 150),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
@@ -253,9 +253,16 @@ final class _TracksViewState extends State<TracksView> {
               ),
             ),
           ),
-          const PageBottomArtwork(
-            tab: AppTab.tracks,
-            assetPath: 'assets/images/bg_1.png',
+          // Illustration montagne au premier plan : les tuiles défilent derrière
+          // et restent visibles dans les zones transparentes jusqu'en bas.
+          const Align(
+            alignment: Alignment.bottomCenter,
+            child: IgnorePointer(
+              child: PageBottomArtwork(
+                tab: AppTab.tracks,
+                assetPath: 'assets/images/bg_1.png',
+              ),
+            ),
           ),
         ],
       ),
