@@ -28,10 +28,10 @@ final class OfflineTileGridOverlay extends StatefulWidget {
 final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
     with SingleTickerProviderStateMixin {
   // Couleurs semi-transparentes laissant clairement voir le fond IGN en dessous
-  static const Color _unselectedColor = Color(0x4C64748B);
-  static const Color _downloadedColor = Color(0x5E1D4E9E);
-  static const Color _pendingAddColor = Color(0x6660A5FA);
-  static const Color _pendingRemoveColor = Color(0x66EF4444);
+  static const Color _unselectedColor = Color(0x4864748B);
+  static const Color _downloadedColor = Color(0x7011326E);
+  static const Color _pendingAddColor = Color(0x5C85C7FF);
+  static const Color _pendingRemoveColor = Color(0x5EEF4444);
 
   final Map<GridSector, TileVisualState> _visuals =
       <GridSector, TileVisualState>{};
@@ -95,10 +95,10 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
       GridSectorState.pendingRemove => _pendingRemoveColor,
     };
     final noise = switch (state) {
-      GridSectorState.pendingAdd => 0.36,
-      GridSectorState.downloaded => 0.07,
+      GridSectorState.pendingAdd => 0.14,
+      GridSectorState.downloaded => 0.0,
       GridSectorState.unselected => 0.0,
-      GridSectorState.pendingRemove => 0.04,
+      GridSectorState.pendingRemove => 0.0,
     };
 
     return TileVisualState(

@@ -27,11 +27,11 @@ final class TileVisualState {
   double noise;
 }
 
-/// Peint le quadrillage hors-ligne semi-transparent sans bordure nette :
+/// Peint le quadrillage hors-ligne semi-transparent avec bordures nettes :
 /// - Non téléchargées : grises, plus petites, séparées
-/// - Téléchargées : bleues, plus grandes et fusionnées en un bloc continu
-/// - Nouvelles sélections : rejoignent le bloc en morphisme, bleu clair bruité
-///   avec transition floue + bruitée sur la bordure partagée
+/// - Téléchargées : bleu plus foncé, plus grandes et fusionnées (bordure extérieure)
+/// - Nouvelles sélections : bleu plus clair légèrement bruité rejoignant le bloc
+///   avec un petit fondu de couleur doux sur la jointure
 /// - Suppressions : détachées du bloc, plus petites et rouges.
 final class OfflineTileGridPainter extends CustomPainter {
   const OfflineTileGridPainter({
@@ -72,10 +72,12 @@ final class OfflineTileGridPainter extends CustomPainter {
     final tileSize = math.min(base.width, base.height);
     final smallInset = tileSize * 0.115;
     final outerInset = tileSize * 0.025;
-    final openInset = ui.lerpDouble(smallInset, outerInset, v.join) ?? smallInset;
-    const fusedOverlap = -0.6; // Évite tout micro-interstice entre tuiles jointes
+    final openInset =
+        ui.lerpDouble(smallInset, outerInset, v.join) ?? smallInset;
+    const fusedOverlap = -0.5;
 
-    final topInset = ui.lerpDouble(openInset, fusedOverlap, v.nJoin) ?? openInset;
+    final topInset =
+        ui.lerpDouble(openInset, fusedOverlap, v.nJoin) ?? openInset;
     final bottomInset =
         ui.lerpDouble(openInset, fusedOverlap, v.sJoin) ?? openInset;
     final leftInset =
@@ -119,7 +121,6 @@ final class OfflineTileGridPainter extends CustomPainter {
             _noiseMatrix,
           );
 
-    // Passe 1 : tuiles détachées (grises & rouges) puis bloc unifié (bleu & bleu clair)
     final detached = <(GridSector, Rect, TileVisualState)>[];
     final joined = <(GridSector, Rect, TileVisualState)>[];
 
@@ -142,13 +143,21 @@ final class OfflineTileGridPainter extends CustomPainter {
       _paintTile(canvas, item.$2, item.$3, noiseShader);
     }
 
-    // Passe 2 : transition floue + bruitée sur les bordures partagées
-    // entre la zone téléchargée (bleu) et les nouvelles zones ajoutées (bleu clair).
+    // Petit fondu de couleur doux (sans bruit) sur la jointure entre
+    // la zone déjà téléchargée (bleu foncé) et les nouvelles tuiles (bleu clair).
     for (final item in joined) {
       final sector = item.$1;
       if (controller.stateOf(sector) != GridSectorState.pendingAdd) continue;
-      final rect = item.$2;
-      _paintSeamTransition(canvas, sector, rect, noiseShader);
+      _paintSeamColorFade(canvas, sector, item.$2);
+    }
+
+    // Bordures nettes dessinées par-dessus (uniquement les côtés extérieurs
+    // pour les tuiles fusionnées, tout le contour pour les tuiles détachées).
+    for (final item in detached) {
+      _paintCrispBorder(canvas, item.$2, item.$3);
+    }
+    for (final item in joined) {
+      _paintCrispBorder(canvas, item.$2, item.$3);
     }
   }
 
@@ -162,15 +171,7 @@ final class OfflineTileGridPainter extends CustomPainter {
     if (rrect.width <= 0 || rrect.height <= 0) return;
 
     final alpha = ((v.color.a * 255.0) * overlayOpacity).round().clamp(0, 255);
-    final fillColor = v.color.withAlpha(alpha);
-    final blurSigma = ui.lerpDouble(2.6, 4.2, v.join) ?? 3.2;
-
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..color = fillColor
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, blurSigma),
-    );
+    canvas.drawRRect(rrect, Paint()..color = v.color.withAlpha(alpha));
 
     if (noiseShader != null && v.noise > 0.01) {
       canvas.save();
@@ -190,82 +191,157 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
   }
 
-  void _paintSeamTransition(
-    Canvas canvas,
-    GridSector sector,
-    Rect rect,
-    ui.ImageShader? noiseShader,
-  ) {
-    final seamWidth = (math.min(rect.width, rect.height) * 0.24).clamp(10.0, 28.0);
-    final checks = <(GridSector, Rect)>[
-      (
-        sector.north,
-        Rect.fromLTRB(
-          rect.left,
-          rect.top - seamWidth * 0.5,
-          rect.right,
-          rect.top + seamWidth * 0.5,
-        ),
-      ),
-      (
-        sector.south,
-        Rect.fromLTRB(
-          rect.left,
-          rect.bottom - seamWidth * 0.5,
-          rect.right,
-          rect.bottom + seamWidth * 0.5,
-        ),
-      ),
-      (
-        sector.west,
-        Rect.fromLTRB(
-          rect.left - seamWidth * 0.5,
-          rect.top,
-          rect.left + seamWidth * 0.5,
-          rect.bottom,
-        ),
-      ),
-      (
-        sector.east,
-        Rect.fromLTRB(
-          rect.right - seamWidth * 0.5,
-          rect.top,
-          rect.right + seamWidth * 0.5,
-          rect.bottom,
-        ),
-      ),
-    ];
+  void _paintCrispBorder(Canvas canvas, Rect baseRect, TileVisualState v) {
+    final rrect = _buildMorphedRRect(baseRect, v);
+    if (rrect.width <= 0 || rrect.height <= 0) return;
 
-    for (final entry in checks) {
-      if (controller.stateOf(entry.$1) != GridSectorState.downloaded) continue;
-      final band = entry.$2;
+    final borderAlpha = (205 * overlayOpacity).round().clamp(0, 255);
+    final borderColor = Color.fromARGB(
+      borderAlpha,
+      (v.color.r * 255.0 * 0.78).round().clamp(0, 255),
+      (v.color.g * 255.0 * 0.78).round().clamp(0, 255),
+      (v.color.b * 255.0 * 0.85).round().clamp(0, 255),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = borderColor;
+
+    // Tuile détachée : contour complet net
+    if (v.nJoin < 0.05 &&
+        v.sJoin < 0.05 &&
+        v.wJoin < 0.05 &&
+        v.eJoin < 0.05) {
+      canvas.drawRRect(rrect.deflate(0.8), paint);
+      return;
+    }
+
+    // Tuile fusionnée : ne dessiner que les bords extérieurs exposés
+    final r = rrect.deflate(0.8);
+    final path = Path();
+
+    if (v.nJoin < 0.5) {
+      path.moveTo(r.left + r.tlRadiusX, r.top);
+      path.lineTo(r.right - r.trRadiusX, r.top);
+    }
+    if (v.eJoin < 0.5) {
+      path.moveTo(r.right, r.top + r.trRadiusY);
+      path.lineTo(r.right, r.bottom - r.brRadiusY);
+    }
+    if (v.sJoin < 0.5) {
+      path.moveTo(r.right - r.brRadiusX, r.bottom);
+      path.lineTo(r.left + r.blRadiusX, r.bottom);
+    }
+    if (v.wJoin < 0.5) {
+      path.moveTo(r.left, r.bottom - r.blRadiusY);
+      path.lineTo(r.left, r.top + r.tlRadiusY);
+    }
+
+    // Coins arrondis extérieurs uniquement quand les 2 côtés adjacents sont ouverts
+    if (v.nJoin < 0.5 && v.wJoin < 0.5 && r.tlRadiusX > 0.5) {
+      path.addArc(
+        Rect.fromLTWH(r.left, r.top, r.tlRadiusX * 2, r.tlRadiusY * 2),
+        math.pi,
+        math.pi * 0.5,
+      );
+    }
+    if (v.nJoin < 0.5 && v.eJoin < 0.5 && r.trRadiusX > 0.5) {
+      path.addArc(
+        Rect.fromLTWH(
+          r.right - r.trRadiusX * 2,
+          r.top,
+          r.trRadiusX * 2,
+          r.trRadiusY * 2,
+        ),
+        -math.pi * 0.5,
+        math.pi * 0.5,
+      );
+    }
+    if (v.sJoin < 0.5 && v.eJoin < 0.5 && r.brRadiusX > 0.5) {
+      path.addArc(
+        Rect.fromLTWH(
+          r.right - r.brRadiusX * 2,
+          r.bottom - r.brRadiusY * 2,
+          r.brRadiusX * 2,
+          r.brRadiusY * 2,
+        ),
+        0,
+        math.pi * 0.5,
+      );
+    }
+    if (v.sJoin < 0.5 && v.wJoin < 0.5 && r.blRadiusX > 0.5) {
+      path.addArc(
+        Rect.fromLTWH(
+          r.left,
+          r.bottom - r.blRadiusY * 2,
+          r.blRadiusX * 2,
+          r.blRadiusY * 2,
+        ),
+        math.pi * 0.5,
+        math.pi * 0.5,
+      );
+    }
+
+    canvas.drawPath(path, paint);
+  }
+
+  /// Petit fondu de couleur discret le long de la frontière partagée entre
+  /// une tuile téléchargée (bleu foncé) et une nouvelle tuile (bleu clair).
+  void _paintSeamColorFade(Canvas canvas, GridSector sector, Rect rect) {
+    final fadeSpan = (math.min(rect.width, rect.height) * 0.16).clamp(8.0, 20.0);
+    final deepAlpha = (48 * overlayOpacity).round().clamp(0, 255);
+    final fadeColor = Color.fromARGB(deepAlpha, 17, 50, 110);
+    const transparent = Color(0x0011326E);
+
+    if (controller.stateOf(sector.north) == GridSectorState.downloaded) {
+      final band = Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + fadeSpan);
       canvas.drawRect(
         band,
         Paint()
-          ..color = Color.fromARGB(
-            (overlayOpacity * 88).round().clamp(0, 255),
-            96,
-            165,
-            250,
-          )
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[fadeColor, transparent],
+          ).createShader(band),
       );
-      if (noiseShader != null) {
-        canvas.save();
-        canvas.clipRect(band);
-        canvas.drawRect(
-          band,
-          Paint()
-            ..shader = noiseShader
-            ..color = Color.fromARGB(
-              (overlayOpacity * 95).round().clamp(0, 255),
-              255,
-              255,
-              255,
-            ),
-        );
-        canvas.restore();
-      }
+    }
+    if (controller.stateOf(sector.south) == GridSectorState.downloaded) {
+      final band = Rect.fromLTRB(rect.left, rect.bottom - fadeSpan, rect.right, rect.bottom);
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: <Color>[fadeColor, transparent],
+          ).createShader(band),
+      );
+    }
+    if (controller.stateOf(sector.west) == GridSectorState.downloaded) {
+      final band = Rect.fromLTRB(rect.left, rect.top, rect.left + fadeSpan, rect.bottom);
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: <Color>[fadeColor, transparent],
+          ).createShader(band),
+      );
+    }
+    if (controller.stateOf(sector.east) == GridSectorState.downloaded) {
+      final band = Rect.fromLTRB(rect.right - fadeSpan, rect.top, rect.right, rect.bottom);
+      canvas.drawRect(
+        band,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+            colors: <Color>[fadeColor, transparent],
+          ).createShader(band),
+      );
     }
   }
 
