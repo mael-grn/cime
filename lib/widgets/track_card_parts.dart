@@ -53,52 +53,57 @@ final class MorphingStatsPill extends StatelessWidget {
             if (compactOpacity > 0.01)
               Opacity(
                 opacity: compactOpacity,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      if (formattedDuration != null) ...<Widget>[
-                        Text(
-                          formattedDuration ?? '',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                            color: AppColors.deepMidnightBlue,
+                child: OverflowBox(
+                  maxWidth: double.infinity,
+                  maxHeight: double.infinity,
+                  alignment: Alignment.center,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: <Widget>[
+                        if (formattedDuration != null) ...<Widget>[
+                          Text(
+                            formattedDuration ?? '',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: AppColors.deepMidnightBlue,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          GeoUtils.formatDistance(track.distanceMeters),
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                            color: AppColors.neutralGray,
+                          const SizedBox(width: 8),
+                          Text(
+                            GeoUtils.formatDistance(track.distanceMeters),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: AppColors.neutralGray,
+                            ),
                           ),
-                        ),
-                      ] else
-                        Text(
-                          GeoUtils.formatDistance(track.distanceMeters),
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                            color: AppColors.deepMidnightBlue,
+                        ] else
+                          Text(
+                            GeoUtils.formatDistance(track.distanceMeters),
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: AppColors.deepMidnightBlue,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -106,16 +111,20 @@ final class MorphingStatsPill extends StatelessWidget {
             if (expandedOpacity > 0.01)
               Opacity(
                 opacity: expandedOpacity,
-                child: Transform.scale(
-                  scale: ui.lerpDouble(0.92, 1.0, expandedOpacity) ?? 1.0,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: _ExpandedPillGrid(
-                      track: track,
-                      formattedDuration: formattedDuration,
+                child: OverflowBox(
+                  maxHeight: double.infinity,
+                  alignment: Alignment.center,
+                  child: Transform.scale(
+                    scale: ui.lerpDouble(0.92, 1.0, expandedOpacity) ?? 1.0,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: _ExpandedPillGrid(
+                        track: track,
+                        formattedDuration: formattedDuration,
+                      ),
                     ),
                   ),
                 ),

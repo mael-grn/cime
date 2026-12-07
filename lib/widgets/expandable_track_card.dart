@@ -120,7 +120,7 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
         : null;
     final formattedDate = _formatDate(track.createdAt);
     final title = track.massif.isNotEmpty ? track.massif : track.name;
-    final expandedPillHeight = formattedDuration != null ? 122.0 : 72.0;
+    final expandedPillHeight = formattedDuration != null ? 132.0 : 78.0;
     final actionsTop = _pillTop + expandedPillHeight + 12.0;
     final expandedInnerHeight = actionsTop + _actionsHeight;
 
