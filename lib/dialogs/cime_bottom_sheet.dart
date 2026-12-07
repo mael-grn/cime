@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
@@ -22,7 +21,7 @@ abstract final class CimeBottomSheet {
       barrierDismissible: barrierDismissible,
       barrierLabel: 'Fermer',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 380),
+      transitionDuration: const Duration(milliseconds: 540),
       pageBuilder: (dialogContext, _, _) => builder(dialogContext),
       transitionBuilder: (dialogContext, animation, _, child) {
         return _AnimatedBottomPopup(
@@ -46,17 +45,18 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   final bool barrierDismissible;
   final Widget child;
 
-  static const Curve _openCurve = Cubic(0.16, 1.0, 0.30, 1.0);
+  static const Curve _openCurve = Cubic(0.24, 0.88, 0.28, 1.0);
+  static const Curve _closeCurve = Cubic(0.45, 0.0, 0.80, 0.25);
 
   @override
   Widget build(BuildContext context) {
     final curved = CurvedAnimation(
       parent: animation,
       curve: _openCurve,
-      reverseCurve: Curves.easeInCubic,
+      reverseCurve: _closeCurve,
     );
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final bottomMargin = math.max(12.0, bottomInset * 0.45);
+    final bottomMargin = bottomInset + 12.0;
     // Rayon concentrique adapté aux coins arrondis d'un écran de smartphone moderne
     final bottomCornerRadius = bottomInset > 0 ? 36.0 : 28.0;
 
@@ -65,7 +65,7 @@ final class _AnimatedBottomPopup extends StatelessWidget {
       builder: (context, sheetContent) {
         final t = curved.value.clamp(0.0, 1.0);
         final backdropBlur = t * 3.5;
-        final scale = ui.lerpDouble(0.92, 1.0, t) ?? 1.0;
+        final scale = ui.lerpDouble(0.88, 1.0, t) ?? 1.0;
 
         final Widget sheet = Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
@@ -124,7 +124,7 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                   scale: scale,
                   alignment: Alignment.bottomCenter,
                   child: Opacity(
-                    opacity: (t * 1.4).clamp(0.0, 1.0),
+                    opacity: t,
                     child: sheet,
                   ),
                 ),
