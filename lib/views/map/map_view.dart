@@ -34,7 +34,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   StreamSubscription<ElevationPoint>? _gpsSub;
   StreamSubscription<double>? _compassSub;
   Timer? _interactionSettleTimer;
-  String? _lastCenteredTrackId;
+  int _lastHandledFocusSeq = 0;
   bool _followUser = false;
   bool _compassFollow = false;
 
@@ -223,18 +223,50 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     _cameraAnimator.animateTo(LatLng(place.lat, place.lng), zoom: 14.0);
   }
 
-  void _syncCameraToSelectedTrack(AppScope scope) {
-    final track = scope.mapController.activeTrack;
-    if (track == null ||
-        track.points.isEmpty ||
-        track.id == _lastCenteredTrackId) {
+  void _syncCameraToFocusedTrack(AppScope scope) {
+    final mapState = scope.mapController;
+    final seq = mapState.focusRequestSeq;
+    final track = mapState.focusTrack;
+    if (seq == _lastHandledFocusSeq || track == null || track.points.isEmpty) {
       return;
     }
-    _lastCenteredTrackId = track.id;
-    final first = track.points.first;
+    _lastHandledFocusSeq = seq;
+    final points = track.points
+        .map((p) => LatLng(p.lat, p.lng))
+        .toList(growable: false);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _cameraAnimator.animateTo(LatLng(first.lat, first.lng), zoom: 13.5);
+      if (_followUser) {
+        setState(() => _followUser = false);
+      }
+
+      if (points.length >= 2) {
+        final bounds = LatLngBounds.fromPoints(points);
+        final latSpan = (bounds.north - bounds.south).abs();
+        final lngSpan = (bounds.east - bounds.west).abs();
+        if (latSpan > 0.00015 || lngSpan > 0.00015) {
+          final viewPadding = MediaQuery.viewPaddingOf(context);
+          final fitPadding = EdgeInsets.fromLTRB(
+            42,
+            viewPadding.top + 112,
+            42,
+            viewPadding.bottom + 204,
+          );
+          final fitted = CameraFit.bounds(
+            bounds: bounds,
+            padding: fitPadding,
+            maxZoom: 16.5,
+          ).fit(_flutterMapController.camera);
+          _cameraAnimator.animateTo(
+            fitted.center,
+            zoom: fitted.zoom.clamp(IgnConfig.minZoom, IgnConfig.maxZoom),
+          );
+          return;
+        }
+      }
+
+      _cameraAnimator.animateTo(points.first, zoom: 14.5);
     });
   }
 
@@ -251,7 +283,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
           scope.trackController,
         ]),
         builder: (context, _) {
-          _syncCameraToSelectedTrack(scope);
+          _syncCameraToFocusedTrack(scope);
           final visibleTracks = scope.trackController.tracks
               .where(
                 (t) => mapState.isTrackVisible(t.id) && t.points.length >= 2,

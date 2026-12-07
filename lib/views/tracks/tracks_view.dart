@@ -131,6 +131,7 @@ final class _TracksViewState extends State<TracksView> {
               isVisibleOnMap: false,
               onToggleExpand: () {},
               onToggleMapVisibility: () {},
+              onOpenOnMap: () {},
               onDelete: () {},
             ),
           ),
@@ -207,6 +208,12 @@ final class _TracksViewState extends State<TracksView> {
                                     }),
                                     onToggleMapVisibility: () => mapController
                                         .toggleTrackVisibility(track),
+                                    onOpenOnMap: () {
+                                      final scope = AppScope.of(context);
+                                      scope.mapController.focusOnTrack(track);
+                                      scope.navigationController
+                                          .selectTab(AppTab.map);
+                                    },
                                     onDelete: () => _deleteTrack(track),
                                   ),
                                 ),

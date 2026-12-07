@@ -23,6 +23,8 @@ final class MapStateController extends ChangeNotifier {
   bool _northLocked = false;
   ElevationPoint? _currentPosition;
   Track? _activeTrack;
+  Track? _focusTrack;
+  int _focusRequestSeq = 0;
   final Set<String> _visibleTrackIds = <String>{};
 
   LayerType get baseLayer => _baseLayer;
@@ -32,6 +34,8 @@ final class MapStateController extends ChangeNotifier {
   bool get northLocked => _northLocked;
   ElevationPoint? get currentPosition => _currentPosition;
   Track? get activeTrack => _activeTrack;
+  Track? get focusTrack => _focusTrack;
+  int get focusRequestSeq => _focusRequestSeq;
   Set<String> get visibleTrackIds => Set<String>.unmodifiable(_visibleTrackIds);
 
   bool isTrackVisible(String trackId) => _visibleTrackIds.contains(trackId);
@@ -96,6 +100,15 @@ final class MapStateController extends ChangeNotifier {
     if (track != null) {
       _visibleTrackIds.add(track.id);
     }
+    notifyListeners();
+  }
+
+  /// Affiche la trace sur la carte et demande un cadrage caméra optimal sur son emprise.
+  void focusOnTrack(Track track) {
+    _visibleTrackIds.add(track.id);
+    _activeTrack = track;
+    _focusTrack = track;
+    _focusRequestSeq++;
     notifyListeners();
   }
 

@@ -24,6 +24,7 @@ final class ExpandableTrackCard extends StatefulWidget {
     required this.isVisibleOnMap,
     required this.onToggleExpand,
     required this.onToggleMapVisibility,
+    required this.onOpenOnMap,
     required this.onDelete,
   });
 
@@ -32,6 +33,7 @@ final class ExpandableTrackCard extends StatefulWidget {
   final bool isVisibleOnMap;
   final VoidCallback onToggleExpand;
   final VoidCallback onToggleMapVisibility;
+  final VoidCallback onOpenOnMap;
   final VoidCallback onDelete;
 
   @override
@@ -233,42 +235,51 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                           top: trackTop,
                           width: trackW,
                           height: trackH,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(trackRadius),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: <Widget>[
-                                if (t > 0.02)
-                                  Opacity(
-                                    opacity: mapOpacity,
-                                    child: OverflowBox(
-                                      minWidth: maxW,
-                                      maxWidth: maxW,
-                                      minHeight: _mapHeight,
-                                      maxHeight: _mapHeight,
-                                      alignment: Alignment.center,
-                                      child: TrackMapPreview(
-                                        track: track,
-                                        borderRadius: trackRadius,
-                                        aspectRatio: null,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: t > 0.7
+                                ? () {
+                                    HapticFeedback.mediumImpact();
+                                    widget.onOpenOnMap();
+                                  }
+                                : null,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(trackRadius),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: <Widget>[
+                                  if (t > 0.02)
+                                    Opacity(
+                                      opacity: mapOpacity,
+                                      child: OverflowBox(
+                                        minWidth: maxW,
+                                        maxWidth: maxW,
+                                        minHeight: _mapHeight,
+                                        maxHeight: _mapHeight,
+                                        alignment: Alignment.center,
+                                        child: TrackMapPreview(
+                                          track: track,
+                                          borderRadius: trackRadius,
+                                          aspectRatio: null,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                if (miniOpacity > 0.01)
-                                  Opacity(
-                                    opacity: miniOpacity,
-                                    child: Center(
-                                      child: TrackShapeMiniature(
-                                        points: track.points,
-                                        width: trackW,
-                                        height: trackH,
-                                        color: AppColors.deepMidnightBlue,
-                                        strokeWidth:
-                                            ui.lerpDouble(2.1, 3.0, t) ?? 2.1,
+                                  if (miniOpacity > 0.01)
+                                    Opacity(
+                                      opacity: miniOpacity,
+                                      child: Center(
+                                        child: TrackShapeMiniature(
+                                          points: track.points,
+                                          width: trackW,
+                                          height: trackH,
+                                          color: AppColors.deepMidnightBlue,
+                                          strokeWidth:
+                                              ui.lerpDouble(2.1, 3.0, t) ?? 2.1,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
