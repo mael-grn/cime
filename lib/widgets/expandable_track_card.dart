@@ -7,10 +7,12 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/modern_toggle.dart';
 import 'package:cime/widgets/noisy_card_surface.dart';
+import 'package:cime/widgets/track_shape_miniature.dart';
 
 /// Carte dépliable pour une trace GPX ou une activité enregistrée.
-/// - Trace simple : icône trace, lieu, D+, distance (+ toggle carte & supprimer au clic)
-/// - Activité : icône ski, lieu, durée, distance, D+ (+ D-, Vmax, toggle carte & supprimer)
+/// - Activité : pilule full-rounded par défaut, icône nue, silhouette du tracé,
+///   titre = ville/montagne + date, pilule droite durée & distance (sans D+).
+/// - Trace simple : icône trace, lieu, D+, distance.
 final class ExpandableTrackCard extends StatefulWidget {
   const ExpandableTrackCard({
     super.key,
@@ -32,6 +34,20 @@ final class ExpandableTrackCard extends StatefulWidget {
 final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
   static const Duration _duration = Duration(milliseconds: 300);
   static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const List<String> _months = <String>[
+    'janv.',
+    'févr.',
+    'mars',
+    'avr.',
+    'mai',
+    'juin',
+    'juil.',
+    'août',
+    'sept.',
+    'oct.',
+    'nov.',
+    'déc.',
+  ];
 
   bool _isExpanded = false;
 
@@ -42,10 +58,16 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
     return h > 0 ? '${h}h$m' : '$m:$s';
   }
 
+  String _formatDate(DateTime date) {
+    final month = _months[(date.month - 1).clamp(0, 11)];
+    return '${date.day} $month ${date.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final track = widget.track;
     final isActivity = track.isActivity;
+    final targetRadius = isActivity ? (_isExpanded ? 24.0 : 38.0) : 22.0;
 
     return GestureDetector(
       onTap: () {
@@ -53,188 +75,41 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
         setState(() => _isExpanded = !_isExpanded);
       },
       behavior: HitTestBehavior.opaque,
-      child: NoisyCardSurface(
-        borderRadius: BorderRadius.circular(22),
-        padding: const EdgeInsets.all(16),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: targetRadius),
+        duration: _duration,
+        curve: _curve,
+        builder: (context, radius, child) {
+          return NoisyCardSurface(
+            borderRadius: BorderRadius.circular(radius),
+            padding: isActivity
+                ? const EdgeInsets.fromLTRB(18, 10, 10, 10)
+                : const EdgeInsets.all(16),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Row(
-              children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: isActivity
-                        ? AppColors.deepMidnightBlue
-                        : AppColors.pureWhite,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    isActivity
-                        ? Icons.downhill_skiing_rounded
-                        : Icons.route_rounded,
-                    color: isActivity
-                        ? AppColors.pureWhite
-                        : AppColors.deepMidnightBlue,
-                    size: 21,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        track.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.listTitle,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        track.massif,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.listSubtitle,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                if (isActivity)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _CompactStat(
-                        value: _formatDuration(track.duration ?? Duration.zero),
-                        bold: true,
-                      ),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          _CompactStat(
-                            value: GeoUtils.formatElevation(
-                              track.elevationGainMeters,
-                            ),
-                            bold: true,
-                          ),
-                          Text(
-                            GeoUtils.formatDistance(track.distanceMeters),
-                            style: AppTypography.listSubtitle,
-                          ),
-                        ],
-                      ),
-                    ],
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        GeoUtils.formatElevation(track.elevationGainMeters),
-                        style: AppTypography.listValue,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        GeoUtils.formatDistance(track.distanceMeters),
-                        style: AppTypography.listSubtitle,
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+            if (isActivity)
+              _ActivityHeader(
+                track: track,
+                formattedDate: _formatDate(track.createdAt),
+                formattedDuration:
+                    _formatDuration(track.duration ?? Duration.zero),
+              )
+            else
+              _SimpleTrackHeader(track: track),
             AnimatedSize(
               duration: _duration,
               curve: _curve,
               alignment: Alignment.topCenter,
               child: _isExpanded
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Column(
-                        children: <Widget>[
-                          if (isActivity) ...<Widget>[
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: _DetailStat(
-                                    label: 'D-',
-                                    value:
-                                        '-${track.elevationLossMeters.round()} m',
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _DetailStat(
-                                    label: 'VITESSE MAX',
-                                    value:
-                                        '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                          Row(
-                            children: <Widget>[
-                              const Text(
-                                'Sur la carte',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.deepMidnightBlue,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              ModernToggle(
-                                value: widget.isVisibleOnMap,
-                                onChanged: (_) =>
-                                    widget.onToggleMapVisibility(),
-                              ),
-                              const Spacer(),
-                              GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.mediumImpact();
-                                  widget.onDelete();
-                                },
-                                behavior: HitTestBehavior.opaque,
-                                child: Container(
-                                  height: 36,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0x1FEF4444),
-                                    borderRadius: BorderRadius.circular(
-                                      AppDimensions.pillRadius,
-                                    ),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 16,
-                                        color: AppColors.slope40,
-                                      ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Supprimer',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.slope40,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                  ? _ExpandedBody(
+                      track: track,
+                      isVisibleOnMap: widget.isVisibleOnMap,
+                      onToggleMapVisibility: widget.onToggleMapVisibility,
+                      onDelete: widget.onDelete,
                     )
                   : const SizedBox.shrink(),
             ),
@@ -245,21 +120,253 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
   }
 }
 
-final class _CompactStat extends StatelessWidget {
-  const _CompactStat({required this.value, this.bold = false});
+final class _ActivityHeader extends StatelessWidget {
+  const _ActivityHeader({
+    required this.track,
+    required this.formattedDate,
+    required this.formattedDuration,
+  });
 
-  final String value;
-  final bool bold;
+  final Track track;
+  final String formattedDate;
+  final String formattedDuration;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      value,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: bold ? FontWeight.w600 : FontWeight.w500,
-        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-        color: AppColors.deepMidnightBlue,
+    final title = track.massif.isNotEmpty ? track.massif : track.name;
+    return Row(
+      children: <Widget>[
+        const Icon(
+          Icons.downhill_skiing_rounded,
+          color: AppColors.deepMidnightBlue,
+          size: 22,
+        ),
+        const SizedBox(width: 10),
+        TrackShapeMiniature(points: track.points),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.listTitle,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                formattedDate,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.listSubtitle,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: AppColors.pureWhite,
+            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                formattedDuration,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                  color: AppColors.deepMidnightBlue,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                GeoUtils.formatDistance(track.distanceMeters),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                  color: AppColors.neutralGray,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+final class _SimpleTrackHeader extends StatelessWidget {
+  const _SimpleTrackHeader({required this.track});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: AppColors.pureWhite,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(
+            Icons.route_rounded,
+            color: AppColors.deepMidnightBlue,
+            size: 21,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                track.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.listTitle,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                track.massif,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.listSubtitle,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            Text(
+              GeoUtils.formatElevation(track.elevationGainMeters),
+              style: AppTypography.listValue,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              GeoUtils.formatDistance(track.distanceMeters),
+              style: AppTypography.listSubtitle,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+final class _ExpandedBody extends StatelessWidget {
+  const _ExpandedBody({
+    required this.track,
+    required this.isVisibleOnMap,
+    required this.onToggleMapVisibility,
+    required this.onDelete,
+  });
+
+  final Track track;
+  final bool isVisibleOnMap;
+  final VoidCallback onToggleMapVisibility;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final horizontalPad = track.isActivity ? 6.0 : 0.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 4),
+      child: Column(
+        children: <Widget>[
+          if (track.isActivity) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: _DetailStat(
+                    label: 'D+',
+                    value: GeoUtils.formatElevation(track.elevationGainMeters),
+                  ),
+                ),
+                Expanded(
+                  child: _DetailStat(
+                    label: 'D-',
+                    value: '-${track.elevationLossMeters.round()} m',
+                  ),
+                ),
+                Expanded(
+                  child: _DetailStat(
+                    label: 'VITESSE MAX',
+                    value:
+                        '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          Row(
+            children: <Widget>[
+              const Text(
+                'Sur la carte',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.deepMidnightBlue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              ModernToggle(
+                value: isVisibleOnMap,
+                onChanged: (_) => onToggleMapVisibility(),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  onDelete();
+                },
+                behavior: HitTestBehavior.opaque,
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0x1FEF4444),
+                    borderRadius: BorderRadius.circular(
+                      AppDimensions.pillRadius,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.delete_outline_rounded,
+                        size: 16,
+                        color: AppColors.slope40,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Supprimer',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.slope40,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
