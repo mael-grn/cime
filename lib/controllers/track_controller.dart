@@ -104,6 +104,25 @@ final class TrackController extends ChangeNotifier {
           recordPoint,
           onError: (_) {},
         );
+    unawaited(_seedDeparturePoint());
+  }
+
+  /// Capture immédiatement la position de départ si le stream GPS n'a pas
+  /// encore émis (utile pour résoudre la ville de départ et l'aperçu carte).
+  Future<void> _seedDeparturePoint() async {
+    try {
+      final last = await _gpsService.getLastKnownPoint();
+      if (last != null && _isRecording && _recordingPoints.isEmpty) {
+        recordPoint(last);
+        return;
+      }
+      final current = await _gpsService.getCurrentPoint();
+      if (_isRecording && _recordingPoints.isEmpty) {
+        recordPoint(current);
+      }
+    } catch (_) {
+      // Le stream GPS principal prendra le relais dès qu'un fix est disponible.
+    }
   }
 
   void togglePause() {
@@ -172,6 +191,7 @@ final class TrackController extends ChangeNotifier {
 
   Track? stopRecording({
     String name = 'Sortie ski',
+    String? massif,
     bool addToList = true,
   }) {
     if (!_isRecording) return null;
@@ -192,6 +212,11 @@ final class TrackController extends ChangeNotifier {
     _accumulatedDuration = Duration.zero;
 
     final points = List<ElevationPoint>.of(_recordingPoints);
+    final resolvedLocation = massif ??
+        (points.isNotEmpty
+            ? '${points.first.lat.toStringAsFixed(2)}°N, '
+                '${points.first.lng.toStringAsFixed(2)}°E'
+            : 'Zone de départ');
     final track = Track(
       id: 'rec_${DateTime.now().millisecondsSinceEpoch}',
       name: name,
@@ -200,7 +225,7 @@ final class TrackController extends ChangeNotifier {
       distanceMeters: _recordingDistanceMeters,
       elevationGainMeters: _recordingGainMeters,
       elevationLossMeters: _recordingLossMeters,
-      massif: 'Chamonix',
+      massif: resolvedLocation,
       isActivity: true,
       duration: totalDuration,
       maxSpeedKmh: _recordingMaxSpeedKmh,

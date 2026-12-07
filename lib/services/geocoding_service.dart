@@ -11,6 +11,7 @@ final class GeocodingService {
 
   static const String _completionUrl =
       'https://data.geopf.fr/geocodage/completion';
+  static const String _reverseUrl = 'https://data.geopf.fr/geocodage/reverse';
 
   final http.Client _client;
 
@@ -71,6 +72,68 @@ final class GeocodingService {
       // Hors-ligne ou timeout : renvoie proprement les résultats locaux uniquement.
     }
     return results;
+  }
+
+  /// Retourne le nom de la commune / ville la plus proche des coordonnées données
+  /// via l'API officielle de géocodage inverse IGN Géoplateforme.
+  /// Retourne `null` hors-ligne, hors couverture France ou en cas de timeout.
+  Future<String?> reverseNearestCity({
+    required double lat,
+    required double lng,
+    bool offlineOnly = false,
+  }) async {
+    if (offlineOnly) return null;
+
+    final municipality = await _queryReverseCity(
+      lat: lat,
+      lng: lng,
+      type: 'municipality',
+    );
+    if (municipality != null) return municipality;
+
+    return _queryReverseCity(lat: lat, lng: lng);
+  }
+
+  Future<String?> _queryReverseCity({
+    required double lat,
+    required double lng,
+    String? type,
+  }) async {
+    try {
+      final params = <String, String>{
+        'lon': lng.toStringAsFixed(6),
+        'lat': lat.toStringAsFixed(6),
+        'limit': '1',
+        'type': ?type,
+      };
+      final uri = Uri.parse(_reverseUrl).replace(queryParameters: params);
+      final response = await _client
+          .get(
+            uri,
+            headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
+          )
+          .timeout(const Duration(seconds: 3));
+
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<Object?, Object?>) return null;
+      final features = decoded['features'];
+      if (features is! List<Object?> || features.isEmpty) return null;
+      final first = features.first;
+      if (first is! Map<Object?, Object?>) return null;
+      final props = first['properties'];
+      if (props is! Map<Object?, Object?>) return null;
+
+      for (final key in const <String>['city', 'municipality', 'name']) {
+        final raw = props[key];
+        if (raw is String && raw.trim().isNotEmpty) {
+          return raw.trim();
+        }
+      }
+    } catch (_) {
+      // Hors-ligne ou timeout : fallback géré par l'appelant.
+    }
+    return null;
   }
 
   void dispose() => _client.close();

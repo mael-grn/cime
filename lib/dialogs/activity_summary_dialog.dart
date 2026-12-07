@@ -4,8 +4,10 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/widgets/track_map_preview.dart';
 
-/// Popup ancrée en bas affichant le résumé de l'activité terminée.
+/// Popup ancrée en bas affichant le résumé de l'activité terminée :
+/// titre + ville de départ, aperçu carré IGN du tracé, puis les données.
 /// Retourne `true` lorsque l'utilisateur valide pour l'ajouter en haut de la liste.
 final class ActivitySummaryDialog extends StatelessWidget {
   const ActivitySummaryDialog({
@@ -36,14 +38,16 @@ final class ActivitySummaryDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppDimensions.screenMargin,
           18,
           AppDimensions.screenMargin,
-          24,
+          20,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -56,18 +60,33 @@ final class ActivitySummaryDialog extends StatelessWidget {
                 color: AppColors.deepMidnightBlue,
               ),
             ),
-            const SizedBox(height: 10),
+            if (track.massif.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                track.massif,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.neutralGray,
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            TrackMapPreview(track: track),
+            const SizedBox(height: 16),
             Text(
               _formatDuration(track.duration ?? Duration.zero),
               style: const TextStyle(
-                fontSize: 34,
+                fontSize: 32,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.8,
                 fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                 color: AppColors.deepMidnightBlue,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
             Row(
               children: <Widget>[
                 Expanded(
@@ -84,7 +103,7 @@ final class ActivitySummaryDialog extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Row(
               children: <Widget>[
                 Expanded(
@@ -102,7 +121,7 @@ final class ActivitySummaryDialog extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
               height: 52,

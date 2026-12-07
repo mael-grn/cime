@@ -1,10 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/activity_summary_dialog.dart';
+import 'package:cime/models/elevation_point.dart';
+import 'package:cime/services/geocoding_service.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
@@ -85,12 +88,45 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   Future<void> _finishActivity() async {
     HapticFeedback.mediumImpact();
     widget.onExpandedChanged(false);
+    final scope = AppScope.of(context);
     final draft = widget.controller.stopRecording(addToList: false);
     if (draft == null || !mounted) return;
 
-    final validated = await ActivitySummaryDialog.show(context, track: draft);
+    // Résout la ville la plus proche de la zone de départ (IGN Géoplateforme)
+    ElevationPoint? departure = draft.points.firstOrNull;
+    if (departure == null) {
+      try {
+        departure = await scope.gpsService.getLastKnownPoint();
+      } catch (_) {}
+    }
+
+    var resolvedDraft = draft;
+    if (departure != null) {
+      final geocoder = GeocodingService();
+      try {
+        final city = await geocoder.reverseNearestCity(
+          lat: departure.lat,
+          lng: departure.lng,
+          offlineOnly: scope.mapController.offlineOnly,
+        );
+        final fallbackLabel = '${departure.lat.toStringAsFixed(2)}°N, '
+            '${departure.lng.toStringAsFixed(2)}°E';
+        resolvedDraft = draft.copyWith(
+          massif: city ?? fallbackLabel,
+          points: draft.points.isEmpty
+              ? <ElevationPoint>[departure]
+              : draft.points,
+        );
+      } finally {
+        geocoder.dispose();
+      }
+    }
+
+    if (!mounted) return;
+    final validated =
+        await ActivitySummaryDialog.show(context, track: resolvedDraft);
     if (validated && mounted) {
-      widget.controller.addTrack(draft);
+      widget.controller.addTrack(resolvedDraft);
     }
   }
 
