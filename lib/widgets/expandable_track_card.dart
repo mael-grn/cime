@@ -9,10 +9,11 @@ import 'package:cime/widgets/modern_toggle.dart';
 import 'package:cime/widgets/noisy_card_surface.dart';
 import 'package:cime/widgets/track_shape_miniature.dart';
 
-/// Carte dépliable pour une trace GPX ou une activité enregistrée.
-/// - Activité : pilule full-rounded par défaut, icône nue, silhouette du tracé,
-///   titre = ville/montagne + date, pilule droite durée & distance (sans D+).
-/// - Trace simple : icône trace, lieu, D+, distance.
+/// Carte dépliable unifiée pour chaque activité et trace GPX de la liste :
+/// - Pilule full-rounded par défaut (s'arrondit en douceur au dépliage)
+/// - Icône nue sans arrière-plan à gauche + silhouette du tracé sans carte
+/// - Titre = montagne / ville la plus proche, date en dessous
+/// - À droite dans une pilule plus grande : durée et distance (sans dénivelé).
 final class ExpandableTrackCard extends StatefulWidget {
   const ExpandableTrackCard({
     super.key,
@@ -66,8 +67,7 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
   @override
   Widget build(BuildContext context) {
     final track = widget.track;
-    final isActivity = track.isActivity;
-    final targetRadius = isActivity ? (_isExpanded ? 24.0 : 38.0) : 22.0;
+    final targetRadius = _isExpanded ? 24.0 : 44.0;
 
     return GestureDetector(
       onTap: () {
@@ -82,24 +82,20 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
         builder: (context, radius, child) {
           return NoisyCardSurface(
             borderRadius: BorderRadius.circular(radius),
-            padding: isActivity
-                ? const EdgeInsets.fromLTRB(18, 10, 10, 10)
-                : const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
             child: child ?? const SizedBox.shrink(),
           );
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            if (isActivity)
-              _ActivityHeader(
-                track: track,
-                formattedDate: _formatDate(track.createdAt),
-                formattedDuration:
-                    _formatDuration(track.duration ?? Duration.zero),
-              )
-            else
-              _SimpleTrackHeader(track: track),
+            _TrackPillHeader(
+              track: track,
+              formattedDate: _formatDate(track.createdAt),
+              formattedDuration: track.duration != null
+                  ? _formatDuration(track.duration ?? Duration.zero)
+                  : null,
+            ),
             AnimatedSize(
               duration: _duration,
               curve: _curve,
@@ -120,8 +116,8 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard> {
   }
 }
 
-final class _ActivityHeader extends StatelessWidget {
-  const _ActivityHeader({
+final class _TrackPillHeader extends StatelessWidget {
+  const _TrackPillHeader({
     required this.track,
     required this.formattedDate,
     required this.formattedDuration,
@@ -129,20 +125,30 @@ final class _ActivityHeader extends StatelessWidget {
 
   final Track track;
   final String formattedDate;
-  final String formattedDuration;
+  final String? formattedDuration;
 
   @override
   Widget build(BuildContext context) {
     final title = track.massif.isNotEmpty ? track.massif : track.name;
+    final duration = formattedDuration;
+
     return Row(
       children: <Widget>[
-        const Icon(
-          Icons.downhill_skiing_rounded,
+        Icon(
+          track.isActivity
+              ? Icons.downhill_skiing_rounded
+              : Icons.route_rounded,
           color: AppColors.deepMidnightBlue,
-          size: 22,
+          size: 23,
         ),
         const SizedBox(width: 10),
-        TrackShapeMiniature(points: track.points),
+        TrackShapeMiniature(
+          points: track.points,
+          width: 40,
+          height: 32,
+          color: AppColors.deepMidnightBlue,
+          strokeWidth: 2.2,
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -166,7 +172,9 @@ final class _ActivityHeader extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 54, minWidth: 84),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppColors.pureWhite,
             borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
@@ -175,90 +183,38 @@ final class _ActivityHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
-                formattedDuration,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                  color: AppColors.deepMidnightBlue,
+              if (duration != null) ...<Widget>[
+                Text(
+                  duration,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                    color: AppColors.deepMidnightBlue,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                GeoUtils.formatDistance(track.distanceMeters),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                  color: AppColors.neutralGray,
+                const SizedBox(height: 2),
+                Text(
+                  GeoUtils.formatDistance(track.distanceMeters),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                    color: AppColors.neutralGray,
+                  ),
                 ),
-              ),
+              ] else
+                Text(
+                  GeoUtils.formatDistance(track.distanceMeters),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+                    color: AppColors.deepMidnightBlue,
+                  ),
+                ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-}
-
-final class _SimpleTrackHeader extends StatelessWidget {
-  const _SimpleTrackHeader({required this.track});
-
-  final Track track;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppColors.pureWhite,
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(
-            Icons.route_rounded,
-            color: AppColors.deepMidnightBlue,
-            size: 21,
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                track.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.listTitle,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                track.massif,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTypography.listSubtitle,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            Text(
-              GeoUtils.formatElevation(track.elevationGainMeters),
-              style: AppTypography.listValue,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              GeoUtils.formatDistance(track.distanceMeters),
-              style: AppTypography.listSubtitle,
-            ),
-          ],
         ),
       ],
     );
@@ -280,26 +236,25 @@ final class _ExpandedBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final horizontalPad = track.isActivity ? 6.0 : 0.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 4),
+      padding: const EdgeInsets.fromLTRB(6, 16, 6, 4),
       child: Column(
         children: <Widget>[
-          if (track.isActivity) ...<Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _DetailStat(
-                    label: 'D+',
-                    value: GeoUtils.formatElevation(track.elevationGainMeters),
-                  ),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _DetailStat(
+                  label: 'D+',
+                  value: GeoUtils.formatElevation(track.elevationGainMeters),
                 ),
-                Expanded(
-                  child: _DetailStat(
-                    label: 'D-',
-                    value: '-${track.elevationLossMeters.round()} m',
-                  ),
+              ),
+              Expanded(
+                child: _DetailStat(
+                  label: 'D-',
+                  value: '-${track.elevationLossMeters.round()} m',
                 ),
+              ),
+              if (track.isActivity)
                 Expanded(
                   child: _DetailStat(
                     label: 'VITESSE MAX',
@@ -307,10 +262,9 @@ final class _ExpandedBody extends StatelessWidget {
                         '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-          ],
+            ],
+          ),
+          const SizedBox(height: 14),
           Row(
             children: <Widget>[
               const Text(
