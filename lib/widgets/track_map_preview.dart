@@ -59,8 +59,8 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
           maxZoom: IgnConfig.maxZoom,
           initialCameraFit: CameraFit.bounds(
             bounds: bounds,
-            padding: const EdgeInsets.all(26),
-            maxZoom: 16.0,
+            padding: const EdgeInsets.all(18),
+            maxZoom: 16.5,
           ),
         );
       }
@@ -114,12 +114,12 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
                       polylines: <Polyline>[
                         Polyline(
                           points: points,
-                          strokeWidth: 6.0,
-                          color: AppColors.pureWhite.withAlpha(220),
+                          strokeWidth: 6.8,
+                          color: AppColors.pureWhite.withAlpha(235),
                         ),
                         Polyline(
                           points: points,
-                          strokeWidth: 3.6,
+                          strokeWidth: 4.2,
                           color: AppColors.electricCobalt,
                         ),
                       ],

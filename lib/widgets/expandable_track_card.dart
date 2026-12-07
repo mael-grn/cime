@@ -241,10 +241,17 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                                 if (t > 0.02)
                                   Opacity(
                                     opacity: mapOpacity,
-                                    child: TrackMapPreview(
-                                      track: track,
-                                      borderRadius: trackRadius,
-                                      aspectRatio: null,
+                                    child: OverflowBox(
+                                      minWidth: maxW,
+                                      maxWidth: maxW,
+                                      minHeight: _mapHeight,
+                                      maxHeight: _mapHeight,
+                                      alignment: Alignment.center,
+                                      child: TrackMapPreview(
+                                        track: track,
+                                        borderRadius: trackRadius,
+                                        aspectRatio: null,
+                                      ),
                                     ),
                                   ),
                                 if (miniOpacity > 0.01)
