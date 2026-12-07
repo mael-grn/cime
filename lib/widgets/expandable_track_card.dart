@@ -249,18 +249,20 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                                 fit: StackFit.expand,
                                 children: <Widget>[
                                   if (t > 0.02)
-                                    Opacity(
-                                      opacity: mapOpacity,
-                                      child: OverflowBox(
-                                        minWidth: maxW,
-                                        maxWidth: maxW,
-                                        minHeight: _mapHeight,
-                                        maxHeight: _mapHeight,
-                                        alignment: Alignment.center,
-                                        child: TrackMapPreview(
-                                          track: track,
-                                          borderRadius: trackRadius,
-                                          aspectRatio: null,
+                                    IgnorePointer(
+                                      child: Opacity(
+                                        opacity: mapOpacity,
+                                        child: OverflowBox(
+                                          minWidth: maxW,
+                                          maxWidth: maxW,
+                                          minHeight: _mapHeight,
+                                          maxHeight: _mapHeight,
+                                          alignment: Alignment.center,
+                                          child: TrackMapPreview(
+                                            track: track,
+                                            borderRadius: trackRadius,
+                                            aspectRatio: null,
+                                          ),
                                         ),
                                       ),
                                     ),
