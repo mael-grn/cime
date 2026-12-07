@@ -26,7 +26,6 @@ final class PillNavBar extends StatelessWidget {
   IconData _iconFor(AppTab tab) => switch (tab) {
         AppTab.map => Icons.map_rounded,
         AppTab.tracks => Icons.route_rounded,
-        AppTab.offline => Icons.cloud_off_rounded,
         AppTab.settings => Icons.tune_rounded,
       };
 

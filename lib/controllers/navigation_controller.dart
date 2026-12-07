@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 enum AppTab {
   map(label: 'Carte'),
   tracks(label: 'Traces'),
-  offline(label: 'Offline'),
   settings(label: 'Réglages');
 
   const AppTab({required this.label});

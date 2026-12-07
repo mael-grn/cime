@@ -7,7 +7,6 @@ import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/views/map/map_view.dart';
-import 'package:cime/views/offline/offline_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
@@ -31,7 +30,6 @@ final class _AppShellViewState extends State<AppShellView> {
   static const List<Widget> _pages = <Widget>[
     MapView(key: ValueKey<AppTab>(AppTab.map)),
     TracksView(key: ValueKey<AppTab>(AppTab.tracks)),
-    OfflineView(key: ValueKey<AppTab>(AppTab.offline)),
     SettingsView(key: ValueKey<AppTab>(AppTab.settings)),
   ];
 

@@ -45,26 +45,26 @@ void main() {
       expect(find.text('Carte'), findsOneWidget);
       expect(find.text('Traces'), findsNothing);
 
-      // Carte -> Traces -> Offline -> retour Carte
+      // Carte -> Traces -> Réglages -> retour Carte
       await tester.tap(find.byIcon(Icons.route_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Traces'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+      await tester.tap(find.byIcon(Icons.tune_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('Offline'), findsOneWidget);
+      expect(find.text('Réglages'), findsOneWidget);
 
       await tester.tap(find.byIcon(Icons.map_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Carte'), findsOneWidget);
 
-      // Vérifie que la page Offline est bien revenue à opacity 0.0
+      // Vérifie que les autres pages sont bien revenues à opacity 0.0
       final opacities = tester
           .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
-          .take(4)
+          .take(3)
           .map((w) => w.opacity)
           .toList();
-      expect(opacities, <double>[1.0, 0.0, 0.0, 0.0]);
+      expect(opacities, <double>[1.0, 0.0, 0.0]);
 
       nav.dispose();
     },

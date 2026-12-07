@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
+import 'package:cime/controllers/offline_grid_controller.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -10,11 +12,13 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
+import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/widgets/floating_layers_dock.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
+import 'package:cime/widgets/offline_tile_grid_overlay.dart';
 import 'package:cime/widgets/user_location_marker.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
@@ -27,6 +31,7 @@ final class MapView extends StatefulWidget {
 
 final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   final MapController _flutterMapController = MapController();
+  final OfflineGridController _offlineGridController = OfflineGridController();
   late final MapCameraAnimator _cameraAnimator;
   final Map<(LayerType, bool), CachedIgnTileProvider> _providerCache =
       <(LayerType, bool), CachedIgnTileProvider>{};
@@ -37,6 +42,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   int _lastHandledFocusSeq = 0;
   bool _followUser = false;
   bool _compassFollow = false;
+  bool _isDownloadMode = false;
 
   @override
   void initState() {
@@ -74,8 +80,25 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     _compassSub?.cancel();
     _gpsSub?.cancel();
     _cameraAnimator.dispose();
+    _offlineGridController.dispose();
     _flutterMapController.dispose();
     super.dispose();
+  }
+
+  void _toggleDownloadMode() {
+    HapticFeedback.selectionClick();
+    final entering = !_isDownloadMode;
+    setState(() => _isDownloadMode = entering);
+    if (entering) {
+      final cam = _flutterMapController.camera;
+      if (cam.zoom > 12.2) {
+        _cameraAnimator.animateTo(cam.center, zoom: 11.5);
+      } else if (cam.zoom < 10.2) {
+        _cameraAnimator.animateTo(cam.center, zoom: 11.2);
+      }
+    } else if (!_offlineGridController.isApplying) {
+      _offlineGridController.clearPending();
+    }
   }
 
   void _toggleCompassFollow(BuildContext context) {
@@ -305,6 +328,13 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   minZoom: IgnConfig.minZoom,
                   maxZoom: IgnConfig.maxZoom,
                   onMapEvent: _handleMapEvent,
+                  onTap: _isDownloadMode
+                      ? (_, latLng) {
+                          HapticFeedback.selectionClick();
+                          _offlineGridController
+                              .toggleSector(GridSector.fromLatLng(latLng));
+                        }
+                      : null,
                   interactionOptions: const InteractionOptions(
                     flags: InteractiveFlag.all,
                   ),
@@ -325,7 +355,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
                   _AnimatedMapLayer(
-                    visible: mapState.baseLayer == LayerType.ortho,
+                    visible:
+                        !_isDownloadMode && mapState.baseLayer == LayerType.ortho,
                     targetOpacity: 1.0,
                     child: TileLayer(
                       tileProvider: _providerFor(
@@ -343,7 +374,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     ),
                   ),
                   _AnimatedMapLayer(
-                    visible: mapState.slopesLayer.isVisible,
+                    visible: !_isDownloadMode && mapState.slopesLayer.isVisible,
                     targetOpacity: mapState.slopesLayer.opacity,
                     child: TileLayer(
                       tileProvider: _providerFor(
@@ -359,7 +390,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     ),
                   ),
                   _AnimatedMapLayer(
-                    visible: mapState.winterRoutesLayer.isVisible,
+                    visible: !_isDownloadMode &&
+                        mapState.winterRoutesLayer.isVisible,
                     targetOpacity: mapState.winterRoutesLayer.opacity,
                     child: TileLayer(
                       tileProvider: _providerFor(
@@ -374,7 +406,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
                   ),
-                  if (visibleTracks.isNotEmpty)
+                  if (!_isDownloadMode && visibleTracks.isNotEmpty)
                     PolylineLayer(
                       polylines: <Polyline>[
                         for (final track in visibleTracks)
@@ -389,7 +421,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           ),
                       ],
                     ),
-                  if (livePoints.length >= 2)
+                  if (!_isDownloadMode && livePoints.length >= 2)
                     PolylineLayer(
                       polylines: <Polyline>[
                         Polyline(
@@ -401,6 +433,10 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         ),
                       ],
                     ),
+                  OfflineTileGridOverlay(
+                    controller: _offlineGridController,
+                    isVisible: _isDownloadMode,
+                  ),
                   if (currentPos != null)
                     MarkerLayer(
                       markers: <Marker>[
@@ -470,6 +506,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                           onTap: () =>
                                               _toggleFollowGps(context),
                                         ),
+                                        const SizedBox(height: 10),
+                                        MapControlButton(
+                                          icon: Icons.download_rounded,
+                                          isActive: _isDownloadMode,
+                                          onTap: _toggleDownloadMode,
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -491,9 +533,46 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             alignment: Alignment.bottomCenter,
                             child: FloatingLayersDock(
                               controller: mapState,
-                              isHidden: nav.isMapInteracting || searchActive,
+                              isHidden: nav.isMapInteracting ||
+                                  searchActive ||
+                                  _isDownloadMode,
                             ),
                           ),
+                          if (_isDownloadMode)
+                            Align(
+                              alignment: Alignment.bottomCenter,
+                              child: ListenableBuilder(
+                                listenable: _offlineGridController,
+                                builder: (context, _) {
+                                  final show =
+                                      _offlineGridController.hasPendingChanges ||
+                                          _offlineGridController.isApplying;
+                                  return IgnorePointer(
+                                    ignoring: !show,
+                                    child: AnimatedOpacity(
+                                      opacity: show ? 1.0 : 0.0,
+                                      duration:
+                                          const Duration(milliseconds: 240),
+                                      child: AnimatedScale(
+                                        scale: show ? 1.0 : 0.86,
+                                        duration:
+                                            const Duration(milliseconds: 260),
+                                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                        child: _OfflineGridApplyPill(
+                                          controller: _offlineGridController,
+                                          onApply: () {
+                                            HapticFeedback.mediumImpact();
+                                            _offlineGridController.applyChanges(
+                                              scope.offlineController,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                         ],
                       );
                     },
@@ -569,6 +648,70 @@ final class _AnimatedMapLayerState extends State<_AnimatedMapLayer> {
         }
       },
       child: widget.child,
+    );
+  }
+}
+
+final class _OfflineGridApplyPill extends StatelessWidget {
+  const _OfflineGridApplyPill({
+    required this.controller,
+    required this.onApply,
+  });
+
+  final OfflineGridController controller;
+  final VoidCallback onApply;
+
+  @override
+  Widget build(BuildContext context) {
+    final addCount = controller.pendingAdd.length;
+    final removeCount = controller.pendingRemove.length;
+    final isApplying = controller.isApplying;
+
+    final String label;
+    if (isApplying) {
+      label = '${(controller.applyProgress * 100).round()} %';
+    } else if (addCount > 0 && removeCount > 0) {
+      label = 'Appliquer (+$addCount / -$removeCount)';
+    } else if (addCount > 0) {
+      label = 'Télécharger ($addCount)';
+    } else {
+      label = 'Supprimer ($removeCount)';
+    }
+
+    final isOnlyRemove = !isApplying && addCount == 0 && removeCount > 0;
+
+    return GestureDetector(
+      onTap: isApplying ? null : onApply,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        decoration: BoxDecoration(
+          color: isOnlyRemove ? AppColors.slope40 : AppColors.deepMidnightBlue,
+          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              isOnlyRemove
+                  ? Icons.delete_outline_rounded
+                  : Icons.download_rounded,
+              size: 18,
+              color: AppColors.pureWhite,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.pureWhite,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
