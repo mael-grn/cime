@@ -82,12 +82,15 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     }
   }
 
-  void _finishActivity() {
+  Future<void> _finishActivity() async {
     HapticFeedback.mediumImpact();
     widget.onExpandedChanged(false);
-    final saved = widget.controller.stopRecording();
-    if (saved != null && mounted) {
-      ActivitySummaryDialog.show(context, track: saved);
+    final draft = widget.controller.stopRecording(addToList: false);
+    if (draft == null || !mounted) return;
+
+    final validated = await ActivitySummaryDialog.show(context, track: draft);
+    if (validated && mounted) {
+      widget.controller.addTrack(draft);
     }
   }
 

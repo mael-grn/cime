@@ -3,6 +3,7 @@ import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
+import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
 
 /// Bottom sheet minimaliste de sélection des couches IGN et opacité des pentes.
@@ -18,15 +19,8 @@ final class LayerSelectorSheet extends StatelessWidget {
     BuildContext context, {
     required MapStateController controller,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.pureWhite,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppDimensions.sheetTopRadius),
-        ),
-      ),
+    return CimeBottomSheet.show<void>(
+      context,
       builder: (_) => LayerSelectorSheet(controller: controller),
     );
   }

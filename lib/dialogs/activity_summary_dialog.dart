@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
 
-/// Popup résumé moderne affiché à la fin d'une activité enregistrée.
+/// Popup ancrée en bas affichant le résumé de l'activité terminée.
+/// Retourne `true` lorsque l'utilisateur valide pour l'ajouter en haut de la liste.
 final class ActivitySummaryDialog extends StatelessWidget {
   const ActivitySummaryDialog({
     super.key,
@@ -12,12 +15,16 @@ final class ActivitySummaryDialog extends StatelessWidget {
 
   final Track track;
 
-  static Future<void> show(BuildContext context, {required Track track}) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: const Color(0x66070B12),
+  static Future<bool> show(
+    BuildContext context, {
+    required Track track,
+  }) async {
+    final validated = await CimeBottomSheet.show<bool>(
+      context,
+      barrierDismissible: false,
       builder: (_) => ActivitySummaryDialog(track: track),
     );
+    return validated ?? false;
   }
 
   String _formatDuration(Duration d) {
@@ -29,13 +36,15 @@ final class ActivitySummaryDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: AppColors.snowWhite,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    return SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+        padding: const EdgeInsets.fromLTRB(
+          AppDimensions.screenMargin,
+          18,
+          AppDimensions.screenMargin,
+          24,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
@@ -47,7 +56,7 @@ final class ActivitySummaryDialog extends StatelessWidget {
                 color: AppColors.deepMidnightBlue,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Text(
               _formatDuration(track.duration ?? Duration.zero),
               style: const TextStyle(
@@ -93,10 +102,10 @@ final class ActivitySummaryDialog extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 26),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.deepMidnightBlue,
@@ -104,8 +113,8 @@ final class ActivitySummaryDialog extends StatelessWidget {
                   shape: const StadiumBorder(),
                   elevation: 0,
                 ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('OK'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('VALIDER'),
               ),
             ),
           ],
@@ -138,7 +147,7 @@ final class _SummaryCell extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            fontSize: 18,
+            fontSize: 19,
             fontWeight: FontWeight.w600,
             fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
             color: AppColors.deepMidnightBlue,

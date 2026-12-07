@@ -3,6 +3,7 @@ import 'package:cime/controllers/offline_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
+import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/utils/geo_utils.dart';
 
@@ -31,16 +32,8 @@ final class DownloadZoneSheet extends StatefulWidget {
     required double minLng,
     required double maxLng,
   }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.pureWhite,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppDimensions.sheetTopRadius),
-        ),
-      ),
+    return CimeBottomSheet.show<void>(
+      context,
       builder: (_) => DownloadZoneSheet(
         controller: controller,
         minLat: minLat,

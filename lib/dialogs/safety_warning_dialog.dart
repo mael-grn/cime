@@ -2,21 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
+import 'package:cime/dialogs/cime_bottom_sheet.dart';
 
 /// Clause de sécurité montagne obligatoire (GEMINI.md).
 final class SafetyWarningDialog extends StatelessWidget {
   const SafetyWarningDialog({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.pureWhite,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppDimensions.sheetTopRadius),
-        ),
-      ),
+    return CimeBottomSheet.show<void>(
+      context,
       builder: (_) => const SafetyWarningDialog(),
     );
   }

@@ -165,7 +165,15 @@ final class TrackController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Track? stopRecording({String name = 'Sortie ski'}) {
+  void addTrack(Track track) {
+    _tracks.insert(0, track);
+    notifyListeners();
+  }
+
+  Track? stopRecording({
+    String name = 'Sortie ski',
+    bool addToList = true,
+  }) {
     if (!_isRecording) return null;
     final started = _segmentStartedAt;
     if (!_isPaused && started != null) {
@@ -197,7 +205,9 @@ final class TrackController extends ChangeNotifier {
       duration: totalDuration,
       maxSpeedKmh: _recordingMaxSpeedKmh,
     );
-    _tracks.insert(0, track);
+    if (addToList) {
+      _tracks.insert(0, track);
+    }
     _recordingPoints.clear();
     notifyListeners();
     return track;
