@@ -14,8 +14,13 @@ final class TileVisualState {
     required this.sJoin,
     required this.wJoin,
     required this.eJoin,
+    required this.nwNotch,
+    required this.neNotch,
+    required this.seNotch,
+    required this.swNotch,
     required this.color,
     required this.noise,
+    required this.fillProgress,
   });
 
   double join;
@@ -23,16 +28,20 @@ final class TileVisualState {
   double sJoin;
   double wJoin;
   double eJoin;
+  double nwNotch;
+  double neNotch;
+  double seNotch;
+  double swNotch;
   Color color;
   double noise;
+  double fillProgress;
 }
 
-/// Peint le quadrillage hors-ligne semi-transparent avec bordures nettes :
-/// - Non téléchargées : grises, plus petites, séparées
-/// - Téléchargées : bleu plus foncé, plus grandes et fusionnées (bordure extérieure)
-/// - Nouvelles sélections : bleu plus clair légèrement bruité rejoignant le bloc
-///   avec un petit fondu de couleur doux sur la jointure
-/// - Suppressions : détachées du bloc, plus petites et rouges.
+/// Peint le quadrillage hors-ligne semi-transparent à bords nets sans bordure
+/// de couleur différente :
+/// - Coins extérieurs ET coins intérieurs (concaves) arrondis en douceur
+/// - Petit fondu de couleur sur la jointure entre téléchargé et à télécharger
+/// - Remplissage progressif case par case pendant le téléchargement.
 final class OfflineTileGridPainter extends CustomPainter {
   const OfflineTileGridPainter({
     required this.camera,
@@ -50,6 +59,7 @@ final class OfflineTileGridPainter extends CustomPainter {
   final ui.Image? noiseImage;
   final double overlayOpacity;
 
+  static const Color _downloadedFillColor = Color(0x7011326E);
   static final Float64List _noiseMatrix = Float64List.fromList(const <double>[
     0.45, 0, 0, 0,
     0, 0.45, 0, 0,
@@ -74,7 +84,7 @@ final class OfflineTileGridPainter extends CustomPainter {
     final outerInset = tileSize * 0.025;
     final openInset =
         ui.lerpDouble(smallInset, outerInset, v.join) ?? smallInset;
-    const fusedOverlap = -0.5;
+    const fusedOverlap = -0.35;
 
     final topInset =
         ui.lerpDouble(openInset, fusedOverlap, v.nJoin) ?? openInset;
@@ -141,6 +151,7 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
     for (final item in joined) {
       _paintTile(canvas, item.$2, item.$3, noiseShader);
+      _paintConcaveFillets(canvas, item.$2, item.$3);
     }
 
     // Petit fondu de couleur doux (sans bruit) sur la jointure entre
@@ -149,15 +160,6 @@ final class OfflineTileGridPainter extends CustomPainter {
       final sector = item.$1;
       if (controller.stateOf(sector) != GridSectorState.pendingAdd) continue;
       _paintSeamColorFade(canvas, sector, item.$2);
-    }
-
-    // Bordures nettes dessinées par-dessus (uniquement les côtés extérieurs
-    // pour les tuiles fusionnées, tout le contour pour les tuiles détachées).
-    for (final item in detached) {
-      _paintCrispBorder(canvas, item.$2, item.$3);
-    }
-    for (final item in joined) {
-      _paintCrispBorder(canvas, item.$2, item.$3);
     }
   }
 
@@ -173,6 +175,7 @@ final class OfflineTileGridPainter extends CustomPainter {
     final alpha = ((v.color.a * 255.0) * overlayOpacity).round().clamp(0, 255);
     canvas.drawRRect(rrect, Paint()..color = v.color.withAlpha(alpha));
 
+    // Grain bruité léger uniquement sur les tuiles à télécharger
     if (noiseShader != null && v.noise > 0.01) {
       canvas.save();
       canvas.clipRRect(rrect);
@@ -189,105 +192,101 @@ final class OfflineTileGridPainter extends CustomPainter {
       );
       canvas.restore();
     }
+
+    // Remplissage progressif du bas vers le haut pendant le téléchargement de la case
+    if (v.fillProgress > 0.005) {
+      final clamped = v.fillProgress.clamp(0.0, 1.0);
+      final fillTop = rrect.bottom - rrect.height * clamped;
+      final fillAlpha =
+          ((_downloadedFillColor.a * 255.0) * overlayOpacity).round().clamp(0, 255);
+      canvas.save();
+      canvas.clipRRect(rrect);
+      canvas.drawRect(
+        Rect.fromLTRB(rrect.left, fillTop, rrect.right, rrect.bottom),
+        Paint()..color = _downloadedFillColor.withAlpha(fillAlpha),
+      );
+      canvas.restore();
+    }
   }
 
-  void _paintCrispBorder(Canvas canvas, Rect baseRect, TileVisualState v) {
-    final rrect = _buildMorphedRRect(baseRect, v);
-    if (rrect.width <= 0 || rrect.height <= 0) return;
+  /// Dessine les congés arrondis sur les angles intérieurs (concaves) des formes en L.
+  void _paintConcaveFillets(Canvas canvas, Rect base, TileVisualState v) {
+    final tileSize = math.min(base.width, base.height);
+    final outerInset = tileSize * 0.025;
+    final maxR = (tileSize * 0.22).clamp(4.0, 26.0);
+    final alpha = ((v.color.a * 255.0) * overlayOpacity).round().clamp(0, 255);
+    final paint = Paint()..color = v.color.withAlpha(alpha);
 
-    final borderAlpha = (205 * overlayOpacity).round().clamp(0, 255);
-    final borderColor = Color.fromARGB(
-      borderAlpha,
-      (v.color.r * 255.0 * 0.78).round().clamp(0, 255),
-      (v.color.g * 255.0 * 0.78).round().clamp(0, 255),
-      (v.color.b * 255.0 * 0.85).round().clamp(0, 255),
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = borderColor;
-
-    // Tuile détachée : contour complet net
-    if (v.nJoin < 0.05 &&
-        v.sJoin < 0.05 &&
-        v.wJoin < 0.05 &&
-        v.eJoin < 0.05) {
-      canvas.drawRRect(rrect.deflate(0.8), paint);
-      return;
+    // Angle intérieur Nord-Ouest
+    if (v.nwNotch > 0.02) {
+      final r = maxR * v.nwNotch;
+      final px = base.left + outerInset;
+      final py = base.top + outerInset;
+      final path = Path()
+        ..moveTo(px, py)
+        ..lineTo(px, py - r)
+        ..arcToPoint(
+          Offset(px - r, py),
+          radius: Radius.circular(r),
+          clockwise: true,
+        )
+        ..close();
+      canvas.drawPath(path, paint);
     }
 
-    // Tuile fusionnée : ne dessiner que les bords extérieurs exposés
-    final r = rrect.deflate(0.8);
-    final path = Path();
-
-    if (v.nJoin < 0.5) {
-      path.moveTo(r.left + r.tlRadiusX, r.top);
-      path.lineTo(r.right - r.trRadiusX, r.top);
-    }
-    if (v.eJoin < 0.5) {
-      path.moveTo(r.right, r.top + r.trRadiusY);
-      path.lineTo(r.right, r.bottom - r.brRadiusY);
-    }
-    if (v.sJoin < 0.5) {
-      path.moveTo(r.right - r.brRadiusX, r.bottom);
-      path.lineTo(r.left + r.blRadiusX, r.bottom);
-    }
-    if (v.wJoin < 0.5) {
-      path.moveTo(r.left, r.bottom - r.blRadiusY);
-      path.lineTo(r.left, r.top + r.tlRadiusY);
+    // Angle intérieur Nord-Est
+    if (v.neNotch > 0.02) {
+      final r = maxR * v.neNotch;
+      final px = base.right - outerInset;
+      final py = base.top + outerInset;
+      final path = Path()
+        ..moveTo(px, py)
+        ..lineTo(px, py - r)
+        ..arcToPoint(
+          Offset(px + r, py),
+          radius: Radius.circular(r),
+          clockwise: false,
+        )
+        ..close();
+      canvas.drawPath(path, paint);
     }
 
-    // Coins arrondis extérieurs uniquement quand les 2 côtés adjacents sont ouverts
-    if (v.nJoin < 0.5 && v.wJoin < 0.5 && r.tlRadiusX > 0.5) {
-      path.addArc(
-        Rect.fromLTWH(r.left, r.top, r.tlRadiusX * 2, r.tlRadiusY * 2),
-        math.pi,
-        math.pi * 0.5,
-      );
-    }
-    if (v.nJoin < 0.5 && v.eJoin < 0.5 && r.trRadiusX > 0.5) {
-      path.addArc(
-        Rect.fromLTWH(
-          r.right - r.trRadiusX * 2,
-          r.top,
-          r.trRadiusX * 2,
-          r.trRadiusY * 2,
-        ),
-        -math.pi * 0.5,
-        math.pi * 0.5,
-      );
-    }
-    if (v.sJoin < 0.5 && v.eJoin < 0.5 && r.brRadiusX > 0.5) {
-      path.addArc(
-        Rect.fromLTWH(
-          r.right - r.brRadiusX * 2,
-          r.bottom - r.brRadiusY * 2,
-          r.brRadiusX * 2,
-          r.brRadiusY * 2,
-        ),
-        0,
-        math.pi * 0.5,
-      );
-    }
-    if (v.sJoin < 0.5 && v.wJoin < 0.5 && r.blRadiusX > 0.5) {
-      path.addArc(
-        Rect.fromLTWH(
-          r.left,
-          r.bottom - r.blRadiusY * 2,
-          r.blRadiusX * 2,
-          r.blRadiusY * 2,
-        ),
-        math.pi * 0.5,
-        math.pi * 0.5,
-      );
+    // Angle intérieur Sud-Est
+    if (v.seNotch > 0.02) {
+      final r = maxR * v.seNotch;
+      final px = base.right - outerInset;
+      final py = base.bottom - outerInset;
+      final path = Path()
+        ..moveTo(px, py)
+        ..lineTo(px, py + r)
+        ..arcToPoint(
+          Offset(px + r, py),
+          radius: Radius.circular(r),
+          clockwise: true,
+        )
+        ..close();
+      canvas.drawPath(path, paint);
     }
 
-    canvas.drawPath(path, paint);
+    // Angle intérieur Sud-Ouest
+    if (v.swNotch > 0.02) {
+      final r = maxR * v.swNotch;
+      final px = base.left + outerInset;
+      final py = base.bottom - outerInset;
+      final path = Path()
+        ..moveTo(px, py)
+        ..lineTo(px, py + r)
+        ..arcToPoint(
+          Offset(px - r, py),
+          radius: Radius.circular(r),
+          clockwise: false,
+        )
+        ..close();
+      canvas.drawPath(path, paint);
+    }
   }
 
-  /// Petit fondu de couleur discret le long de la frontière partagée entre
+  /// Petit fondu de couleur discret sur la frontière partagée entre
   /// une tuile téléchargée (bleu foncé) et une nouvelle tuile (bleu clair).
   void _paintSeamColorFade(Canvas canvas, GridSector sector, Rect rect) {
     final fadeSpan = (math.min(rect.width, rect.height) * 0.16).clamp(8.0, 20.0);
@@ -296,7 +295,8 @@ final class OfflineTileGridPainter extends CustomPainter {
     const transparent = Color(0x0011326E);
 
     if (controller.stateOf(sector.north) == GridSectorState.downloaded) {
-      final band = Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + fadeSpan);
+      final band =
+          Rect.fromLTRB(rect.left, rect.top, rect.right, rect.top + fadeSpan);
       canvas.drawRect(
         band,
         Paint()
@@ -308,7 +308,12 @@ final class OfflineTileGridPainter extends CustomPainter {
       );
     }
     if (controller.stateOf(sector.south) == GridSectorState.downloaded) {
-      final band = Rect.fromLTRB(rect.left, rect.bottom - fadeSpan, rect.right, rect.bottom);
+      final band = Rect.fromLTRB(
+        rect.left,
+        rect.bottom - fadeSpan,
+        rect.right,
+        rect.bottom,
+      );
       canvas.drawRect(
         band,
         Paint()
@@ -320,7 +325,8 @@ final class OfflineTileGridPainter extends CustomPainter {
       );
     }
     if (controller.stateOf(sector.west) == GridSectorState.downloaded) {
-      final band = Rect.fromLTRB(rect.left, rect.top, rect.left + fadeSpan, rect.bottom);
+      final band =
+          Rect.fromLTRB(rect.left, rect.top, rect.left + fadeSpan, rect.bottom);
       canvas.drawRect(
         band,
         Paint()
@@ -332,7 +338,12 @@ final class OfflineTileGridPainter extends CustomPainter {
       );
     }
     if (controller.stateOf(sector.east) == GridSectorState.downloaded) {
-      final band = Rect.fromLTRB(rect.right - fadeSpan, rect.top, rect.right, rect.bottom);
+      final band = Rect.fromLTRB(
+        rect.right - fadeSpan,
+        rect.top,
+        rect.right,
+        rect.bottom,
+      );
       canvas.drawRect(
         band,
         Paint()

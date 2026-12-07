@@ -101,14 +101,32 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
       GridSectorState.pendingRemove => 0.0,
     };
 
+    final nJoined = joined && ctrl.isJoined(sector.north);
+    final sJoined = joined && ctrl.isJoined(sector.south);
+    final wJoined = joined && ctrl.isJoined(sector.west);
+    final eJoined = joined && ctrl.isJoined(sector.east);
+
     return TileVisualState(
       join: joined ? 1.0 : 0.0,
-      nJoin: joined && ctrl.isJoined(sector.north) ? 1.0 : 0.0,
-      sJoin: joined && ctrl.isJoined(sector.south) ? 1.0 : 0.0,
-      wJoin: joined && ctrl.isJoined(sector.west) ? 1.0 : 0.0,
-      eJoin: joined && ctrl.isJoined(sector.east) ? 1.0 : 0.0,
+      nJoin: nJoined ? 1.0 : 0.0,
+      sJoin: sJoined ? 1.0 : 0.0,
+      wJoin: wJoined ? 1.0 : 0.0,
+      eJoin: eJoined ? 1.0 : 0.0,
+      nwNotch: nJoined && wJoined && !ctrl.isJoined(sector.north.west)
+          ? 1.0
+          : 0.0,
+      neNotch: nJoined && eJoined && !ctrl.isJoined(sector.north.east)
+          ? 1.0
+          : 0.0,
+      seNotch: sJoined && eJoined && !ctrl.isJoined(sector.south.east)
+          ? 1.0
+          : 0.0,
+      swNotch: sJoined && wJoined && !ctrl.isJoined(sector.south.west)
+          ? 1.0
+          : 0.0,
       color: color,
       noise: noise,
+      fillProgress: ctrl.sectorDownloadProgress(sector),
     );
   }
 
@@ -164,7 +182,12 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
     c.sJoin = move(c.sJoin, t.sJoin);
     c.wJoin = move(c.wJoin, t.wJoin);
     c.eJoin = move(c.eJoin, t.eJoin);
+    c.nwNotch = move(c.nwNotch, t.nwNotch);
+    c.neNotch = move(c.neNotch, t.neNotch);
+    c.seNotch = move(c.seNotch, t.seNotch);
+    c.swNotch = move(c.swNotch, t.swNotch);
     c.noise = move(c.noise, t.noise);
+    c.fillProgress = move(c.fillProgress, t.fillProgress);
 
     final nextColor = Color.lerp(c.color, t.color, step) ?? t.color;
     if (nextColor != t.color) {

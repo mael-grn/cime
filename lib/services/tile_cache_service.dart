@@ -146,6 +146,7 @@ final class TileCacheService {
     required int maxZoom,
     required List<LayerType> layers,
     DownloadProgressCallback? onProgress,
+    void Function(int completed, int total, int downloadedBytes)? onByteProgress,
   }) async {
     final coords = GeoUtils.tilesInBounds(
       minLat: minLat,
@@ -177,6 +178,7 @@ final class TileCacheService {
         totalBytes += size;
         completed++;
         onProgress?.call(completed, total);
+        onByteProgress?.call(completed, total, totalBytes);
       }
     }
 

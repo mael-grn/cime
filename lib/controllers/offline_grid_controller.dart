@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:cime/controllers/offline_controller.dart';
@@ -20,27 +21,34 @@ enum GridSectorState {
   pendingRemove,
 }
 
-/// Contrôleur de sélection par grille de tuiles sur la carte IGN.
+/// Contrôleur de sélection par grille de tuiles sur la carte IGN,
+/// avec suivi par Mo et progression individuelle par case.
 final class OfflineGridController extends ChangeNotifier {
   OfflineGridController() {
-    // Zone initiale pré-téléchargée autour de Chamonix (bloc contigu de 3 tuiles)
+    // Zone initiale pré-téléchargée autour de Chamonix (bloc contigu en L de 3 tuiles)
     final center = GridSector.fromLatLng(
       const LatLng(IgnConfig.defaultLat, IgnConfig.defaultLng),
     );
-    _downloaded.addAll(<GridSector>[
-      center,
-      center.east,
-      center.north,
-    ]);
+    for (final s in <GridSector>[center, center.east, center.north]) {
+      _downloaded.add(s);
+      _sectorBytes[s] = estimatedSectorBytes;
+    }
   }
+
+  /// Poids moyen estimé d'un secteur z13 téléchargé aux zooms 12..16 (~3,2 Mo).
+  static const int estimatedSectorBytes = 3355443;
+  static const double _bytesPerMb = 1024.0 * 1024.0;
 
   final Set<GridSector> _downloaded = <GridSector>{};
   final Set<GridSector> _pendingAdd = <GridSector>{};
   final Set<GridSector> _pendingRemove = <GridSector>{};
   final Map<GridSector, String> _regionIds = <GridSector, String>{};
+  final Map<GridSector, int> _sectorBytes = <GridSector, int>{};
+  final Map<GridSector, double> _sectorFillProgress = <GridSector, double>{};
 
   bool _isApplying = false;
-  double _applyProgress = 0.0;
+  int _downloadedBytes = 0;
+  int _targetDownloadBytes = 0;
 
   Set<GridSector> get downloaded => Set<GridSector>.unmodifiable(_downloaded);
   Set<GridSector> get pendingAdd => Set<GridSector>.unmodifiable(_pendingAdd);
@@ -50,7 +58,37 @@ final class OfflineGridController extends ChangeNotifier {
   bool get hasPendingChanges =>
       _pendingAdd.isNotEmpty || _pendingRemove.isNotEmpty;
   bool get isApplying => _isApplying;
-  double get applyProgress => _applyProgress;
+
+  double get currentOccupiedMb => _sumBytes(_downloaded) / _bytesPerMb;
+
+  double get projectedOccupiedMb {
+    final current = _sumBytes(_downloaded);
+    final toRemove = _sumBytes(_pendingRemove);
+    final toAdd = _pendingAdd.length * estimatedSectorBytes;
+    return math.max(0, current - toRemove + toAdd) / _bytesPerMb;
+  }
+
+  double get downloadedMb => _downloadedBytes / _bytesPerMb;
+  double get totalDownloadMb => _targetDownloadBytes / _bytesPerMb;
+
+  /// Progression globale par Mo (`0.0` → `1.0`).
+  double get byteProgress {
+    if (_targetDownloadBytes <= 0) return _isApplying ? 1.0 : 0.0;
+    return (_downloadedBytes / _targetDownloadBytes).clamp(0.0, 1.0);
+  }
+
+  /// Progression individuelle de remplissage (`0.0` → `1.0`) d'une case en cours
+  /// de téléchargement.
+  double sectorDownloadProgress(GridSector sector) =>
+      _sectorFillProgress[sector] ?? 0.0;
+
+  int _sumBytes(Set<GridSector> sectors) {
+    var sum = 0;
+    for (final s in sectors) {
+      sum += _sectorBytes[s] ?? estimatedSectorBytes;
+    }
+    return sum;
+  }
 
   GridSectorState stateOf(GridSector sector) {
     if (_pendingAdd.contains(sector)) return GridSectorState.pendingAdd;
@@ -59,8 +97,6 @@ final class OfflineGridController extends ChangeNotifier {
     return GridSectorState.unselected;
   }
 
-  /// Indique si le secteur fait actuellement partie du bloc unifié (téléchargé
-  /// ou nouvellement ajouté).
   bool isJoined(GridSector sector) {
     final s = stateOf(sector);
     return s == GridSectorState.downloaded || s == GridSectorState.pendingAdd;
@@ -88,18 +124,21 @@ final class OfflineGridController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Télécharge les nouveaux secteurs sélectionnés dans le cache SQLite et
-  /// supprime les secteurs marqués en rouge.
+  /// Applique suppressions et téléchargements avec suivi par Mo et par case.
   Future<void> applyChanges(OfflineController offlineController) async {
     if (_isApplying || !hasPendingChanges) return;
-    _isApplying = true;
-    _applyProgress = 0.0;
-    notifyListeners();
 
-    final toAdd = _pendingAdd.toList(growable: false);
     final toRemove = _pendingRemove.toList(growable: false);
-    final totalOps = toAdd.length + toRemove.length;
-    var done = 0;
+    final toAdd = _pendingAdd.toList(growable: false);
+
+    _isApplying = true;
+    _downloadedBytes = 0;
+    _targetDownloadBytes = toAdd.length * estimatedSectorBytes;
+    _sectorFillProgress.clear();
+    for (final s in toAdd) {
+      _sectorFillProgress[s] = 0.0;
+    }
+    notifyListeners();
 
     try {
       for (final sector in toRemove) {
@@ -109,13 +148,16 @@ final class OfflineGridController extends ChangeNotifier {
         }
         _downloaded.remove(sector);
         _pendingRemove.remove(sector);
-        done++;
-        _applyProgress = totalOps == 0 ? 1.0 : done / totalOps;
+        _sectorBytes.remove(sector);
         notifyListeners();
       }
 
-      for (final sector in toAdd) {
+      var completedSectorsBytes = 0;
+      for (var i = 0; i < toAdd.length; i++) {
+        final sector = toAdd[i];
+        final remainingSectorsAfter = toAdd.length - i - 1;
         final b = sector.bounds;
+
         final region = await offlineController.downloadRegion(
           name: 'Secteur ${sector.x}-${sector.y}',
           minLat: b.minLat,
@@ -123,17 +165,55 @@ final class OfflineGridController extends ChangeNotifier {
           minLng: b.minLng,
           maxLng: b.maxLng,
           minZoom: 12,
-          maxZoom: 15,
+          maxZoom: 16,
           layers: const <LayerType>[LayerType.planIgn],
+          onByteProgress: (completed, total, sectorBytesSoFar) {
+            final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
+            _sectorFillProgress[sector] = ratio;
+
+            // Met à jour les octets téléchargés en temps réel par Mo
+            final actualSoFar = completedSectorsBytes + sectorBytesSoFar;
+            _downloadedBytes = actualSoFar;
+
+            // Affine l'estimation du total si la taille réelle diffère
+            final estimatedCurrentSectorTotal = ratio > 0.1
+                ? (sectorBytesSoFar / ratio).round()
+                : estimatedSectorBytes;
+            _targetDownloadBytes = math.max(
+              actualSoFar,
+              completedSectorsBytes +
+                  estimatedCurrentSectorTotal +
+                  remainingSectorsAfter * estimatedSectorBytes,
+            );
+            notifyListeners();
+          },
         );
+
+        final finalSectorBytes =
+            region.sizeBytes > 0 ? region.sizeBytes : estimatedSectorBytes;
+        completedSectorsBytes += finalSectorBytes;
+        _downloadedBytes = completedSectorsBytes;
+        _targetDownloadBytes = math.max(
+          _downloadedBytes,
+          completedSectorsBytes + remainingSectorsAfter * estimatedSectorBytes,
+        );
+
         _regionIds[sector] = region.id;
+        _sectorBytes[sector] = finalSectorBytes;
+        _sectorFillProgress.remove(sector);
         _downloaded.add(sector);
         _pendingAdd.remove(sector);
-        done++;
-        _applyProgress = totalOps == 0 ? 1.0 : done / totalOps;
         notifyListeners();
       }
+
+      if (_targetDownloadBytes > 0) {
+        _downloadedBytes = _targetDownloadBytes;
+        notifyListeners();
+        // Courte pause pour laisser la barre atteindre 100 % proprement
+        await Future<void>.delayed(const Duration(milliseconds: 320));
+      }
     } finally {
+      _sectorFillProgress.clear();
       _isApplying = false;
       notifyListeners();
     }

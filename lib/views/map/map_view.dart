@@ -18,6 +18,7 @@ import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/widgets/floating_layers_dock.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
+import 'package:cime/widgets/offline_apply_morph_bar.dart';
 import 'package:cime/widgets/offline_tile_grid_overlay.dart';
 import 'package:cime/widgets/user_location_marker.dart';
 
@@ -558,7 +559,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                         duration:
                                             const Duration(milliseconds: 260),
                                         curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                                        child: _OfflineGridApplyPill(
+                                        child: OfflineApplyMorphBar(
                                           controller: _offlineGridController,
                                           onApply: () {
                                             HapticFeedback.mediumImpact();
@@ -648,70 +649,6 @@ final class _AnimatedMapLayerState extends State<_AnimatedMapLayer> {
         }
       },
       child: widget.child,
-    );
-  }
-}
-
-final class _OfflineGridApplyPill extends StatelessWidget {
-  const _OfflineGridApplyPill({
-    required this.controller,
-    required this.onApply,
-  });
-
-  final OfflineGridController controller;
-  final VoidCallback onApply;
-
-  @override
-  Widget build(BuildContext context) {
-    final addCount = controller.pendingAdd.length;
-    final removeCount = controller.pendingRemove.length;
-    final isApplying = controller.isApplying;
-
-    final String label;
-    if (isApplying) {
-      label = '${(controller.applyProgress * 100).round()} %';
-    } else if (addCount > 0 && removeCount > 0) {
-      label = 'Appliquer (+$addCount / -$removeCount)';
-    } else if (addCount > 0) {
-      label = 'Télécharger ($addCount)';
-    } else {
-      label = 'Supprimer ($removeCount)';
-    }
-
-    final isOnlyRemove = !isApplying && addCount == 0 && removeCount > 0;
-
-    return GestureDetector(
-      onTap: isApplying ? null : onApply,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        decoration: BoxDecoration(
-          color: isOnlyRemove ? AppColors.slope40 : AppColors.deepMidnightBlue,
-          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              isOnlyRemove
-                  ? Icons.delete_outline_rounded
-                  : Icons.download_rounded,
-              size: 18,
-              color: AppColors.pureWhite,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.pureWhite,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
