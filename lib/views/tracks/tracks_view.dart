@@ -49,6 +49,7 @@ final class _TracksViewState extends State<TracksView> {
     final ctrl = _controller;
     if (ctrl == null || !mounted) return;
     final latest = ctrl.tracks;
+    final wasEmpty = _items.isEmpty;
 
     // 1. Nouvelles entrées insérées en haut (ordre chronologique inversé)
     final existingIds = _items.map((t) => t.id).toSet();
@@ -73,6 +74,10 @@ final class _TracksViewState extends State<TracksView> {
         );
       }
     }
+
+    if (wasEmpty != _items.isEmpty) {
+      setState(() {});
+    }
   }
 
   Future<void> _deleteTrack(Track track) async {
@@ -83,10 +88,14 @@ final class _TracksViewState extends State<TracksView> {
     if (index == -1) return;
 
     final scope = AppScope.of(context);
-    if (_expandedTrackId == track.id) {
-      setState(() => _expandedTrackId = null);
-    }
     final removed = _items.removeAt(index);
+    if (_expandedTrackId == track.id || _items.isEmpty) {
+      setState(() {
+        if (_expandedTrackId == track.id) {
+          _expandedTrackId = null;
+        }
+      });
+    }
     _listKey.currentState?.removeItem(
       index,
       (context, animation) => _buildRemovedItem(removed, animation),
@@ -144,55 +153,101 @@ final class _TracksViewState extends State<TracksView> {
               child: ListenableBuilder(
                 listenable: mapController,
                 builder: (context, _) {
-                  return AnimatedList(
-                    key: _listKey,
-                    initialItemCount: _items.length,
-                    clipBehavior: Clip.none,
-                    padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
-                    itemBuilder: (context, index, animation) {
-                      final track = _items[index];
-                      final curved = CurvedAnimation(
-                        parent: animation,
-                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                      );
-                      return SizeTransition(
-                        sizeFactor: curved,
-                        alignment: Alignment.topCenter,
-                        child: FadeTransition(
-                          opacity: curved,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, -0.22),
-                              end: Offset.zero,
-                            ).animate(curved),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppDimensions.screenMargin,
-                                0,
-                                AppDimensions.screenMargin,
-                                14,
+                  return Stack(
+                    children: <Widget>[
+                      AnimatedList(
+                        key: _listKey,
+                        initialItemCount: _items.length,
+                        clipBehavior: Clip.none,
+                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
+                        itemBuilder: (context, index, animation) {
+                          final track = _items[index];
+                          final curved = CurvedAnimation(
+                            parent: animation,
+                            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                          );
+                          return SizeTransition(
+                            sizeFactor: curved,
+                            alignment: Alignment.topCenter,
+                            child: FadeTransition(
+                              opacity: curved,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, -0.22),
+                                  end: Offset.zero,
+                                ).animate(curved),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppDimensions.screenMargin,
+                                    0,
+                                    AppDimensions.screenMargin,
+                                    14,
+                                  ),
+                                  child: ExpandableTrackCard(
+                                    key: ValueKey<String>(track.id),
+                                    track: track,
+                                    isExpanded: _expandedTrackId == track.id,
+                                    isVisibleOnMap:
+                                        mapController.isTrackVisible(track.id),
+                                    onToggleExpand: () => setState(() {
+                                      _expandedTrackId =
+                                          _expandedTrackId == track.id
+                                              ? null
+                                              : track.id;
+                                    }),
+                                    onToggleMapVisibility: () => mapController
+                                        .toggleTrackVisibility(track),
+                                    onDelete: () => _deleteTrack(track),
+                                  ),
+                                ),
                               ),
-                              child: ExpandableTrackCard(
-                                key: ValueKey<String>(track.id),
-                                track: track,
-                                isExpanded: _expandedTrackId == track.id,
-                                isVisibleOnMap:
-                                    mapController.isTrackVisible(track.id),
-                                onToggleExpand: () => setState(() {
-                                  _expandedTrackId =
-                                      _expandedTrackId == track.id
-                                          ? null
-                                          : track.id;
-                                }),
-                                onToggleMapVisibility: () =>
-                                    mapController.toggleTrackVisibility(track),
-                                onDelete: () => _deleteTrack(track),
+                            ),
+                          );
+                        },
+                      ),
+                      IgnorePointer(
+                        child: AnimatedOpacity(
+                          opacity: _items.isEmpty ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 320),
+                          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                          child: const Center(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 36),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.route_rounded,
+                                    size: 28,
+                                    color: AppColors.glacierBlue,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Aucune activité',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.deepMidnightBlue,
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'Démarre une activité ou importe manuellement un GPX.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                      color: AppColors.neutralGray,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ],
                   );
                 },
               ),
