@@ -4,10 +4,13 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/cime_sheet_shockwave_painter.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Composant unique pour toutes les popups ancrées en bas de Cîme :
 /// - Arrière-plan très légèrement flouté + bruité
+/// - Onde de choc floue et bruitée partant du bas centré
+/// - Morphisme de la carte depuis scale 0 en bas centré (rayons + proportions + flou)
 /// - Carte flottante sans poignée, avec petite marge latérale/basse et
 ///   rayons inférieurs concentriques aux coins de l'écran du téléphone.
 abstract final class CimeBottomSheet {
@@ -22,7 +25,7 @@ abstract final class CimeBottomSheet {
       barrierDismissible: barrierDismissible,
       barrierLabel: 'Fermer',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 440),
+      transitionDuration: const Duration(milliseconds: 540),
       pageBuilder: (dialogContext, _, _) => builder(dialogContext),
       transitionBuilder: (dialogContext, animation, _, child) {
         return _AnimatedBottomPopup(
@@ -46,14 +49,15 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   final bool barrierDismissible;
   final Widget child;
 
-  static const Curve _curve = Cubic(0.18, 1.0, 0.30, 1.0);
+  static const Curve _openCurve = Cubic(0.16, 1.0, 0.30, 1.0);
+  static const Curve _closeCurve = Cubic(0.55, 0.0, 0.85, 0.25);
 
   @override
   Widget build(BuildContext context) {
     final curved = CurvedAnimation(
       parent: animation,
-      curve: _curve,
-      reverseCurve: Curves.easeInCubic,
+      curve: _openCurve,
+      reverseCurve: _closeCurve,
     );
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final bottomMargin = math.max(12.0, bottomInset * 0.45);
@@ -63,28 +67,54 @@ final class _AnimatedBottomPopup extends StatelessWidget {
     return AnimatedBuilder(
       animation: curved,
       builder: (context, sheetContent) {
-        final t = curved.value;
+        final t = curved.value.clamp(0.0, 1.0);
+        final rawT = animation.value.clamp(0.0, 1.0);
         final transient = math.sin(t * math.pi);
         final backdropBlur = t * 3.5;
-        final sheetBlur = (1.0 - t) * 9.0;
+
+        // Morphisme organique depuis scale 0 en bas centré :
+        // la largeur s'ouvre légèrement avant la hauteur pour un effet vague/bulle.
+        final scaleX = Curves.easeOutQuart.transform(t);
+        final scaleY = Curves.easeOutCubic.transform(t);
+        final topRadius = ui.lerpDouble(96.0, AppDimensions.sheetTopRadius, t) ??
+            AppDimensions.sheetTopRadius;
+        final bottomRadius =
+            ui.lerpDouble(96.0, bottomCornerRadius, t) ?? bottomCornerRadius;
+        final sheetBlur = math.pow(1.0 - t, 1.5).toDouble() * 12.0;
+
+        // Le contenu se matérialise dès que la forme a pris corps (évite l'écrasement).
+        final contentOpacity = ((t - 0.22) / 0.58).clamp(0.0, 1.0);
 
         Widget sheet = Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: AppColors.snowWhite,
-              borderRadius: BorderRadius.vertical(
-                top: const Radius.circular(AppDimensions.sheetTopRadius),
-                bottom: Radius.circular(bottomCornerRadius),
-              ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(topRadius),
+              bottom: Radius.circular(bottomRadius),
             ),
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: Material(
-                color: Colors.transparent,
-                child: sheetContent,
+            child: ColoredBox(
+              color: AppColors.snowWhite,
+              child: CustomPaint(
+                foregroundPainter: transient > 0.01
+                    ? _SheetSurfaceNoisePainter(
+                        image: NoiseTextureCache.cached,
+                        opacity: transient * 0.09,
+                      )
+                    : null,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Opacity(
+                        opacity: contentOpacity,
+                        child: sheetContent,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -103,7 +133,7 @@ final class _AnimatedBottomPopup extends StatelessWidget {
 
         return Stack(
           children: <Widget>[
-            // Arrière-plan très légèrement flouté + bruit fin
+            // 1. Arrière-plan très légèrement flouté + bruit fin
             Positioned.fill(
               child: GestureDetector(
                 onTap: barrierDismissible
@@ -116,9 +146,9 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                     sigmaY: backdropBlur,
                   ),
                   child: CustomPaint(
-                    painter: _SheetTransitionNoisePainter(
+                    painter: _SheetSurfaceNoisePainter(
                       image: NoiseTextureCache.cached,
-                      opacity: (t * 0.05) + (transient * 0.08),
+                      opacity: (t * 0.045) + (transient * 0.06),
                     ),
                     child: ColoredBox(
                       color: Color.fromARGB((t * 42).round(), 7, 11, 18),
@@ -127,17 +157,35 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                 ),
               ),
             ),
-            // Popup flottante surgissant depuis le bas
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionalTranslation(
-                translation: Offset(0, 1.0 - t),
-                child: Opacity(
-                  opacity: t.clamp(0.0, 1.0),
-                  child: sheet,
+            // 2. Onde de choc floue et bruitée rayonnant depuis le bas centré
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: CimeSheetShockwavePainter(
+                    progress: rawT,
+                    bottomOriginOffset: bottomMargin,
+                    noiseImage: NoiseTextureCache.cached,
+                  ),
                 ),
               ),
             ),
+            // 3. Popup morphée depuis scale 0 en bas centré
+            if (t > 0.002)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: Transform(
+                  alignment: Alignment.bottomCenter,
+                  transform: Matrix4.diagonal3Values(
+                    scaleX.clamp(0.001, 1.0),
+                    scaleY.clamp(0.001, 1.0),
+                    1.0,
+                  ),
+                  child: Opacity(
+                    opacity: (t * 1.45).clamp(0.0, 1.0),
+                    child: sheet,
+                  ),
+                ),
+              ),
           ],
         );
       },
@@ -146,14 +194,21 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   }
 }
 
-final class _SheetTransitionNoisePainter extends CustomPainter {
-  const _SheetTransitionNoisePainter({
+final class _SheetSurfaceNoisePainter extends CustomPainter {
+  const _SheetSurfaceNoisePainter({
     required this.image,
     required this.opacity,
   });
 
   final ui.Image? image;
   final double opacity;
+
+  static final Float64List _matrix = Float64List.fromList(const <double>[
+    0.5, 0, 0, 0,
+    0, 0.5, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -164,12 +219,7 @@ final class _SheetTransitionNoisePainter extends CustomPainter {
       img,
       ui.TileMode.repeated,
       ui.TileMode.repeated,
-      Float64List.fromList(const <double>[
-        0.5, 0, 0, 0,
-        0, 0.5, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1,
-      ]),
+      _matrix,
     );
     canvas.drawRect(
       Offset.zero & size,
@@ -180,7 +230,7 @@ final class _SheetTransitionNoisePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SheetTransitionNoisePainter oldDelegate) {
+  bool shouldRepaint(covariant _SheetSurfaceNoisePainter oldDelegate) {
     return oldDelegate.image != image || oldDelegate.opacity != opacity;
   }
 }
