@@ -9,8 +9,8 @@ import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Composant unique pour toutes les popups ancrées en bas de Cîme :
 /// - Arrière-plan très légèrement flouté + bruité
-/// - Onde de choc floue et bruitée partant du bas centré
-/// - Morphisme de la carte depuis scale 0 en bas centré (rayons + proportions + flou)
+/// - Révélation par onde de choc organique floue et bruitée strictement confinée
+///   à la taille de la popup, couplée à un morphisme élastique depuis le bas centré
 /// - Carte flottante sans poignée, avec petite marge latérale/basse et
 ///   rayons inférieurs concentriques aux coins de l'écran du téléphone.
 abstract final class CimeBottomSheet {
@@ -25,7 +25,7 @@ abstract final class CimeBottomSheet {
       barrierDismissible: barrierDismissible,
       barrierLabel: 'Fermer',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 540),
+      transitionDuration: const Duration(milliseconds: 580),
       pageBuilder: (dialogContext, _, _) => builder(dialogContext),
       transitionBuilder: (dialogContext, animation, _, child) {
         return _AnimatedBottomPopup(
@@ -49,8 +49,8 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   final bool barrierDismissible;
   final Widget child;
 
-  static const Curve _openCurve = Cubic(0.16, 1.0, 0.30, 1.0);
-  static const Curve _closeCurve = Cubic(0.55, 0.0, 0.85, 0.25);
+  static const Curve _openCurve = Cubic(0.18, 0.96, 0.28, 1.0);
+  static const Curve _closeCurve = Cubic(0.52, 0.0, 0.82, 0.24);
 
   @override
   Widget build(BuildContext context) {
@@ -68,52 +68,38 @@ final class _AnimatedBottomPopup extends StatelessWidget {
       animation: curved,
       builder: (context, sheetContent) {
         final t = curved.value.clamp(0.0, 1.0);
-        final rawT = animation.value.clamp(0.0, 1.0);
         final transient = math.sin(t * math.pi);
         final backdropBlur = t * 3.5;
 
-        // Morphisme organique depuis scale 0 en bas centré :
-        // la largeur s'ouvre légèrement avant la hauteur pour un effet vague/bulle.
-        final scaleX = Curves.easeOutQuart.transform(t);
-        final scaleY = Curves.easeOutCubic.transform(t);
-        final topRadius = ui.lerpDouble(96.0, AppDimensions.sheetTopRadius, t) ??
-            AppDimensions.sheetTopRadius;
-        final bottomRadius =
-            ui.lerpDouble(96.0, bottomCornerRadius, t) ?? bottomCornerRadius;
-        final sheetBlur = math.pow(1.0 - t, 1.5).toDouble() * 12.0;
+        // Déformation élastique (squash & stretch organique) couplée à la vague :
+        // la popup s'étire vers le haut pendant l'onde puis se pose avec souplesse.
+        final easeX = 1.0 - math.pow(1.0 - t, 3.8).toDouble();
+        final easeY = 1.0 - math.pow(1.0 - t, 3.0).toDouble();
+        final scaleX = (0.72 + 0.28 * easeX - 0.018 * transient * (1.0 - t))
+            .clamp(0.001, 1.04);
+        final scaleY = (0.58 + 0.42 * easeY + 0.022 * transient * t)
+            .clamp(0.001, 1.04);
+        final liftY = (1.0 - easeY) * 16.0;
+        final sheetBlur = math.pow(1.0 - t, 1.7).toDouble() * 9.5;
 
-        // Le contenu se matérialise dès que la forme a pris corps (évite l'écrasement).
-        final contentOpacity = ((t - 0.22) / 0.58).clamp(0.0, 1.0);
+        final cardRadius = BorderRadius.vertical(
+          top: const Radius.circular(AppDimensions.sheetTopRadius),
+          bottom: Radius.circular(bottomCornerRadius),
+        );
 
-        Widget sheet = Padding(
-          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
-          child: ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(topRadius),
-              bottom: Radius.circular(bottomRadius),
-            ),
-            child: ColoredBox(
-              color: AppColors.snowWhite,
-              child: CustomPaint(
-                foregroundPainter: transient > 0.01
-                    ? _SheetSurfaceNoisePainter(
-                        image: NoiseTextureCache.cached,
-                        opacity: transient * 0.09,
-                      )
-                    : null,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeBottom: true,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Opacity(
-                        opacity: contentOpacity,
-                        child: sheetContent,
-                      ),
-                    ),
-                  ),
+        // Carte révélée exactement par le front d'onde (clippé à sa forme finale).
+        Widget revealedCard = ClipPath(
+          clipper: CimeWaveRevealClipper(progress: t),
+          child: ColoredBox(
+            color: AppColors.snowWhite,
+            child: SizedBox(
+              width: double.infinity,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: sheetContent,
                 ),
               ),
             ),
@@ -121,19 +107,35 @@ final class _AnimatedBottomPopup extends StatelessWidget {
         );
 
         if (sheetBlur > 0.25) {
-          sheet = ImageFiltered(
+          revealedCard = ImageFiltered(
             imageFilter: ui.ImageFilter.blur(
               sigmaX: sheetBlur,
               sigmaY: sheetBlur,
               tileMode: ui.TileMode.decal,
             ),
-            child: sheet,
+            child: revealedCard,
           );
         }
 
+        // L'unique crête d'onde floue + bruitée est peinte par-dessus,
+        // strictement confinée à l'intérieur des coins arrondis de la popup.
+        final Widget sheet = Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
+          child: ClipRRect(
+            borderRadius: cardRadius,
+            child: CustomPaint(
+              foregroundPainter: CimeSheetWaveCrestPainter(
+                progress: t,
+                noiseImage: NoiseTextureCache.cached,
+              ),
+              child: revealedCard,
+            ),
+          ),
+        );
+
         return Stack(
           children: <Widget>[
-            // 1. Arrière-plan très légèrement flouté + bruit fin
+            // Arrière-plan très légèrement flouté + bruit fin
             Positioned.fill(
               child: GestureDetector(
                 onTap: barrierDismissible
@@ -146,9 +148,9 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                     sigmaY: backdropBlur,
                   ),
                   child: CustomPaint(
-                    painter: _SheetSurfaceNoisePainter(
+                    painter: _BackdropNoisePainter(
                       image: NoiseTextureCache.cached,
-                      opacity: (t * 0.045) + (transient * 0.06),
+                      opacity: (t * 0.045) + (transient * 0.045),
                     ),
                     child: ColoredBox(
                       color: Color.fromARGB((t * 42).round(), 7, 11, 18),
@@ -157,31 +159,15 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                 ),
               ),
             ),
-            // 2. Onde de choc floue et bruitée rayonnant depuis le bas centré
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: CimeSheetShockwavePainter(
-                    progress: rawT,
-                    bottomOriginOffset: bottomMargin,
-                    noiseImage: NoiseTextureCache.cached,
-                  ),
-                ),
-              ),
-            ),
-            // 3. Popup morphée depuis scale 0 en bas centré
+            // Popup révélée par la vague + morphisme élastique depuis le bas centré
             if (t > 0.002)
               Align(
                 alignment: Alignment.bottomCenter,
-                child: Transform(
-                  alignment: Alignment.bottomCenter,
-                  transform: Matrix4.diagonal3Values(
-                    scaleX.clamp(0.001, 1.0),
-                    scaleY.clamp(0.001, 1.0),
-                    1.0,
-                  ),
-                  child: Opacity(
-                    opacity: (t * 1.45).clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(0, liftY),
+                  child: Transform(
+                    alignment: Alignment.bottomCenter,
+                    transform: Matrix4.diagonal3Values(scaleX, scaleY, 1.0),
                     child: sheet,
                   ),
                 ),
@@ -194,8 +180,8 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   }
 }
 
-final class _SheetSurfaceNoisePainter extends CustomPainter {
-  const _SheetSurfaceNoisePainter({
+final class _BackdropNoisePainter extends CustomPainter {
+  const _BackdropNoisePainter({
     required this.image,
     required this.opacity,
   });
@@ -230,7 +216,7 @@ final class _SheetSurfaceNoisePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SheetSurfaceNoisePainter oldDelegate) {
+  bool shouldRepaint(covariant _BackdropNoisePainter oldDelegate) {
     return oldDelegate.image != image || oldDelegate.opacity != opacity;
   }
 }
