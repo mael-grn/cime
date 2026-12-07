@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/offline/offline_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
@@ -49,6 +50,9 @@ final class _AppShellViewState extends State<AppShellView> {
 
   Future<void> _importGpx(BuildContext context) async {
     HapticFeedback.selectionClick();
+    final confirmed = await ImportGpxDialog.show(context);
+    if (!confirmed || !context.mounted) return;
+
     final controller = AppScope.of(context).trackController;
     final result = await FilePicker.pickFiles(
       type: FileType.custom,
