@@ -539,41 +539,34 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                   _isDownloadMode,
                             ),
                           ),
-                          if (_isDownloadMode)
-                            Align(
-                              alignment: Alignment.bottomCenter,
-                              child: ListenableBuilder(
-                                listenable: _offlineGridController,
-                                builder: (context, _) {
-                                  final show =
-                                      _offlineGridController.hasPendingChanges ||
-                                          _offlineGridController.isApplying;
-                                  return IgnorePointer(
-                                    ignoring: !show,
-                                    child: AnimatedOpacity(
-                                      opacity: show ? 1.0 : 0.0,
-                                      duration:
-                                          const Duration(milliseconds: 240),
-                                      child: AnimatedScale(
-                                        scale: show ? 1.0 : 0.86,
-                                        duration:
-                                            const Duration(milliseconds: 260),
-                                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                                        child: OfflineApplyMorphBar(
-                                          controller: _offlineGridController,
-                                          onApply: () {
-                                            HapticFeedback.mediumImpact();
-                                            _offlineGridController.applyChanges(
-                                              scope.offlineController,
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                },
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: IgnorePointer(
+                              ignoring: !_isDownloadMode || searchActive,
+                              child: AnimatedOpacity(
+                                opacity:
+                                    (_isDownloadMode && !searchActive) ? 1.0 : 0.0,
+                                duration: const Duration(milliseconds: 260),
+                                curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                child: AnimatedSlide(
+                                  offset: (_isDownloadMode && !searchActive)
+                                      ? Offset.zero
+                                      : const Offset(0, 0.22),
+                                  duration: const Duration(milliseconds: 280),
+                                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                  child: OfflineApplyMorphBar(
+                                    controller: _offlineGridController,
+                                    onApply: () {
+                                      HapticFeedback.mediumImpact();
+                                      _offlineGridController.applyChanges(
+                                        scope.offlineController,
+                                      );
+                                    },
+                                  ),
+                                ),
                               ),
                             ),
+                          ),
                         ],
                       );
                     },
