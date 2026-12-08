@@ -8,9 +8,8 @@ import 'package:cime/models/grid_sector.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 import 'package:cime/widgets/offline_tile_grid_painter.dart';
 
-/// Couche interactive de quadrillage hors-ligne affichée sur `FlutterMap`.
-/// Gère l'animation fluide de morphisme (fusion / détachement / couleur / bruit)
-/// pour chaque tuile visible via un `Ticker` automatiquement mis en veille au repos.
+/// Couche de quadrillage hors-ligne simple sur `FlutterMap` :
+/// anime proprement les transitions de couleur et le remplissage par case.
 final class OfflineTileGridOverlay extends StatefulWidget {
   const OfflineTileGridOverlay({
     super.key,
@@ -27,7 +26,6 @@ final class OfflineTileGridOverlay extends StatefulWidget {
 
 final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
     with SingleTickerProviderStateMixin {
-  // Couleurs semi-transparentes laissant clairement voir le fond IGN en dessous
   static const Color _unselectedColor = Color(0x4864748B);
   static const Color _downloadedColor = Color(0x7011326E);
   static const Color _pendingAddColor = Color(0x5C85C7FF);
@@ -86,7 +84,6 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
   TileVisualState _targetFor(GridSector sector) {
     final ctrl = widget.controller;
     final state = ctrl.stateOf(sector);
-    final joined = ctrl.isJoined(sector);
 
     final color = switch (state) {
       GridSectorState.unselected => _unselectedColor,
@@ -94,36 +91,9 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
       GridSectorState.pendingAdd => _pendingAddColor,
       GridSectorState.pendingRemove => _pendingRemoveColor,
     };
-    final noise = switch (state) {
-      GridSectorState.pendingAdd => 0.14,
-      GridSectorState.downloaded => 0.0,
-      GridSectorState.unselected => 0.0,
-      GridSectorState.pendingRemove => 0.0,
-    };
-
-    final nJoined = joined && ctrl.isJoined(sector.north);
-    final sJoined = joined && ctrl.isJoined(sector.south);
-    final wJoined = joined && ctrl.isJoined(sector.west);
-    final eJoined = joined && ctrl.isJoined(sector.east);
+    final noise = state == GridSectorState.pendingAdd ? 0.14 : 0.0;
 
     return TileVisualState(
-      join: joined ? 1.0 : 0.0,
-      nJoin: nJoined ? 1.0 : 0.0,
-      sJoin: sJoined ? 1.0 : 0.0,
-      wJoin: wJoined ? 1.0 : 0.0,
-      eJoin: eJoined ? 1.0 : 0.0,
-      nwNotch: nJoined && wJoined && !ctrl.isJoined(sector.north.west)
-          ? 1.0
-          : 0.0,
-      neNotch: nJoined && eJoined && !ctrl.isJoined(sector.north.east)
-          ? 1.0
-          : 0.0,
-      seNotch: sJoined && eJoined && !ctrl.isJoined(sector.south.east)
-          ? 1.0
-          : 0.0,
-      swNotch: sJoined && wJoined && !ctrl.isJoined(sector.south.west)
-          ? 1.0
-          : 0.0,
       color: color,
       noise: noise,
       fillProgress: ctrl.sectorDownloadProgress(sector),
@@ -137,13 +107,12 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
             .clamp(0.001, 0.05);
     _lastElapsed = elapsed;
 
-    // Facteur exponentiel fluide indépendant du taux de rafraîchissement
-    final step = 1.0 - math.exp(-dt * 11.5);
+    final step = 1.0 - math.exp(-dt * 12.0);
     var anyMoving = false;
 
     final targetOpacity = widget.isVisible ? 1.0 : 0.0;
-    final nextOpacity = ui.lerpDouble(_overlayOpacity, targetOpacity, step) ??
-        targetOpacity;
+    final nextOpacity =
+        ui.lerpDouble(_overlayOpacity, targetOpacity, step) ?? targetOpacity;
     if ((nextOpacity - targetOpacity).abs() > 0.004) {
       _overlayOpacity = nextOpacity;
       anyMoving = true;
@@ -177,15 +146,6 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
       return b;
     }
 
-    c.join = move(c.join, t.join);
-    c.nJoin = move(c.nJoin, t.nJoin);
-    c.sJoin = move(c.sJoin, t.sJoin);
-    c.wJoin = move(c.wJoin, t.wJoin);
-    c.eJoin = move(c.eJoin, t.eJoin);
-    c.nwNotch = move(c.nwNotch, t.nwNotch);
-    c.neNotch = move(c.neNotch, t.neNotch);
-    c.seNotch = move(c.seNotch, t.seNotch);
-    c.swNotch = move(c.swNotch, t.swNotch);
     c.noise = move(c.noise, t.noise);
     c.fillProgress = move(c.fillProgress, t.fillProgress);
 
@@ -206,7 +166,6 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
     final minY = math.min(nw.y, se.y) - 1;
     final maxY = math.max(nw.y, se.y) + 1;
 
-    // Limite de sécurité si l'utilisateur dézoome très loin (évite > 400 tuiles)
     if ((maxX - minX + 1) * (maxY - minY + 1) > 400) {
       return const <GridSector>[];
     }
@@ -238,7 +197,6 @@ final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
           camera: camera,
           visibleSectors: sectors,
           visuals: _visuals,
-          controller: widget.controller,
           noiseImage: _noiseImage,
           overlayOpacity: _overlayOpacity,
         ),
