@@ -37,12 +37,10 @@ final class TileVisualState {
   double fillProgress;
 }
 
-/// Peint le quadrillage hors-ligne semi-transparent à bords nets :
-/// - Le bloc fusionné (téléchargé + à télécharger) est rendu en couleurs opaques
-///   dans un `saveLayer` unique puis composité à opacité uniforme : zéro ligne
-///   sombre de surimpression entre tuiles adjacentes et congés intérieurs parfaits.
-/// - Fondu de couleur symétrique de part et d'autre de la frontière entre
-///   téléchargé (bleu foncé) et à télécharger (bleu clair).
+/// Peint le quadrillage hors-ligne semi-transparent dans l'espace monde exact
+/// de `FlutterMap` (gère parfaitement la rotation et le zoom sans aucun décalage).
+/// Le bloc fusionné est rendu en opaque dans un `saveLayer` unique puis composité
+/// à opacité uniforme : zéro ligne sombre, zéro trou, angles intérieurs parfaits.
 final class OfflineTileGridPainter extends CustomPainter {
   const OfflineTileGridPainter({
     required this.camera,
@@ -63,6 +61,9 @@ final class OfflineTileGridPainter extends CustomPainter {
   static const Color _downloadedOpaque = Color(0xFF11326E);
   static const Color _pendingAddOpaque = Color(0xFF85C7FF);
   static const double _joinedLayerAlpha = 0.44;
+  static const double _smallInsetRatio = 0.115;
+  static const double _outerInsetRatio = 0.025;
+  static const double _cornerRatio = 0.22;
 
   static final Float64List _noiseMatrix = Float64List.fromList(const <double>[
     0.45, 0, 0, 0,
@@ -71,24 +72,19 @@ final class OfflineTileGridPainter extends CustomPainter {
     0, 0, 0, 1,
   ]);
 
-  Rect _sectorScreenRect(GridSector sector) {
-    final nw = camera.latLngToScreenOffset(sector.northWest);
-    final se = camera.latLngToScreenOffset(sector.southEast);
-    return Rect.fromLTRB(
-      math.min(nw.dx, se.dx),
-      math.min(nw.dy, se.dy),
-      math.max(nw.dx, se.dx),
-      math.max(nw.dy, se.dy),
-    );
+  void _applyCameraTransform(Canvas canvas, Size size, Offset centerWorld) {
+    canvas
+      ..translate(size.width * 0.5, size.height * 0.5)
+      ..rotate(camera.rotationRad)
+      ..translate(-centerWorld.dx, -centerWorld.dy);
   }
 
   RRect _buildMorphedRRect(Rect base, TileVisualState v) {
-    final tileSize = math.min(base.width, base.height);
-    final smallInset = tileSize * 0.115;
-    final outerInset = tileSize * 0.025;
+    final tileSize = base.width;
+    final smallInset = tileSize * _smallInsetRatio;
+    final outerInset = tileSize * _outerInsetRatio;
     final openInset =
         ui.lerpDouble(smallInset, outerInset, v.join) ?? smallInset;
-    // Léger chevauchement (sans artefact car rendu opaque dans saveLayer)
     const fusedOverlap = -0.8;
 
     final topInset =
@@ -107,7 +103,7 @@ final class OfflineTileGridPainter extends CustomPainter {
       base.bottom - bottomInset,
     );
 
-    final cornerBase = (tileSize * 0.22).clamp(4.0, 26.0);
+    final cornerBase = (tileSize * _cornerRatio).clamp(4.0, 28.0);
     final tl = cornerBase * (1.0 - math.max(v.nJoin, v.wJoin));
     final tr = cornerBase * (1.0 - math.max(v.nJoin, v.eJoin));
     final bl = cornerBase * (1.0 - math.max(v.sJoin, v.wJoin));
@@ -126,6 +122,11 @@ final class OfflineTileGridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || overlayOpacity <= 0.01) return;
 
+    final tilePx =
+        256.0 * math.pow(2.0, camera.zoom - GridSector.defaultZoom).toDouble();
+    if (tilePx < 4.0) return;
+
+    final centerWorld = camera.projectAtZoom(camera.center);
     final img = noiseImage;
     final noiseShader = img == null
         ? null
@@ -142,8 +143,12 @@ final class OfflineTileGridPainter extends CustomPainter {
     for (final sector in visibleSectors) {
       final v = visuals[sector];
       if (v == null) continue;
-      final rect = _sectorScreenRect(sector);
-      if (rect.width < 4 || rect.height < 4) continue;
+      final rect = Rect.fromLTWH(
+        sector.x * tilePx,
+        sector.y * tilePx,
+        tilePx,
+        tilePx,
+      );
       if (v.join > 0.35) {
         joined.add((sector, rect, v));
       } else {
@@ -151,7 +156,9 @@ final class OfflineTileGridPainter extends CustomPainter {
       }
     }
 
-    // 1. Tuiles détachées (grises non téléchargées & rouges à supprimer)
+    // 1. Tuiles détachées (grises & rouges) dans le repère exact de la carte
+    canvas.save();
+    _applyCameraTransform(canvas, size, centerWorld);
     for (final item in detached) {
       final rrect = _buildMorphedRRect(item.$2, item.$3);
       if (rrect.width <= 0 || rrect.height <= 0) continue;
@@ -159,35 +166,27 @@ final class OfflineTileGridPainter extends CustomPainter {
           ((item.$3.color.a * 255.0) * overlayOpacity).round().clamp(0, 255);
       canvas.drawRRect(rrect, Paint()..color = item.$3.color.withAlpha(alpha));
     }
+    canvas.restore();
 
     if (joined.isEmpty) return;
 
-    // 2. Bloc unifié rendu en opaque dans un saveLayer unique -> zéro couture
+    // 2. Bloc unifié rendu en opaque dans un saveLayer écran -> opacité uniforme,
+    // zéro ligne sombre de surimpression et zéro artefact de découpe.
     final layerAlpha =
         (_joinedLayerAlpha * overlayOpacity * 255).round().clamp(0, 255);
     canvas.saveLayer(
       Offset.zero & size,
       Paint()..color = Color.fromARGB(layerAlpha, 255, 255, 255),
     );
+    _applyCameraTransform(canvas, size, centerWorld);
 
-    // Construit le clip global exact du bloc (tuiles + congés intérieurs)
-    final unionClip = Path();
-    for (final item in joined) {
-      final rrect = _buildMorphedRRect(item.$2, item.$3);
-      if (rrect.width <= 0 || rrect.height <= 0) continue;
-      unionClip.addRRect(rrect);
-      _addConcaveFilletsToPath(unionClip, item.$2, item.$3);
-    }
-
-    canvas.save();
-    canvas.clipPath(unionClip);
-
-    // 2a. Remplissage opaque de chaque tuile + congés intérieurs
+    // 2a. Remplissage opaque de chaque tuile + congés intérieurs concaves
     for (final item in joined) {
       final base = item.$2;
       final v = item.$3;
       final rrect = _buildMorphedRRect(base, v);
       if (rrect.width <= 0 || rrect.height <= 0) continue;
+
       final opaqueColor = v.color.withAlpha(255);
       canvas.drawRRect(rrect, Paint()..color = opaqueColor);
       _paintConcaveFillets(canvas, base, v, opaqueColor);
@@ -224,120 +223,117 @@ final class OfflineTileGridPainter extends CustomPainter {
       }
     }
 
-    // 2b. Fondu symétrique bilatéral entre téléchargé (bleu foncé) et à télécharger (bleu clair)
+    // 2b. Fondu symétrique doux entre téléchargé (bleu foncé) et à télécharger (bleu clair)
     for (final item in joined) {
       final sector = item.$1;
       if (controller.stateOf(sector) != GridSectorState.pendingAdd) continue;
-      _paintSymmetricSeamFade(canvas, sector, item.$2);
+      _paintSymmetricSeamFade(canvas, sector, item.$2, item.$3);
     }
 
     canvas.restore();
-    canvas.restore();
   }
 
-  void _addConcaveFilletsToPath(Path target, Rect base, TileVisualState v) {
-    final tileSize = math.min(base.width, base.height);
-    final outerInset = tileSize * 0.025;
-    final maxR = (tileSize * 0.22).clamp(4.0, 26.0);
-
-    if (v.nwNotch > 0.02) {
-      target.addPath(
-        _buildFilletNW(base.left + outerInset, base.top + outerInset, maxR * v.nwNotch),
-        Offset.zero,
-      );
-    }
-    if (v.neNotch > 0.02) {
-      target.addPath(
-        _buildFilletNE(base.right - outerInset, base.top + outerInset, maxR * v.neNotch),
-        Offset.zero,
-      );
-    }
-    if (v.seNotch > 0.02) {
-      target.addPath(
-        _buildFilletSE(base.right - outerInset, base.bottom - outerInset, maxR * v.seNotch),
-        Offset.zero,
-      );
-    }
-    if (v.swNotch > 0.02) {
-      target.addPath(
-        _buildFilletSW(base.left + outerInset, base.bottom - outerInset, maxR * v.swNotch),
-        Offset.zero,
-      );
-    }
-  }
-
+  /// Dessine les congés arrondis sur les angles intérieurs concaves des formes en L.
   void _paintConcaveFillets(
     Canvas canvas,
     Rect base,
     TileVisualState v,
     Color color,
   ) {
-    final tileSize = math.min(base.width, base.height);
-    final outerInset = tileSize * 0.025;
-    final maxR = (tileSize * 0.22).clamp(4.0, 26.0);
+    final outerInset = base.width * _outerInsetRatio;
+    final maxR = (base.width * _cornerRatio).clamp(4.0, 28.0);
     final paint = Paint()..color = color;
 
     if (v.nwNotch > 0.02) {
+      final r = maxR * v.nwNotch;
+      final px = base.left + outerInset;
+      final py = base.top + outerInset;
       canvas.drawPath(
-        _buildFilletNW(base.left + outerInset, base.top + outerInset, maxR * v.nwNotch),
+        Path()
+          ..moveTo(px, py)
+          ..lineTo(px, py - r)
+          ..arcToPoint(
+            Offset(px - r, py),
+            radius: Radius.circular(r),
+            clockwise: true,
+          )
+          ..close(),
         paint,
       );
     }
     if (v.neNotch > 0.02) {
+      final r = maxR * v.neNotch;
+      final px = base.right - outerInset;
+      final py = base.top + outerInset;
       canvas.drawPath(
-        _buildFilletNE(base.right - outerInset, base.top + outerInset, maxR * v.neNotch),
+        Path()
+          ..moveTo(px, py)
+          ..lineTo(px, py - r)
+          ..arcToPoint(
+            Offset(px + r, py),
+            radius: Radius.circular(r),
+            clockwise: false,
+          )
+          ..close(),
         paint,
       );
     }
     if (v.seNotch > 0.02) {
+      final r = maxR * v.seNotch;
+      final px = base.right - outerInset;
+      final py = base.bottom - outerInset;
       canvas.drawPath(
-        _buildFilletSE(base.right - outerInset, base.bottom - outerInset, maxR * v.seNotch),
+        Path()
+          ..moveTo(px, py)
+          ..lineTo(px, py + r)
+          ..arcToPoint(
+            Offset(px + r, py),
+            radius: Radius.circular(r),
+            clockwise: true,
+          )
+          ..close(),
         paint,
       );
     }
     if (v.swNotch > 0.02) {
+      final r = maxR * v.swNotch;
+      final px = base.left + outerInset;
+      final py = base.bottom - outerInset;
       canvas.drawPath(
-        _buildFilletSW(base.left + outerInset, base.bottom - outerInset, maxR * v.swNotch),
+        Path()
+          ..moveTo(px, py)
+          ..lineTo(px, py + r)
+          ..arcToPoint(
+            Offset(px - r, py),
+            radius: Radius.circular(r),
+            clockwise: false,
+          )
+          ..close(),
         paint,
       );
     }
   }
 
-  Path _buildFilletNW(double px, double py, double r) => Path()
-    ..moveTo(px, py)
-    ..lineTo(px, py - r)
-    ..arcToPoint(Offset(px - r, py), radius: Radius.circular(r), clockwise: true)
-    ..close();
-
-  Path _buildFilletNE(double px, double py, double r) => Path()
-    ..moveTo(px, py)
-    ..lineTo(px, py - r)
-    ..arcToPoint(Offset(px + r, py), radius: Radius.circular(r), clockwise: false)
-    ..close();
-
-  Path _buildFilletSE(double px, double py, double r) => Path()
-    ..moveTo(px, py)
-    ..lineTo(px, py + r)
-    ..arcToPoint(Offset(px + r, py), radius: Radius.circular(r), clockwise: true)
-    ..close();
-
-  Path _buildFilletSW(double px, double py, double r) => Path()
-    ..moveTo(px, py)
-    ..lineTo(px, py + r)
-    ..arcToPoint(Offset(px - r, py), radius: Radius.circular(r), clockwise: false)
-    ..close();
-
-  /// Fondu symétrique de part et d'autre de la jointure (clipped par `unionClip`),
-  /// éliminant toute démarcation nette entre bleu foncé et bleu clair.
-  void _paintSymmetricSeamFade(Canvas canvas, GridSector sector, Rect rect) {
-    final halfSpan = (math.min(rect.width, rect.height) * 0.14).clamp(8.0, 20.0);
+  /// Fondu symétrique strictement contenu à l'intérieur des deux tuiles jointes.
+  void _paintSymmetricSeamFade(
+    Canvas canvas,
+    GridSector sector,
+    Rect base,
+    TileVisualState v,
+  ) {
+    final outerInset = base.width * _outerInsetRatio;
+    final halfSpan = (base.width * 0.14).clamp(8.0, 22.0);
+    final leftBound = base.left + (v.wJoin < 0.5 ? outerInset : 0.0);
+    final rightBound = base.right - (v.eJoin < 0.5 ? outerInset : 0.0);
+    final topBound = base.top + (v.nJoin < 0.5 ? outerInset : 0.0);
+    final bottomBound = base.bottom - (v.sJoin < 0.5 ? outerInset : 0.0);
 
     if (controller.stateOf(sector.north) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        rect.left,
-        rect.top - halfSpan,
-        rect.right,
-        rect.top + halfSpan,
+        leftBound,
+        base.top - halfSpan,
+        rightBound,
+        base.top + halfSpan,
       );
       canvas.drawRect(
         band,
@@ -351,10 +347,10 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
     if (controller.stateOf(sector.south) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        rect.left,
-        rect.bottom - halfSpan,
-        rect.right,
-        rect.bottom + halfSpan,
+        leftBound,
+        base.bottom - halfSpan,
+        rightBound,
+        base.bottom + halfSpan,
       );
       canvas.drawRect(
         band,
@@ -368,10 +364,10 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
     if (controller.stateOf(sector.west) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        rect.left - halfSpan,
-        rect.top,
-        rect.left + halfSpan,
-        rect.bottom,
+        base.left - halfSpan,
+        topBound,
+        base.left + halfSpan,
+        bottomBound,
       );
       canvas.drawRect(
         band,
@@ -385,10 +381,10 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
     if (controller.stateOf(sector.east) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        rect.right - halfSpan,
-        rect.top,
-        rect.right + halfSpan,
-        rect.bottom,
+        base.right - halfSpan,
+        topBound,
+        base.right + halfSpan,
+        bottomBound,
       );
       canvas.drawRect(
         band,
