@@ -83,7 +83,7 @@ final class OfflineTileGridPainter extends CustomPainter {
       (tileSize * _outerInsetRatio).clamp(1.0, 6.0);
 
   double _cornerRadiusFor(double tileSize) =>
-      (tileSize * _cornerRatio).clamp(4.0, 32.0);
+      (tileSize * _cornerRatio).clamp(4.0, 40.0);
 
   RRect _buildMorphedRRect(Rect base, TileVisualState v) {
     final tileSize = base.width;
@@ -321,101 +321,101 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
   }
 
-  /// Fondu symétrique bilatéral peint avec `BlendMode.srcATop` : s'adapte
-  /// automatiquement aux congés intérieurs et coins arrondis sans jamais déborder.
+  static const List<double> _smoothStops = <double>[0.0, 0.25, 0.5, 0.75, 1.0];
+
+  static final List<Color> _deepToLightColors = <Color>[
+    _downloadedOpaque,
+    Color.lerp(_downloadedOpaque, _pendingAddOpaque, 0.16) ?? _downloadedOpaque,
+    Color.lerp(_downloadedOpaque, _pendingAddOpaque, 0.50) ?? _downloadedOpaque,
+    Color.lerp(_downloadedOpaque, _pendingAddOpaque, 0.84) ?? _pendingAddOpaque,
+    _pendingAddOpaque,
+  ];
+
+  static final List<Color> _lightToDeepColors =
+      _deepToLightColors.reversed.toList(growable: false);
+
+  /// Fondu symétrique bilatéral (courbe smoothstep) peint avec `BlendMode.srcATop`
+  /// strictement sur la largeur de la frontière partagée.
   void _paintSymmetricSeamFade(
     Canvas canvas,
     GridSector sector,
     Rect base,
   ) {
-    final halfSpan = (base.width * 0.18).clamp(12.0, 56.0);
-    final filletPad = _cornerRadiusFor(base.width);
-    final padW =
-        controller.stateOf(sector.west) == GridSectorState.downloaded
-            ? 0.0
-            : filletPad;
-    final padE =
-        controller.stateOf(sector.east) == GridSectorState.downloaded
-            ? 0.0
-            : filletPad;
-    final padN =
-        controller.stateOf(sector.north) == GridSectorState.downloaded
-            ? 0.0
-            : filletPad;
-    final padS =
-        controller.stateOf(sector.south) == GridSectorState.downloaded
-            ? 0.0
-            : filletPad;
+    final halfSpan = (base.width * 0.18).clamp(12.0, 52.0);
 
     if (controller.stateOf(sector.north) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        base.left - padW,
+        base.left,
         base.top - halfSpan,
-        base.right + padE,
+        base.right,
         base.top + halfSpan,
       );
       canvas.drawRect(
         band,
         Paint()
           ..blendMode = BlendMode.srcATop
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: <Color>[_downloadedOpaque, _pendingAddOpaque],
+            stops: _smoothStops,
+            colors: _deepToLightColors,
           ).createShader(band),
       );
     }
     if (controller.stateOf(sector.south) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        base.left - padW,
+        base.left,
         base.bottom - halfSpan,
-        base.right + padE,
+        base.right,
         base.bottom + halfSpan,
       );
       canvas.drawRect(
         band,
         Paint()
           ..blendMode = BlendMode.srcATop
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: <Color>[_pendingAddOpaque, _downloadedOpaque],
+            stops: _smoothStops,
+            colors: _lightToDeepColors,
           ).createShader(band),
       );
     }
     if (controller.stateOf(sector.west) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
         base.left - halfSpan,
-        base.top - padN,
+        base.top,
         base.left + halfSpan,
-        base.bottom + padS,
+        base.bottom,
       );
       canvas.drawRect(
         band,
         Paint()
           ..blendMode = BlendMode.srcATop
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: <Color>[_downloadedOpaque, _pendingAddOpaque],
+            stops: _smoothStops,
+            colors: _deepToLightColors,
           ).createShader(band),
       );
     }
     if (controller.stateOf(sector.east) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
         base.right - halfSpan,
-        base.top - padN,
+        base.top,
         base.right + halfSpan,
-        base.bottom + padS,
+        base.bottom,
       );
       canvas.drawRect(
         band,
         Paint()
           ..blendMode = BlendMode.srcATop
-          ..shader = const LinearGradient(
+          ..shader = LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: <Color>[_pendingAddOpaque, _downloadedOpaque],
+            stops: _smoothStops,
+            colors: _lightToDeepColors,
           ).createShader(band),
       );
     }
