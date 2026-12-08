@@ -38,4 +38,38 @@ abstract final class AppTheme {
           space: 0,
         ),
       );
+
+  static ThemeData get dark => ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF0A0F1A),
+        colorScheme: const ColorScheme.dark(
+          primary: AppColors.electricCobalt,
+          surface: Color(0xFF131C2E),
+          onSurface: AppColors.snowWhite,
+        ),
+        appBarTheme: const AppBarTheme(
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          backgroundColor: Colors.transparent,
+          foregroundColor: AppColors.snowWhite,
+          centerTitle: false,
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            backgroundColor: AppColors.electricCobalt,
+            foregroundColor: AppColors.pureWhite,
+            minimumSize: const Size.fromHeight(AppDimensions.buttonHeight),
+            shape: const StadiumBorder(),
+            textStyle: AppTypography.pillButton,
+          ),
+        ),
+        dividerTheme: const DividerThemeData(
+          color: Colors.transparent,
+          thickness: 0,
+          space: 0,
+        ),
+      );
 }

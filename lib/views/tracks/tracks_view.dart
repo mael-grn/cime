@@ -143,9 +143,10 @@ final class _TracksViewState extends State<TracksView> {
   @override
   Widget build(BuildContext context) {
     final mapController = AppScope.of(context).mapController;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ColoredBox(
-      color: AppColors.snowWhite,
+      color: isDark ? const Color(0xFF0A0F1A) : AppColors.snowWhite,
       child: Stack(
         children: <Widget>[
           // Illustration montagne en arrière-plan (floutée par les tuiles en verre dépoli).
@@ -227,29 +228,33 @@ final class _TracksViewState extends State<TracksView> {
                           opacity: _items.isEmpty ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 320),
                           curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                          child: const Center(
+                          child: Center(
                             child: Padding(
-                              padding: EdgeInsets.fromLTRB(36, 0, 36, 150),
+                              padding: const EdgeInsets.fromLTRB(36, 0, 36, 150),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
                                   Icon(
                                     Icons.route_rounded,
                                     size: 28,
-                                    color: AppColors.inkBlack,
+                                    color: isDark
+                                        ? AppColors.snowWhite
+                                        : AppColors.inkBlack,
                                   ),
-                                  SizedBox(height: 12),
+                                  const SizedBox(height: 12),
                                   Text(
                                     'Aucune activité',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.deepMidnightBlue,
+                                      color: isDark
+                                          ? AppColors.snowWhite
+                                          : AppColors.deepMidnightBlue,
                                     ),
                                   ),
-                                  SizedBox(height: 6),
-                                  Text(
+                                  const SizedBox(height: 6),
+                                  const Text(
                                     'Démarre une activité ou importe manuellement un GPX.',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(

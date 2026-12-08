@@ -4,6 +4,7 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
+import 'package:cime/controllers/theme_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/core/provider/local_database.dart';
@@ -42,6 +43,7 @@ final class _CimeAppState extends State<CimeApp> {
   late final MapStateController _mapController;
   late final TrackController _trackController;
   late final OfflineController _offlineController;
+  late final ThemeController _themeController;
 
   @override
   void initState() {
@@ -59,6 +61,7 @@ final class _CimeAppState extends State<CimeApp> {
       gpsService: _gpsService,
     );
     _offlineController = OfflineController(cacheService: _tileCacheService);
+    _themeController = ThemeController();
   }
 
   @override
@@ -68,6 +71,7 @@ final class _CimeAppState extends State<CimeApp> {
     _mapController.dispose();
     _trackController.dispose();
     _offlineController.dispose();
+    _themeController.dispose();
     _httpTileClient.dispose();
     super.dispose();
   }
@@ -79,16 +83,24 @@ final class _CimeAppState extends State<CimeApp> {
       mapController: _mapController,
       trackController: _trackController,
       offlineController: _offlineController,
+      themeController: _themeController,
       tileCacheService: _tileCacheService,
       httpTileClient: _httpTileClient,
       gpsService: _gpsService,
       compassService: const CompassService(),
-      child: MaterialApp(
-        title: 'Cîme',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        initialRoute: AppRoutes.home,
-        onGenerateRoute: AppRouter.onGenerateRoute,
+      child: ListenableBuilder(
+        listenable: _themeController,
+        builder: (context, _) {
+          return MaterialApp(
+            title: 'Cîme',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: _themeController.themeMode,
+            initialRoute: AppRoutes.home,
+            onGenerateRoute: AppRouter.onGenerateRoute,
+          );
+        },
       ),
     );
   }

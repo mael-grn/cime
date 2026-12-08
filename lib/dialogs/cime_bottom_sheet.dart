@@ -67,12 +67,13 @@ final class _AnimatedBottomPopup extends StatelessWidget {
         final backdropBlur = t * 3.5;
         final scale = ui.lerpDouble(0.88, 1.0, t) ?? 1.0;
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final Widget sheet = Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
           child: Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: AppColors.snowWhite,
+              color: isDark ? const Color(0xFF131C2E) : AppColors.snowWhite,
               borderRadius: BorderRadius.vertical(
                 top: const Radius.circular(AppDimensions.sheetTopRadius),
                 bottom: Radius.circular(bottomCornerRadius),

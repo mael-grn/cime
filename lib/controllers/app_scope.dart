@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
+import 'package:cime/controllers/theme_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/services/compass_service.dart';
@@ -16,6 +17,7 @@ final class AppScope extends InheritedWidget {
     required this.mapController,
     required this.trackController,
     required this.offlineController,
+    required this.themeController,
     required this.tileCacheService,
     required this.httpTileClient,
     required this.gpsService,
@@ -27,6 +29,7 @@ final class AppScope extends InheritedWidget {
   final MapStateController mapController;
   final TrackController trackController;
   final OfflineController offlineController;
+  final ThemeController themeController;
   final TileCacheService tileCacheService;
   final HttpTileClient httpTileClient;
   final GpsService gpsService;

@@ -189,6 +189,22 @@ final class TrackController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Restaure les traces/activités d'une sauvegarde en évitant les doublons.
+  int restoreTracks(List<Track> imported) {
+    final existingIds = _tracks.map((t) => t.id).toSet();
+    var addedCount = 0;
+    for (final track in imported.reversed) {
+      if (existingIds.add(track.id)) {
+        _tracks.insert(0, track);
+        addedCount++;
+      }
+    }
+    if (addedCount > 0) {
+      notifyListeners();
+    }
+    return addedCount;
+  }
+
   Track? stopRecording({
     String name = 'Sortie ski',
     String? massif,

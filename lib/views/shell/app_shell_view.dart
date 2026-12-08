@@ -76,8 +76,10 @@ final class _AppShellViewState extends State<AppShellView> {
     final nav = scope.navigationController;
     final trackController = scope.trackController;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: AppColors.snowWhite,
+      backgroundColor: isDark ? const Color(0xFF0A0F1A) : AppColors.snowWhite,
       body: PageStorage(
         bucket: _bucket,
         child: ListenableBuilder(
@@ -92,9 +94,10 @@ final class _AppShellViewState extends State<AppShellView> {
                 : 84.0;
 
             return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: const SystemUiOverlayStyle(
+              value: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,
-                statusBarIconBrightness: Brightness.dark,
+                statusBarIconBrightness:
+                    isDark && !isOnMap ? Brightness.light : Brightness.dark,
               ),
               child: Stack(
                 children: <Widget>[
