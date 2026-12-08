@@ -79,10 +79,16 @@ final class OfflineTileGridPainter extends CustomPainter {
       ..translate(-centerWorld.dx, -centerWorld.dy);
   }
 
+  double _outerInsetFor(double tileSize) =>
+      (tileSize * _outerInsetRatio).clamp(1.0, 6.0);
+
+  double _cornerRadiusFor(double tileSize) =>
+      (tileSize * _cornerRatio).clamp(4.0, 32.0);
+
   RRect _buildMorphedRRect(Rect base, TileVisualState v) {
     final tileSize = base.width;
-    final smallInset = tileSize * _smallInsetRatio;
-    final outerInset = tileSize * _outerInsetRatio;
+    final smallInset = (tileSize * _smallInsetRatio).clamp(2.0, 34.0);
+    final outerInset = _outerInsetFor(tileSize);
     final openInset =
         ui.lerpDouble(smallInset, outerInset, v.join) ?? smallInset;
     const fusedOverlap = -0.8;
@@ -103,7 +109,7 @@ final class OfflineTileGridPainter extends CustomPainter {
       base.bottom - bottomInset,
     );
 
-    final cornerBase = (tileSize * _cornerRatio).clamp(4.0, 28.0);
+    final cornerBase = _cornerRadiusFor(tileSize);
     final tl = cornerBase * (1.0 - math.max(v.nJoin, v.wJoin));
     final tr = cornerBase * (1.0 - math.max(v.nJoin, v.eJoin));
     final bl = cornerBase * (1.0 - math.max(v.sJoin, v.wJoin));
@@ -223,11 +229,12 @@ final class OfflineTileGridPainter extends CustomPainter {
       }
     }
 
-    // 2b. Fondu symétrique doux entre téléchargé (bleu foncé) et à télécharger (bleu clair)
+    // 2b. Fondu symétrique doux via BlendMode.srcATop (suit exactement la
+    // silhouette fusionnée + congés intérieurs sans jamais déborder).
     for (final item in joined) {
       final sector = item.$1;
       if (controller.stateOf(sector) != GridSectorState.pendingAdd) continue;
-      _paintSymmetricSeamFade(canvas, sector, item.$2, item.$3);
+      _paintSymmetricSeamFade(canvas, sector, item.$2);
     }
 
     canvas.restore();
@@ -240,8 +247,8 @@ final class OfflineTileGridPainter extends CustomPainter {
     TileVisualState v,
     Color color,
   ) {
-    final outerInset = base.width * _outerInsetRatio;
-    final maxR = (base.width * _cornerRatio).clamp(4.0, 28.0);
+    final outerInset = _outerInsetFor(base.width);
+    final maxR = _cornerRadiusFor(base.width);
     final paint = Paint()..color = color;
 
     if (v.nwNotch > 0.02) {
@@ -314,30 +321,43 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
   }
 
-  /// Fondu symétrique strictement contenu à l'intérieur des deux tuiles jointes.
+  /// Fondu symétrique bilatéral peint avec `BlendMode.srcATop` : s'adapte
+  /// automatiquement aux congés intérieurs et coins arrondis sans jamais déborder.
   void _paintSymmetricSeamFade(
     Canvas canvas,
     GridSector sector,
     Rect base,
-    TileVisualState v,
   ) {
-    final outerInset = base.width * _outerInsetRatio;
-    final halfSpan = (base.width * 0.14).clamp(8.0, 22.0);
-    final leftBound = base.left + (v.wJoin < 0.5 ? outerInset : 0.0);
-    final rightBound = base.right - (v.eJoin < 0.5 ? outerInset : 0.0);
-    final topBound = base.top + (v.nJoin < 0.5 ? outerInset : 0.0);
-    final bottomBound = base.bottom - (v.sJoin < 0.5 ? outerInset : 0.0);
+    final halfSpan = (base.width * 0.18).clamp(12.0, 56.0);
+    final filletPad = _cornerRadiusFor(base.width);
+    final padW =
+        controller.stateOf(sector.west) == GridSectorState.downloaded
+            ? 0.0
+            : filletPad;
+    final padE =
+        controller.stateOf(sector.east) == GridSectorState.downloaded
+            ? 0.0
+            : filletPad;
+    final padN =
+        controller.stateOf(sector.north) == GridSectorState.downloaded
+            ? 0.0
+            : filletPad;
+    final padS =
+        controller.stateOf(sector.south) == GridSectorState.downloaded
+            ? 0.0
+            : filletPad;
 
     if (controller.stateOf(sector.north) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        leftBound,
+        base.left - padW,
         base.top - halfSpan,
-        rightBound,
+        base.right + padE,
         base.top + halfSpan,
       );
       canvas.drawRect(
         band,
         Paint()
+          ..blendMode = BlendMode.srcATop
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -347,14 +367,15 @@ final class OfflineTileGridPainter extends CustomPainter {
     }
     if (controller.stateOf(sector.south) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
-        leftBound,
+        base.left - padW,
         base.bottom - halfSpan,
-        rightBound,
+        base.right + padE,
         base.bottom + halfSpan,
       );
       canvas.drawRect(
         band,
         Paint()
+          ..blendMode = BlendMode.srcATop
           ..shader = const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -365,13 +386,14 @@ final class OfflineTileGridPainter extends CustomPainter {
     if (controller.stateOf(sector.west) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
         base.left - halfSpan,
-        topBound,
+        base.top - padN,
         base.left + halfSpan,
-        bottomBound,
+        base.bottom + padS,
       );
       canvas.drawRect(
         band,
         Paint()
+          ..blendMode = BlendMode.srcATop
           ..shader = const LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
@@ -382,13 +404,14 @@ final class OfflineTileGridPainter extends CustomPainter {
     if (controller.stateOf(sector.east) == GridSectorState.downloaded) {
       final band = Rect.fromLTRB(
         base.right - halfSpan,
-        topBound,
+        base.top - padN,
         base.right + halfSpan,
-        bottomBound,
+        base.bottom + padS,
       );
       canvas.drawRect(
         band,
         Paint()
+          ..blendMode = BlendMode.srcATop
           ..shader = const LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
