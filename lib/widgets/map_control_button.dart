@@ -49,33 +49,35 @@ final class _MapControlButtonState extends State<MapControlButton> {
           child: SizedBox(
             width: 48,
             height: 48,
-            child: Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                Positioned.fill(
-                  child: FrostedFillBackground(
-                    isActive: widget.isActive,
+            child: ClipOval(
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Positioned.fill(
+                    child: FrostedFillBackground(
+                      isActive: widget.isActive,
+                      duration: _duration,
+                      curve: _curve,
+                    ),
+                  ),
+                  TweenAnimationBuilder<Color?>(
+                    tween: ColorTween(
+                      end: widget.isActive
+                          ? AppColors.pureWhite
+                          : AppColors.inkBlack,
+                    ),
                     duration: _duration,
                     curve: _curve,
+                    builder: (context, color, _) {
+                      return Icon(
+                        widget.icon,
+                        color: color ?? AppColors.inkBlack,
+                        size: 22,
+                      );
+                    },
                   ),
-                ),
-                TweenAnimationBuilder<Color?>(
-                  tween: ColorTween(
-                    end: widget.isActive
-                        ? AppColors.pureWhite
-                        : AppColors.inkBlack,
-                  ),
-                  duration: _duration,
-                  curve: _curve,
-                  builder: (context, color, _) {
-                    return Icon(
-                      widget.icon,
-                      color: color ?? AppColors.inkBlack,
-                      size: 22,
-                    );
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
