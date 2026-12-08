@@ -95,18 +95,24 @@ final class _CachedTileImageProvider
     _CachedTileImageProvider key,
     ImageDecoderCallback decode,
   ) async {
+    // Mode hors-ligne strict : affiche uniquement les tuiles explicitement
+    // téléchargées (`is_downloaded = 1`), jamais les tuiles simplement mises en cache.
+    if (offlineOnly) {
+      final downloaded = await cacheService.getDownloadedTile(layer.id, z, x, y);
+      if (downloaded == null) {
+        PaintingBinding.instance.imageCache.evict(key);
+        return _decodeBytes(decode, _transparentPng);
+      }
+      return _decodeBytes(decode, downloaded);
+    }
+
     // 1. L1 RAM synchrone
     Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
 
     // 2. L2 SQLite WAL
     bytes ??= await cacheService.getTile(layer.id, z, x, y);
 
-    // 3. Mode hors-ligne strict : renvoie transparent sans erreur.
-    if (bytes == null && offlineOnly) {
-      return _decodeBytes(decode, _transparentPng);
-    }
-
-    // 4. Réseau HTTP/2 LIFO annulable + écriture SQLite batchée non-bloquante.
+    // 3. Réseau HTTP/2 LIFO annulable + écriture SQLite batchée non-bloquante.
     if (bytes == null) {
       try {
         final url = IgnConfig.buildWmtsUrl(

@@ -342,6 +342,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 ),
                 children: <Widget>[
                   TileLayer(
+                    key: ValueKey<(LayerType, bool)>(
+                      (LayerType.planIgn, mapState.offlineOnly),
+                    ),
                     tileProvider: _providerFor(
                       scope,
                       LayerType.planIgn,
@@ -360,6 +363,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         !_isDownloadMode && mapState.baseLayer == LayerType.ortho,
                     targetOpacity: 1.0,
                     child: TileLayer(
+                      key: ValueKey<(LayerType, bool)>(
+                        (LayerType.ortho, mapState.offlineOnly),
+                      ),
                       tileProvider: _providerFor(
                         scope,
                         LayerType.ortho,
@@ -378,6 +384,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     visible: !_isDownloadMode && mapState.slopesLayer.isVisible,
                     targetOpacity: mapState.slopesLayer.opacity,
                     child: TileLayer(
+                      key: ValueKey<(LayerType, bool)>(
+                        (LayerType.slopes, mapState.offlineOnly),
+                      ),
                       tileProvider: _providerFor(
                         scope,
                         LayerType.slopes,
@@ -395,6 +404,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         mapState.winterRoutesLayer.isVisible,
                     targetOpacity: mapState.winterRoutesLayer.opacity,
                     child: TileLayer(
+                      key: ValueKey<(LayerType, bool)>(
+                        (LayerType.winterRoutes, mapState.offlineOnly),
+                      ),
                       tileProvider: _providerFor(
                         scope,
                         LayerType.winterRoutes,
