@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
@@ -14,7 +15,7 @@ final class FrostedFillBackground extends StatefulWidget {
     super.key,
     required this.isActive,
     this.duration = const Duration(milliseconds: 460),
-    this.curve = const Cubic(0.22, 1.0, 0.36, 1.0),
+    this.curve = AppAnimations.appleCurve,
   });
 
   final bool isActive;

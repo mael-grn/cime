@@ -7,26 +7,42 @@ final class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const String _dbName = 'cime_offline.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 4;
 
   Database? _database;
+  Future<Database>? _opening;
 
   Future<Database> get database async {
     final existing = _database;
     if (existing != null && existing.isOpen) {
       return existing;
     }
+    final inFlight = _opening;
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final future = _open();
+    _opening = future;
+    try {
+      final db = await future;
+      _database = db;
+      return db;
+    } finally {
+      _opening = null;
+    }
+  }
+
+  Future<Database> _open() async {
     final dbPath = await getDatabasesPath();
     final fullPath = p.join(dbPath, _dbName);
-    final db = await openDatabase(
+    return openDatabase(
       fullPath,
       version: _dbVersion,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
-    _database = db;
-    return db;
   }
 
   Future<void> _onConfigure(Database db) async {
@@ -77,14 +93,62 @@ final class LocalDatabase {
         created_at TEXT NOT NULL
       )
     ''');
+
+    await _createWeatherTable(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute(
-        'ALTER TABLE tiles ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0',
+      final columns = await db.rawQuery('PRAGMA table_info(tiles)');
+      final hasIsDownloaded = columns.any(
+        (row) => row['name'] == 'is_downloaded',
       );
+      if (!hasIsDownloaded) {
+        await db.execute(
+          'ALTER TABLE tiles ADD COLUMN is_downloaded INTEGER NOT NULL DEFAULT 0',
+        );
+      }
     }
+    if (oldVersion < 3) {
+      await _createWeatherTable(db);
+    }
+    if (oldVersion < 4) {
+      final cols = await db.rawQuery('PRAGMA table_info(weather_hours)');
+      final names = cols.map((r) => r['name']).toSet();
+      if (!names.contains('rel_humidity')) {
+        await db.execute(
+          'ALTER TABLE weather_hours ADD COLUMN rel_humidity REAL NOT NULL DEFAULT 75.0',
+        );
+      }
+      if (!names.contains('snow_depth_cm')) {
+        await db.execute(
+          'ALTER TABLE weather_hours ADD COLUMN snow_depth_cm REAL',
+        );
+      }
+    }
+  }
+
+  Future<void> _createWeatherTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS weather_hours (
+        sector_key TEXT NOT NULL,
+        time_epoch INTEGER NOT NULL,
+        temp_c REAL NOT NULL,
+        freezing_m REAL NOT NULL,
+        precip_mm REAL NOT NULL,
+        rain_mm REAL NOT NULL,
+        snowfall_cm REAL NOT NULL,
+        direct_rad REAL NOT NULL,
+        diffuse_rad REAL NOT NULL,
+        wind_kmh REAL NOT NULL,
+        wind_dir REAL NOT NULL,
+        cloud_pct REAL NOT NULL,
+        model_elev_m REAL NOT NULL,
+        rel_humidity REAL NOT NULL DEFAULT 75.0,
+        snow_depth_cm REAL,
+        PRIMARY KEY (sector_key, time_epoch)
+      )
+    ''');
   }
 
   Future<void> close() async {

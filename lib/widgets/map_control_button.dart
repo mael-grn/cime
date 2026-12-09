@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/widgets/frosted_fill_background.dart';
@@ -25,7 +26,7 @@ final class MapControlButton extends StatefulWidget {
 
 final class _MapControlButtonState extends State<MapControlButton> {
   static const Duration _duration = Duration(milliseconds: 300);
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _curve = AppAnimations.appleCurve;
 
   bool _pressed = false;
 

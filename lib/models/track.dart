@@ -1,7 +1,7 @@
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/waypoint.dart';
 
-/// Trace GPX ou activité ski de randonnée enregistrée immuable.
+/// Trace GPX, activité ski de randonnée ou point sauvegardé immuable.
 final class Track {
   const Track({
     required this.id,
@@ -14,6 +14,7 @@ final class Track {
     this.elevationLossMeters = 0.0,
     this.massif = 'Alpes',
     this.isActivity = false,
+    this.isPoint = false,
     this.duration,
     this.maxSpeedKmh,
   });
@@ -28,6 +29,7 @@ final class Track {
   final double elevationLossMeters;
   final String massif;
   final bool isActivity;
+  final bool isPoint;
   final Duration? duration;
   final double? maxSpeedKmh;
 
@@ -40,6 +42,7 @@ final class Track {
     double? elevationLossMeters,
     String? massif,
     bool? isActivity,
+    bool? isPoint,
     Duration? duration,
     double? maxSpeedKmh,
   }) {
@@ -54,6 +57,7 @@ final class Track {
       elevationLossMeters: elevationLossMeters ?? this.elevationLossMeters,
       massif: massif ?? this.massif,
       isActivity: isActivity ?? this.isActivity,
+      isPoint: isPoint ?? this.isPoint,
       duration: duration ?? this.duration,
       maxSpeedKmh: maxSpeedKmh ?? this.maxSpeedKmh,
     );

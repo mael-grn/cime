@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/safety_warning_dialog.dart';
@@ -244,7 +245,7 @@ final class SettingsView extends StatelessWidget {
                                   },
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 240),
-                                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                    curve: AppAnimations.appleCurve,
                                     height: 44,
                                     alignment: Alignment.center,
                                     decoration: BoxDecoration(

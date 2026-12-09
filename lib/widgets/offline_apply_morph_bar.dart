@@ -1,7 +1,9 @@
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/offline_grid_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Pilule de gestion hors-ligne (même verre dépoli que la barre de navigation) :
@@ -38,8 +40,8 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
     );
     _morph = CurvedAnimation(
       parent: _morphController,
-      curve: const Cubic(0.18, 1.0, 0.28, 1.0),
-      reverseCurve: const Cubic(0.32, 0.0, 0.65, 1.0),
+      curve: AppAnimations.appleCurve,
+      reverseCurve: AppAnimations.appleReverseCurve,
     );
     widget.controller.addListener(_syncMorph);
   }
@@ -177,6 +179,11 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
                             opacity: ((t - 0.25) / 0.55).clamp(0.0, 1.0),
                             child: Row(
                               children: <Widget>[
+                                const CimeLoader(
+                                  size: 15,
+                                  color: AppColors.deepMidnightBlue,
+                                ),
+                                const SizedBox(width: 8),
                                 Text(
                                   '$downloadedMb / $totalMb Mo',
                                   style: const TextStyle(

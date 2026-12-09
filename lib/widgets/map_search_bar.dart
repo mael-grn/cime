@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/geocoding_service.dart';
+import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Barre de recherche agrandie (56px) avec panneau Frosted Glass bruité qui se
@@ -15,14 +17,12 @@ final class MapSearchBar extends StatefulWidget {
   const MapSearchBar({
     super.key,
     required this.localTracks,
-    required this.offlineOnly,
     required this.isActive,
     required this.onActiveChanged,
     required this.onPlaceSelected,
   });
 
   final List<Track> localTracks;
-  final bool offlineOnly;
   final bool isActive;
   final ValueChanged<bool> onActiveChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
@@ -34,7 +34,7 @@ final class MapSearchBar extends StatefulWidget {
 final class _MapSearchBarState extends State<MapSearchBar>
     with WidgetsBindingObserver {
   static const Duration _duration = Duration(milliseconds: 280);
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _curve = AppAnimations.appleCurve;
   static const double _barHeight = 56.0;
 
   final TextEditingController _textController = TextEditingController();
@@ -108,7 +108,6 @@ final class _MapSearchBarState extends State<MapSearchBar>
       final matches = await _geocodingService.search(
         trimmed,
         localTracks: widget.localTracks,
-        offlineOnly: widget.offlineOnly,
       );
       if (!mounted) return;
       setState(() {
@@ -273,20 +272,20 @@ final class _MapSearchBarState extends State<MapSearchBar>
     }
 
     if (_isLoading) {
-      return const Text(
-        'Recherche en cours…',
-        style: TextStyle(
-          fontSize: 14,
-          color: Color(0xB30A0D14),
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 4),
+          child: CimeLoader(
+            size: 24,
+            color: AppColors.deepMidnightBlue,
+          ),
         ),
       );
     }
 
     if (_results.isEmpty) {
       return Text(
-        widget.offlineOnly
-            ? 'Aucun résultat hors-ligne pour « $query »'
-            : 'Aucun résultat pour « $query »',
+        'Aucun résultat pour « $query »',
         style: const TextStyle(
           fontSize: 14,
           color: Color(0xB30A0D14),

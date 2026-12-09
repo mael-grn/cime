@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/track.dart';
@@ -79,8 +80,8 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
     );
     _anim = CurvedAnimation(
       parent: _controller,
-      curve: const Cubic(0.18, 1.0, 0.28, 1.0),
-      reverseCurve: const Cubic(0.32, 0.0, 0.65, 1.0),
+      curve: AppAnimations.appleCurve,
+      reverseCurve: AppAnimations.appleReverseCurve,
     );
   }
 
@@ -122,7 +123,8 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
         : null;
     final formattedDate = _formatDate(track.createdAt);
     final title = track.massif.isNotEmpty ? track.massif : track.name;
-    final expandedPillHeight = formattedDuration != null ? 132.0 : 78.0;
+    final expandedPillHeight =
+        track.isPoint ? 74.0 : (formattedDuration != null ? 132.0 : 78.0);
     final actionsTop = _pillTop + expandedPillHeight + 12.0;
     final expandedInnerHeight = actionsTop + _actionsHeight;
 
@@ -181,7 +183,9 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                       ui.lerpDouble(44.0, expandedPillHeight, t) ?? 44.0;
 
                   // Géométrie du titre (récupère la place du tracé au dépliage)
-                  final titleLeft = ui.lerpDouble(80.0, 40.0, t) ?? 40.0;
+                  final titleLeft = track.isPoint
+                      ? 40.0
+                      : (ui.lerpDouble(80.0, 40.0, t) ?? 40.0);
                   final titleRight =
                       ui.lerpDouble(collapsedPillW + 8.0, 6.0, t) ?? 6.0;
                   final actionsOpacity = ((t - 0.45) / 0.50).clamp(0.0, 1.0);
@@ -197,9 +201,11 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                           left: 6,
                           top: ui.lerpDouble(15.0, 11.0, t) ?? 11.0,
                           child: Icon(
-                            track.isActivity
-                                ? Icons.downhill_skiing_rounded
-                                : Icons.route_rounded,
+                            track.isPoint
+                                ? Icons.place_rounded
+                                : track.isActivity
+                                    ? Icons.downhill_skiing_rounded
+                                    : Icons.route_rounded,
                             color: AppColors.deepMidnightBlue,
                             size: 22,
                           ),
@@ -266,7 +272,7 @@ final class _ExpandableTrackCardState extends State<ExpandableTrackCard>
                                         ),
                                       ),
                                     ),
-                                  if (miniOpacity > 0.01)
+                                  if (miniOpacity > 0.01 && !track.isPoint)
                                     Opacity(
                                       opacity: miniOpacity,
                                       child: Center(

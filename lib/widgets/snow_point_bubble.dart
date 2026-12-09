@@ -1,0 +1,722 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
+import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/enums/snow_overlay_mode.dart';
+import 'package:cime/models/snow_lookup_table.dart';
+import 'package:cime/models/snow_profile.dart';
+import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
+
+/// Bulle callout verre dépoli bruité ancrée sur le point exact d'appui long,
+/// avec animation d'ouverture/fermeture déployée depuis la pointe arrondie.
+final class SnowPointBubble extends StatefulWidget {
+  const SnowPointBubble({
+    super.key,
+    required this.estimate,
+    required this.loadingLocation,
+    required this.mode,
+    required this.onDismiss,
+    this.pointTitle,
+    this.onSavePoint,
+  });
+
+  final SnowPointEstimate? estimate;
+  final ({double lat, double lng})? loadingLocation;
+  final SnowOverlayMode mode;
+  final VoidCallback onDismiss;
+  final String? pointTitle;
+  final VoidCallback? onSavePoint;
+
+  static const double markerWidth = 248.0;
+  static const double markerHeight = 440.0;
+
+  @override
+  State<SnowPointBubble> createState() => _SnowPointBubbleState();
+}
+
+final class _SnowPointBubbleState extends State<SnowPointBubble>
+    with SingleTickerProviderStateMixin {
+  static const Duration _openDuration = Duration(milliseconds: 420);
+  static const Duration _closeDuration = Duration(milliseconds: 280);
+  static const Curve _springCurve = AppAnimations.appleCurve;
+  static const Curve _collapseCurve = AppAnimations.appleReverseCurve;
+
+  late final AnimationController _anim;
+  late final Animation<double> _dotScale;
+  late final Animation<double> _rippleScale;
+  late final Animation<double> _rippleOpacity;
+  late final Animation<double> _bubbleScale;
+  late final Animation<double> _bubbleOpacity;
+  late final Animation<double> _bubbleOffsetY;
+  late final Animation<double> _contentOpacity;
+
+  SnowPointEstimate? _rendered;
+  ({double lat, double lng})? _activeAnchor;
+  ui.Image? _noiseImage;
+
+  ({double lat, double lng})? get _widgetAnchor {
+    final est = widget.estimate;
+    if (est != null) return (lat: est.lat, lng: est.lng);
+    return widget.loadingLocation;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(
+      vsync: this,
+      duration: _openDuration,
+      reverseDuration: _closeDuration,
+    );
+
+    _dotScale = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.0, 0.42, curve: _springCurve),
+        reverseCurve: const Interval(0.45, 1.0, curve: Curves.easeIn),
+      ),
+    );
+    _rippleScale = Tween<double>(begin: 0.4, end: 2.8).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
+      ),
+    );
+    _rippleOpacity = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.0, end: 0.45),
+        weight: 20,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0.45, end: 0.0),
+        weight: 80,
+      ),
+    ]).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+      ),
+    );
+
+    _bubbleScale = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.12, 0.92, curve: _springCurve),
+        reverseCurve: const Interval(0.0, 0.95, curve: _collapseCurve),
+      ),
+    );
+    _bubbleOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.12, 0.52, curve: Curves.easeOut),
+        reverseCurve: const Interval(0.0, 0.85, curve: Curves.easeIn),
+      ),
+    );
+    _bubbleOffsetY = Tween<double>(begin: 18.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.12, 0.92, curve: _springCurve),
+        reverseCurve: const Interval(0.0, 0.95, curve: _collapseCurve),
+      ),
+    );
+    _contentOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _anim,
+        curve: const Interval(0.38, 1.0, curve: Curves.easeOut),
+        reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
+      ),
+    );
+
+    final cachedNoise = NoiseTextureCache.cached;
+    if (cachedNoise != null) {
+      _noiseImage = cachedNoise;
+    } else {
+      NoiseTextureCache.load().then((img) {
+        if (mounted) setState(() => _noiseImage = img);
+      });
+    }
+
+    final initialAnchor = _widgetAnchor;
+    if (initialAnchor != null) {
+      _activeAnchor = initialAnchor;
+      _rendered = widget.estimate;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _widgetAnchor != null) {
+          _anim.forward(from: 0.0);
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SnowPointBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextAnchor = _widgetAnchor;
+    if (nextAnchor != null) {
+      final isNewPoint = _activeAnchor == null ||
+          _activeAnchor?.lat != nextAnchor.lat ||
+          _activeAnchor?.lng != nextAnchor.lng;
+      _activeAnchor = nextAnchor;
+      _rendered = widget.estimate;
+      if (isNewPoint) {
+        _anim.forward(from: 0.0);
+      } else if (_anim.status != AnimationStatus.forward &&
+          _anim.status != AnimationStatus.completed) {
+        _anim.forward();
+      }
+    } else if (_activeAnchor != null) {
+      _anim.reverse().then((_) {
+        if (mounted && _widgetAnchor == null) {
+          setState(() {
+            _activeAnchor = null;
+            _rendered = null;
+          });
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  String _formatCoords(double lat, double lng) {
+    final ns = lat >= 0 ? 'N' : 'S';
+    final ew = lng >= 0 ? 'E' : 'O';
+    return '${lat.abs().toStringAsFixed(4)}° $ns, ${lng.abs().toStringAsFixed(4)}° $ew';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_activeAnchor == null) return const SizedBox.shrink();
+
+    final estimate = _rendered;
+    final isLoading = estimate == null;
+
+    Color dotColor = AppColors.neutralGray;
+    String depthText = '';
+    String qualityLabel = '';
+    String elevationText = '';
+    String slopeText = '';
+    String aspectText = '';
+    String coordsText = '';
+
+    if (estimate != null) {
+      final profile = estimate.profile;
+      final hasSnow = profile.depthCm >= 5.0;
+      depthText = hasSnow ? '~${profile.depthCm.round()} cm' : '< 5 cm';
+
+      if (!hasSnow) {
+        dotColor = AppColors.neutralGray;
+      } else if (widget.mode == SnowOverlayMode.depth) {
+        final c = SnowLookupTable.depthToRgba(profile.depthCm);
+        dotColor = Color.fromARGB(255, c.$1, c.$2, c.$3);
+      } else {
+        dotColor = profile.quality.color;
+      }
+
+      qualityLabel = profile.quality.label;
+      elevationText = '${estimate.elevationM.round()} m';
+      slopeText = '${estimate.slopeDeg.round()}°';
+      aspectText = estimate.aspectCardinal;
+      coordsText = _formatCoords(estimate.lat, estimate.lng);
+    }
+
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, _) {
+        final dotS = _dotScale.value.clamp(0.0, 1.5);
+        final bubS = _bubbleScale.value.clamp(0.0, 1.5);
+        final bubOp = _bubbleOpacity.value.clamp(0.0, 1.0);
+        final ripOp = _anim.status == AnimationStatus.reverse
+            ? 0.0
+            : _rippleOpacity.value.clamp(0.0, 1.0);
+
+        return SizedBox(
+          width: SnowPointBubble.markerWidth,
+          height: SnowPointBubble.markerHeight,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              // Onde subtile au point d'impact à l'ouverture.
+              if (ripOp > 0.01)
+                Opacity(
+                  opacity: ripOp,
+                  child: Transform.scale(
+                    scale: _rippleScale.value,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.inkBlack,
+                          width: 1.6,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // Point d'ancrage exact sur la carte.
+              Transform.scale(
+                scale: dotS,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: AppColors.inkBlack,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.pureWhite, width: 2.5),
+                  ),
+                ),
+              ),
+              // Bulle callout déployée depuis la pointe vers le haut.
+              if (bubOp > 0.01 && bubS > 0.01)
+                Positioned(
+                  bottom: SnowPointBubble.markerHeight / 2 + 10,
+                  child: Opacity(
+                    opacity: bubOp,
+                    child: Transform.translate(
+                      offset: Offset(0, _bubbleOffsetY.value),
+                      child: Transform.scale(
+                        scale: bubS,
+                        alignment: Alignment.bottomCenter,
+                        child: _BubbleCard(
+                          isLoading: isLoading,
+                          pointTitle: widget.pointTitle,
+                          dotColor: dotColor,
+                          depthText: depthText,
+                          qualityLabel: qualityLabel,
+                          elevationText: elevationText,
+                          slopeText: slopeText,
+                          aspectText: aspectText,
+                          coordsText: coordsText,
+                          noiseImage: _noiseImage,
+                          contentOpacity: _contentOpacity.value.clamp(0.0, 1.0),
+                          onDismiss: widget.onDismiss,
+                          onSavePoint: widget.onSavePoint,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+final class _BubbleCard extends StatelessWidget {
+  const _BubbleCard({
+    required this.isLoading,
+    required this.pointTitle,
+    required this.dotColor,
+    required this.depthText,
+    required this.qualityLabel,
+    required this.elevationText,
+    required this.slopeText,
+    required this.aspectText,
+    required this.coordsText,
+    required this.noiseImage,
+    required this.contentOpacity,
+    required this.onDismiss,
+    required this.onSavePoint,
+  });
+
+  static const double _radius = 24.0;
+  static const double _pointerWidth = 28.0;
+  static const double _pointerHeight = 14.0;
+
+  final bool isLoading;
+  final String? pointTitle;
+  final Color dotColor;
+  final String depthText;
+  final String qualityLabel;
+  final String elevationText;
+  final String slopeText;
+  final String aspectText;
+  final String coordsText;
+  final ui.Image? noiseImage;
+  final double contentOpacity;
+  final VoidCallback onDismiss;
+  final VoidCallback? onSavePoint;
+
+  @override
+  Widget build(BuildContext context) {
+    const clipper = _SpeechBubbleClipper(
+      radius: _radius,
+      pointerWidth: _pointerWidth,
+      pointerHeight: _pointerHeight,
+    );
+
+    return ClipPath(
+      clipper: clipper,
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: CustomPaint(
+          painter: _BubbleGlassPainter(
+            noiseImage: noiseImage,
+            clipper: clipper,
+          ),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 240),
+            curve: AppAnimations.appleCurve,
+            alignment: Alignment.bottomCenter,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: isLoading
+                  ? const SizedBox(
+                      key: ValueKey<String>('loading'),
+                      width: 112,
+                      height: 70 + _pointerHeight,
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: _pointerHeight),
+                        child: Center(
+                          child: CimeLoader(
+                            size: 28,
+                            color: AppColors.inkBlack,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Container(
+                      key: const ValueKey<String>('content'),
+                      width: 234,
+                      padding: const EdgeInsets.fromLTRB(
+                        18,
+                        16,
+                        14,
+                        15 + _pointerHeight,
+                      ),
+                      child: Opacity(
+                        opacity: contentOpacity,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                if ((pointTitle ?? '').isNotEmpty) ...<Widget>[
+                  Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.place_rounded,
+                        size: 14,
+                        color: AppColors.deepMidnightBlue,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          pointTitle ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepMidnightBlue,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        depthText,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.5,
+                          height: 1.1,
+                          color: AppColors.inkBlack,
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: onDismiss,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: const BoxDecoration(
+                          color: Color(0x240A0D14),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 15,
+                          color: AppColors.inkBlack,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  qualityLabel,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.inkBlack,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    _MetricColumn(label: 'ALT', value: elevationText),
+                    _MetricColumn(label: 'PENTE', value: slopeText),
+                    _MetricColumn(label: 'EXPO', value: aspectText),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                          Text(
+                            coordsText,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0x990A0D14),
+                            ),
+                          ),
+                          if (onSavePoint != null) ...<Widget>[
+                            const SizedBox(height: 12),
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                onSavePoint?.call();
+                              },
+                              behavior: HitTestBehavior.opaque,
+                              child: Container(
+                                width: double.infinity,
+                                height: 36,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.deepMidnightBlue,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.bookmark_add_rounded,
+                                      size: 15,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Enregistrer',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _MetricColumn extends StatelessWidget {
+  const _MetricColumn({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.5,
+            color: AppColors.neutralGray,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.inkBlack,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Peint le dégradé verre dépoli translucide, le bruit GPU et le liseré blanc subtil
+/// exactement le long du contour de la bulle (style barre de recherche / nav).
+final class _BubbleGlassPainter extends CustomPainter {
+  const _BubbleGlassPainter({
+    required this.noiseImage,
+    required this.clipper,
+  });
+
+  final ui.Image? noiseImage;
+  final _SpeechBubbleClipper clipper;
+
+  static final Float64List _noiseMatrix = Float64List.fromList(const <double>[
+    0.5, 0, 0, 0,
+    0, 0.5, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ]);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final path = clipper.getClip(size);
+
+    // 1. Dégradé blanc givré translucide (même ADN que FrostedGlassSurface).
+    final fillPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[
+          Color(0x9CFFFFFF),
+          Color(0x74FFFFFF),
+        ],
+      ).createShader(rect);
+    canvas.drawPath(path, fillPaint);
+
+    // 2. Texture de bruit pixel par pixel répétée en GPU.
+    final img = noiseImage;
+    if (img != null) {
+      final shader = ui.ImageShader(
+        img,
+        ui.TileMode.repeated,
+        ui.TileMode.repeated,
+        _noiseMatrix,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = shader
+          ..color = const Color(0x0DFFFFFF)
+          ..blendMode = BlendMode.srcOver,
+      );
+    }
+
+    // 3. Liseré spéculaire subtil 0.9 px autour de la bulle et de la pointe.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = const Color(0x75FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BubbleGlassPainter oldDelegate) {
+    return oldDelegate.noiseImage != noiseImage;
+  }
+}
+
+/// Découpe continue : rectangle très arrondi + pointe plus généreuse et douce (sommet arrondi).
+final class _SpeechBubbleClipper extends CustomClipper<Path> {
+  const _SpeechBubbleClipper({
+    required this.radius,
+    required this.pointerWidth,
+    required this.pointerHeight,
+  });
+
+  final double radius;
+  final double pointerWidth;
+  final double pointerHeight;
+
+  @override
+  Path getClip(Size size) {
+    final bodyBottom = size.height - pointerHeight;
+    final halfW = size.width / 2;
+    final halfP = pointerWidth / 2;
+    const tipRadius = 4.0;
+
+    return Path()
+      ..moveTo(radius, 0)
+      ..lineTo(size.width - radius, 0)
+      ..quadraticBezierTo(size.width, 0, size.width, radius)
+      ..lineTo(size.width, bodyBottom - radius)
+      ..quadraticBezierTo(
+        size.width,
+        bodyBottom,
+        size.width - radius,
+        bodyBottom,
+      )
+      // Transition douce vers la pointe arrondie.
+      ..lineTo(halfW + halfP + 4, bodyBottom)
+      ..quadraticBezierTo(
+        halfW + halfP * 0.55,
+        bodyBottom,
+        halfW + tipRadius,
+        size.height - tipRadius,
+      )
+      ..quadraticBezierTo(
+        halfW,
+        size.height + 1.5,
+        halfW - tipRadius,
+        size.height - tipRadius,
+      )
+      ..quadraticBezierTo(
+        halfW - halfP * 0.55,
+        bodyBottom,
+        halfW - halfP - 4,
+        bodyBottom,
+      )
+      ..lineTo(radius, bodyBottom)
+      ..quadraticBezierTo(0, bodyBottom, 0, bodyBottom - radius)
+      ..lineTo(0, radius)
+      ..quadraticBezierTo(0, 0, radius, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(covariant _SpeechBubbleClipper oldClipper) {
+    return oldClipper.radius != radius ||
+        oldClipper.pointerWidth != pointerWidth ||
+        oldClipper.pointerHeight != pointerHeight;
+  }
+}

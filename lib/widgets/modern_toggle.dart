@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 
@@ -20,7 +21,7 @@ final class ModernToggle extends StatefulWidget {
 
 final class _ModernToggleState extends State<ModernToggle> {
   static const Duration _duration = Duration(milliseconds: 280);
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _curve = AppAnimations.appleCurve;
 
   bool _pressed = false;
 

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/map_layer_config.dart';
@@ -19,8 +20,9 @@ final class MapStateController extends ChangeNotifier {
     opacity: 0.9,
   );
 
-  bool _offlineOnly = false;
   bool _northLocked = false;
+  double _cameraLat = IgnConfig.defaultLat;
+  double _cameraLng = IgnConfig.defaultLng;
   ElevationPoint? _currentPosition;
   Track? _activeTrack;
   Track? _focusTrack;
@@ -30,8 +32,9 @@ final class MapStateController extends ChangeNotifier {
   LayerType get baseLayer => _baseLayer;
   MapLayerConfig get slopesLayer => _slopesLayer;
   MapLayerConfig get winterRoutesLayer => _winterRoutesLayer;
-  bool get offlineOnly => _offlineOnly;
   bool get northLocked => _northLocked;
+  double get cameraLat => _cameraLat;
+  double get cameraLng => _cameraLng;
   ElevationPoint? get currentPosition => _currentPosition;
   Track? get activeTrack => _activeTrack;
   Track? get focusTrack => _focusTrack;
@@ -84,15 +87,15 @@ final class MapStateController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setOfflineOnly(bool value) {
-    if (_offlineOnly == value) return;
-    _offlineOnly = value;
-    notifyListeners();
-  }
-
   void toggleNorthLock() {
     _northLocked = !_northLocked;
     notifyListeners();
+  }
+
+  /// Mémorise le centre courant de la caméra sans déclencher de rebuild UI.
+  void updateCameraCenter(double lat, double lng) {
+    _cameraLat = lat;
+    _cameraLng = lng;
   }
 
   void selectTrack(Track? track) {

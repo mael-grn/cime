@@ -92,6 +92,7 @@ final class BackupService {
       'elevationGainMeters': t.elevationGainMeters,
       'elevationLossMeters': t.elevationLossMeters,
       'isActivity': t.isActivity,
+      'isPoint': t.isPoint,
       'durationMs': t.duration?.inMilliseconds,
       'maxSpeedKmh': t.maxSpeedKmh,
       'points': t.points
@@ -188,6 +189,7 @@ final class BackupService {
           ? (raw['elevationLossMeters'] as num).toDouble()
           : 0.0,
       isActivity: raw['isActivity'] is bool ? raw['isActivity'] as bool : false,
+      isPoint: raw['isPoint'] is bool ? raw['isPoint'] as bool : false,
       duration:
           durationMs is num ? Duration(milliseconds: durationMs.toInt()) : null,
       maxSpeedKmh: raw['maxSpeedKmh'] is num

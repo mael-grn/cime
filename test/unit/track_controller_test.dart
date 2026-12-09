@@ -75,4 +75,26 @@ void main() {
 
     controller.dispose();
   });
+
+  test('TrackController sauvegarde un point géographique dans les traces', () {
+    final controller = TrackController(
+      gpxService: const GpxService(),
+      gpsService: const _FakeGpsService(),
+    );
+
+    final pt = controller.addPoint(
+      name: 'Refuge du Goûter',
+      lat: 45.8511,
+      lng: 6.8306,
+    );
+
+    expect(pt.isPoint, isTrue);
+    expect(pt.name, 'Refuge du Goûter');
+    expect(pt.points.length, 1);
+    expect(pt.points.first.lat, 45.8511);
+    expect(pt.points.first.lng, 6.8306);
+    expect(controller.tracks.first.id, pt.id);
+
+    controller.dispose();
+  });
 }

@@ -1,26 +1,33 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/widgets/frosted_fill_background.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/widgets/pill_nav_trailing_button.dart';
+
+export 'package:cime/widgets/pill_nav_trailing_button.dart' show PillNavAction;
 
 /// Barre de navigation flottante en forme de pilule (verre dépoli, 100 % flat).
-/// Se réduit avec animation pendant les déplacements sur la carte ([isCompact]).
+/// Peut accueillir un bouton rond séparé à droite ([trailingAction]) en décalant
+/// la barre avec une animation fluide, et se réduit pendant les déplacements carte ([isCompact]).
 final class PillNavBar extends StatelessWidget {
   const PillNavBar({
     super.key,
     required this.currentTab,
     required this.onSelect,
     this.isCompact = false,
+    this.trailingAction,
   });
 
   final AppTab currentTab;
   final ValueChanged<AppTab> onSelect;
   final bool isCompact;
+  final PillNavAction? trailingAction;
 
-  static const Curve _springCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _springCurve = AppAnimations.appleCurve;
   static const Duration _duration = Duration(milliseconds: 340);
 
   IconData _iconFor(AppTab tab) => switch (tab) {
@@ -51,30 +58,46 @@ final class PillNavBar extends StatelessWidget {
               opacity: isCompact ? 0.72 : 1.0,
               duration: _duration,
               curve: _springCurve,
-              child: FrostedGlassSurface(
-                borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-                child: AnimatedContainer(
-                  duration: _duration,
-                  curve: _springCurve,
-                  padding: EdgeInsets.all(isCompact ? 5 : 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (final tab in AppTab.values)
-                        _PillNavItem(
-                          icon: _iconFor(tab),
-                          label: tab.label,
-                          isSelected: tab == currentTab,
-                          isCompact: isCompact,
-                          duration: _duration,
-                          curve: _springCurve,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            onSelect(tab);
-                          },
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    FrostedGlassSurface(
+                      borderRadius:
+                          BorderRadius.circular(AppDimensions.pillRadius),
+                      child: AnimatedContainer(
+                        duration: _duration,
+                        curve: _springCurve,
+                        padding: EdgeInsets.all(isCompact ? 5 : 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            for (final tab in AppTab.values)
+                              _PillNavItem(
+                                icon: _iconFor(tab),
+                                label: tab.label,
+                                isSelected: tab == currentTab,
+                                isCompact: isCompact,
+                                duration: _duration,
+                                curve: _springCurve,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  onSelect(tab);
+                                },
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                    PillNavTrailingSlot(
+                      action: trailingAction,
+                      isCompact: isCompact,
+                      duration: _duration,
+                      curve: _springCurve,
+                    ),
+                  ],
                 ),
               ),
             ),

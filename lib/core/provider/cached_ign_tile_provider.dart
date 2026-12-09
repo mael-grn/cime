@@ -9,18 +9,17 @@ import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
 /// TileProvider 100 % Offline-First haute performance avec annulation des tuiles hors écran.
+/// Utilise systématiquement les tuiles téléchargées et en cache local en priorité.
 final class CachedIgnTileProvider extends TileProvider {
   CachedIgnTileProvider({
     required this.layer,
     required this.cacheService,
     required this.httpClient,
-    this.offlineOnly = false,
   });
 
   final LayerType layer;
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
-  final bool offlineOnly;
 
   @override
   bool get supportsCancelLoading => true;
@@ -38,7 +37,6 @@ final class CachedIgnTileProvider extends TileProvider {
       y: coordinates.y,
       cacheService: cacheService,
       httpClient: httpClient,
-      offlineOnly: offlineOnly,
       cancelLoading: cancelLoading,
     );
   }
@@ -53,7 +51,6 @@ final class _CachedTileImageProvider
     required this.y,
     required this.cacheService,
     required this.httpClient,
-    required this.offlineOnly,
     required this.cancelLoading,
   });
 
@@ -63,7 +60,6 @@ final class _CachedTileImageProvider
   final int y;
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
-  final bool offlineOnly;
   final Future<void> cancelLoading;
 
   static final Uint8List _transparentPng = Uint8List.fromList(const <int>[
@@ -95,24 +91,13 @@ final class _CachedTileImageProvider
     _CachedTileImageProvider key,
     ImageDecoderCallback decode,
   ) async {
-    // Mode hors-ligne strict : affiche uniquement les tuiles explicitement
-    // téléchargées (`is_downloaded = 1`), jamais les tuiles simplement mises en cache.
-    if (offlineOnly) {
-      final downloaded = await cacheService.getDownloadedTile(layer.id, z, x, y);
-      if (downloaded == null) {
-        PaintingBinding.instance.imageCache.evict(key);
-        return _decodeBytes(decode, _transparentPng);
-      }
-      return _decodeBytes(decode, downloaded);
-    }
-
     // 1. L1 RAM synchrone
     Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
 
-    // 2. L2 SQLite WAL
+    // 2. L2 SQLite WAL (tuiles téléchargées hors-ligne et cache local)
     bytes ??= await cacheService.getTile(layer.id, z, x, y);
 
-    // 3. Réseau HTTP/2 LIFO annulable + écriture SQLite batchée non-bloquante.
+    // 3. Réseau HTTP/2 LIFO annulable uniquement si absente localement.
     if (bytes == null) {
       try {
         final url = IgnConfig.buildWmtsUrl(
@@ -162,10 +147,9 @@ final class _CachedTileImageProvider
         other.layer == layer &&
         other.z == z &&
         other.x == x &&
-        other.y == y &&
-        other.offlineOnly == offlineOnly;
+        other.y == y;
   }
 
   @override
-  int get hashCode => Object.hash(layer, z, x, y, offlineOnly);
+  int get hashCode => Object.hash(layer, z, x, y);
 }

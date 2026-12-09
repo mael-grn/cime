@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/activity_summary_dialog.dart';
@@ -11,11 +12,9 @@ import 'package:cime/services/geocoding_service.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Dock d'activité :
-/// - Boutons "Activité" + "+" GPX sur `Traces` au repos (scale 0 <-> 1 depuis le bas)
-/// - Pilule d'activité persistante : pause blanc à gauche, données alignées sans point,
-///   ouverture auto en pause, stats centrées, bouton "Terminer" rouge, et fermeture
-///   systématique en scale 0 vers le bas.
+/// Pilule d'activité persistante : pause blanc à gauche, données alignées sans point,
+/// ouverture auto en pause, stats centrées, bouton "Terminer" rouge, et fermeture
+/// systématique en scale 0 vers le bas.
 final class ActivityRecordingPill extends StatefulWidget {
   const ActivityRecordingPill({
     super.key,
@@ -24,8 +23,6 @@ final class ActivityRecordingPill extends StatefulWidget {
     required this.isExpanded,
     required this.isHidden,
     required this.onExpandedChanged,
-    required this.onStartActivity,
-    required this.onImportGpx,
   });
 
   final TrackController controller;
@@ -33,8 +30,6 @@ final class ActivityRecordingPill extends StatefulWidget {
   final bool isExpanded;
   final bool isHidden;
   final ValueChanged<bool> onExpandedChanged;
-  final VoidCallback onStartActivity;
-  final VoidCallback onImportGpx;
 
   @override
   State<ActivityRecordingPill> createState() => _ActivityRecordingPillState();
@@ -44,7 +39,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     with SingleTickerProviderStateMixin {
   static const Duration _morphDuration = Duration(milliseconds: 420);
   static const Duration _appearDuration = Duration(milliseconds: 650);
-  static const Curve _morphCurve = Cubic(0.18, 1.0, 0.30, 1.0);
+  static const Curve _morphCurve = AppAnimations.appleCurve;
 
   late final AnimationController _pulseController;
 
@@ -107,7 +102,6 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
         final city = await geocoder.reverseNearestCity(
           lat: departure.lat,
           lng: departure.lng,
-          offlineOnly: scope.mapController.offlineOnly,
         );
         final fallbackLabel = '${departure.lat.toStringAsFixed(2)}°N, '
             '${departure.lng.toStringAsFixed(2)}°E';
@@ -135,10 +129,8 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     final controller = widget.controller;
     final isRecording = controller.isRecording;
     final isPaused = controller.isPaused;
-    final isOnTracks = widget.currentTab == AppTab.tracks;
     final isOnMap = widget.currentTab == AppTab.map;
 
-    final showIdleButtons = !isRecording && isOnTracks && !widget.isHidden;
     final showPill = isRecording && !widget.isHidden;
     final isExpanded = isRecording && widget.isExpanded;
     final isMini = isRecording && isOnMap && !isExpanded;
@@ -190,106 +182,22 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     final double timerHeight = isExpanded ? 38.0 : pillHeight;
     final double timerFontSize = isExpanded ? 28.0 : (isMini ? 16.0 : 17.0);
 
-    return Stack(
-      alignment: Alignment.bottomCenter,
-      clipBehavior: Clip.none,
-      children: <Widget>[
-        // Couche 1 : Boutons au repos ("Activité" + "+" GPX) — apparaissent depuis le bas scale 0 -> 1
-        IgnorePointer(
-          ignoring: !showIdleButtons,
-          child: AnimatedSlide(
-            offset: showIdleButtons ? Offset.zero : const Offset(0, 0.55),
-            duration: _appearDuration,
+    return IgnorePointer(
+      ignoring: !showPill,
+      child: AnimatedSlide(
+        offset: showPill ? Offset.zero : const Offset(0, 0.55),
+        duration: _appearDuration,
+        curve: _morphCurve,
+        child: AnimatedScale(
+          scale: showPill ? 1.0 : 0.0,
+          alignment: Alignment.bottomCenter,
+          duration: _appearDuration,
+          curve: _morphCurve,
+          child: AnimatedOpacity(
+            opacity: showPill ? 1.0 : 0.0,
+            duration: const Duration(milliseconds: 420),
             curve: _morphCurve,
-            child: AnimatedScale(
-              scale: showIdleButtons ? 1.0 : 0.0,
-              alignment: Alignment.bottomCenter,
-              duration: _appearDuration,
-              curve: _morphCurve,
-              child: AnimatedOpacity(
-                opacity: showIdleButtons ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 420),
-                curve: _morphCurve,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    GestureDetector(
-                      onTap: widget.onStartActivity,
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        height: 56,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        decoration: BoxDecoration(
-                          color: AppColors.deepMidnightBlue,
-                          borderRadius: BorderRadius.circular(
-                            AppDimensions.pillRadius,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              Icons.play_arrow_rounded,
-                              color: AppColors.pureWhite,
-                              size: 24,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              'Activité',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.pureWhite,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: widget.onImportGpx,
-                      behavior: HitTestBehavior.opaque,
-                      child: FrostedGlassSurface(
-                        borderRadius: BorderRadius.circular(
-                          AppDimensions.pillRadius,
-                        ),
-                        topAlpha: 0x9E,
-                        bottomAlpha: 0x7A,
-                        child: const SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: Icon(
-                            Icons.add_rounded,
-                            color: AppColors.deepMidnightBlue,
-                            size: 26,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        // Couche 2 : Pilule d'activité — se ferme toujours en scale 0 vers le bas
-        IgnorePointer(
-          ignoring: !showPill,
-          child: AnimatedSlide(
-            offset: showPill ? Offset.zero : const Offset(0, 0.55),
-            duration: _appearDuration,
-            curve: _morphCurve,
-            child: AnimatedScale(
-              scale: showPill ? 1.0 : 0.0,
-              alignment: Alignment.bottomCenter,
-              duration: _appearDuration,
-              curve: _morphCurve,
-              child: AnimatedOpacity(
-                opacity: showPill ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 420),
-                curve: _morphCurve,
-                child: GestureDetector(
+            child: GestureDetector(
                   onTap: _toggleExpanded,
                   behavior: HitTestBehavior.opaque,
                   child: TweenAnimationBuilder<double>(
@@ -567,8 +475,6 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
               ),
             ),
           ),
-        ),
-      ],
     );
   }
 

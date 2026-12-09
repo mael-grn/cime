@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:cime/core/theme/app_animations.dart';
 
 /// Anime de façon fluide (fly-to) le déplacement et le zoom de la caméra FlutterMap.
 final class MapCameraAnimator {
@@ -10,7 +11,7 @@ final class MapCameraAnimator {
   })  : _vsync = vsync,
         _mapController = mapController;
 
-  static const Curve _curve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _curve = AppAnimations.appleCurve;
 
   final TickerProvider _vsync;
   final MapController _mapController;

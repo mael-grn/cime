@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cime/controllers/map_state_controller.dart';
+import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/elevation_point.dart';
 
 void main() {
   group('MapStateController', () {
-    test('gère les couches de base, pentes et mode hors-ligne', () {
+    test('gère les couches de base et les pentes', () {
       final controller = MapStateController();
 
       expect(controller.baseLayer, LayerType.planIgn);
@@ -18,9 +19,6 @@ void main() {
 
       controller.setSlopesOpacity(1.5);
       expect(controller.slopesLayer.opacity, 1.0);
-
-      controller.setOfflineOnly(true);
-      expect(controller.offlineOnly, isTrue);
 
       controller.dispose();
     });
@@ -40,6 +38,13 @@ void main() {
       expect(notifications, 2);
 
       controller.dispose();
+    });
+
+    test('IgnConfig.isInFrance détecte correctement les coordonnées en France et hors limites', () {
+      expect(IgnConfig.isInFrance(IgnConfig.defaultLat, IgnConfig.defaultLng), isTrue);
+      expect(IgnConfig.isInFrance(42.0, 9.0), isTrue); // Corse
+      expect(IgnConfig.isInFrance(37.422, -122.084), isFalse); // Californie
+      expect(IgnConfig.isInFrance(52.52, 13.405), isFalse); // Berlin
     });
   });
 }

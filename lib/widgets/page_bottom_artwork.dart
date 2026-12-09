@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 
 /// Bandeau visuel PNG de bas de page (collé bord à bord entre les pages pendant le glissé).
 /// Applique un léger décalage vertical décalé + flou progressif sans aucun voile sur la transparence.
@@ -75,7 +76,7 @@ final class _PageBottomArtworkState extends State<PageBottomArtwork>
           final delayedT = const Interval(
             0.08,
             1.0,
-            curve: Cubic(0.22, 1.0, 0.36, 1.0),
+            curve: AppAnimations.appleCurve,
           ).transform(_controller.value);
 
           // Décalage vertical décalé (dx = 0 pour garder les images collées bord à bord)

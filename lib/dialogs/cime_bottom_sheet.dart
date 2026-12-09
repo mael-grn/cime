@@ -1,35 +1,53 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/morph_sheet_render_widget.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// Composant unique pour toutes les popups ancrées en bas de Cîme :
 /// - Arrière-plan très légèrement flouté + bruit fin
-/// - Glissement fluide depuis le bas avec léger scaling, sans poignée,
-///   avec petite marge latérale/basse et coins inférieurs concentriques.
+/// - Ouverture classique (glissement depuis le bas) OU morphisme ultra-fluide
+///   depuis un bouton source ([morphFromRect] + [morphOriginIcon]).
 abstract final class CimeBottomSheet {
+  /// Récupère le rectangle global d'un widget identifié par [key] pour lancer
+  /// une ouverture en morphisme directement depuis ce bouton.
+  static Rect? rectFromKey(GlobalKey key) {
+    final renderObject = key.currentContext?.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+  }
+
   static Future<T?> show<T>(
     BuildContext context, {
     required WidgetBuilder builder,
     bool barrierDismissible = true,
+    Rect? morphFromRect,
+    IconData? morphOriginIcon,
   }) {
     NoiseTextureCache.load();
-    return showGeneralDialog<T>(
-      context: context,
-      barrierDismissible: barrierDismissible,
-      barrierLabel: 'Fermer',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 540),
-      pageBuilder: (dialogContext, _, _) => builder(dialogContext),
-      transitionBuilder: (dialogContext, animation, _, child) {
-        return _AnimatedBottomPopup(
-          animation: animation,
-          barrierDismissible: barrierDismissible,
-          child: child,
-        );
-      },
+    final isMorph = morphFromRect != null;
+    return Navigator.of(context, rootNavigator: true).push<T>(
+      PageRouteBuilder<T>(
+        opaque: false,
+        barrierDismissible: barrierDismissible,
+        barrierLabel: 'Fermer',
+        barrierColor: Colors.transparent,
+        transitionDuration: Duration(milliseconds: isMorph ? 460 : 440),
+        reverseTransitionDuration: Duration(milliseconds: isMorph ? 340 : 280),
+        pageBuilder: (dialogContext, _, _) => builder(dialogContext),
+        transitionsBuilder: (dialogContext, animation, _, child) {
+          return _AnimatedBottomPopup(
+            animation: animation,
+            barrierDismissible: barrierDismissible,
+            morphFromRect: morphFromRect,
+            morphOriginIcon: morphOriginIcon,
+            child: child,
+          );
+        },
+      ),
     );
   }
 }
@@ -38,57 +56,51 @@ final class _AnimatedBottomPopup extends StatelessWidget {
   const _AnimatedBottomPopup({
     required this.animation,
     required this.barrierDismissible,
+    required this.morphFromRect,
+    required this.morphOriginIcon,
     required this.child,
   });
 
   final Animation<double> animation;
   final bool barrierDismissible;
+  final Rect? morphFromRect;
+  final IconData? morphOriginIcon;
   final Widget child;
-
-  static const Curve _openCurve = Cubic(0.24, 0.88, 0.28, 1.0);
-  static const Curve _closeCurve = Cubic(0.45, 0.0, 0.80, 0.25);
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: _openCurve,
-      reverseCurve: _closeCurve,
-    );
+    final sourceRect = morphFromRect;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final bottomMargin = bottomInset + 12.0;
     // Rayon concentrique adapté aux coins arrondis d'un écran de smartphone moderne
     final bottomCornerRadius = bottomInset > 0 ? 36.0 : 28.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final destWidth = (screenWidth - 24.0).clamp(0.0, double.infinity);
+
+    final Widget wrappedContent = RepaintBoundary(
+      child: MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: Material(
+          color: Colors.transparent,
+          child: child,
+        ),
+      ),
+    );
 
     return AnimatedBuilder(
-      animation: curved,
+      animation: animation,
       builder: (context, sheetContent) {
-        final t = curved.value.clamp(0.0, 1.0);
+        final rawT = animation.value.clamp(0.0, 1.0);
+        final isReversing = animation.status == AnimationStatus.reverse;
+        final t = (isReversing
+                ? AppAnimations.appleReverseCurve.transform(rawT)
+                : AppAnimations.appleCurve.transform(rawT))
+            .clamp(0.0, 1.0);
         final backdropBlur = t * 3.5;
-        final scale = ui.lerpDouble(0.88, 1.0, t) ?? 1.0;
-
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final Widget sheet = Padding(
-          padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF131C2E) : AppColors.snowWhite,
-              borderRadius: BorderRadius.vertical(
-                top: const Radius.circular(AppDimensions.sheetTopRadius),
-                bottom: Radius.circular(bottomCornerRadius),
-              ),
-            ),
-            child: MediaQuery.removePadding(
-              context: context,
-              removeBottom: true,
-              child: Material(
-                color: Colors.transparent,
-                child: sheetContent,
-              ),
-            ),
-          ),
-        );
+        final surfaceColor =
+            isDark ? const Color(0xFF131C2E) : AppColors.snowWhite;
 
         return Stack(
           children: <Widget>[
@@ -99,42 +111,74 @@ final class _AnimatedBottomPopup extends StatelessWidget {
                     ? () => Navigator.of(context).maybePop()
                     : null,
                 behavior: HitTestBehavior.opaque,
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: backdropBlur,
-                    sigmaY: backdropBlur,
-                  ),
-                  child: CustomPaint(
-                    painter: _BackdropNoisePainter(
-                      image: NoiseTextureCache.cached,
-                      opacity: t * 0.045,
-                    ),
-                    child: ColoredBox(
-                      color: Color.fromARGB((t * 42).round(), 7, 11, 18),
+                child: backdropBlur > 0.05
+                    ? BackdropFilter(
+                        filter: ui.ImageFilter.blur(
+                          sigmaX: backdropBlur,
+                          sigmaY: backdropBlur,
+                        ),
+                        child: CustomPaint(
+                          painter: _BackdropNoisePainter(
+                            image: NoiseTextureCache.cached,
+                            opacity: t * 0.045,
+                          ),
+                          child: ColoredBox(
+                            color: Color.fromARGB((t * 42).round(), 7, 11, 18),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.expand(),
+              ),
+            ),
+            if (sourceRect != null)
+              Positioned.fill(
+                child: MorphSheetRenderWidget(
+                  progress: t,
+                  sourceRect: sourceRect,
+                  destWidth: destWidth,
+                  bottomMargin: bottomMargin,
+                  topCornerRadius: AppDimensions.sheetTopRadius,
+                  bottomCornerRadius: bottomCornerRadius,
+                  surfaceColor: surfaceColor,
+                  originIcon: morphOriginIcon,
+                  originIconColor: AppColors.inkBlack,
+                  child: sheetContent,
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionalTranslation(
+                  translation: Offset(0, 1.0 - t),
+                  child: Transform.scale(
+                    scale: ui.lerpDouble(0.88, 1.0, t) ?? 1.0,
+                    alignment: Alignment.bottomCenter,
+                    child: Opacity(
+                      opacity: t,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
+                        child: Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: surfaceColor,
+                            borderRadius: BorderRadius.vertical(
+                              top: const Radius.circular(
+                                AppDimensions.sheetTopRadius,
+                              ),
+                              bottom: Radius.circular(bottomCornerRadius),
+                            ),
+                          ),
+                          child: sheetContent,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            // Glissement propre depuis le bas + léger scaling
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionalTranslation(
-                translation: Offset(0, 1.0 - t),
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.bottomCenter,
-                  child: Opacity(
-                    opacity: t,
-                    child: sheet,
-                  ),
-                ),
-              ),
-            ),
           ],
         );
       },
-      child: child,
+      child: wrappedContent,
     );
   }
 }

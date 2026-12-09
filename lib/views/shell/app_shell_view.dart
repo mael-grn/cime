@@ -4,8 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
+import 'package:cime/dialogs/layer_selector_sheet.dart';
+import 'package:cime/dialogs/save_point_dialog.dart';
+import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
@@ -22,10 +27,12 @@ final class AppShellView extends StatefulWidget {
 
 final class _AppShellViewState extends State<AppShellView> {
   static const Duration _transitionDuration = Duration(milliseconds: 360);
-  static const Curve _transitionCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve _transitionCurve = AppAnimations.appleCurve;
 
   final PageStorageBucket _bucket = PageStorageBucket();
+  final GlobalKey _trailingButtonKey = GlobalKey();
   bool _isActivityExpanded = false;
+  bool _isMorphPopupOpen = false;
 
   static const List<Widget> _pages = <Widget>[
     MapView(key: ValueKey<AppTab>(AppTab.map)),
@@ -70,6 +77,70 @@ final class _AppShellViewState extends State<AppShellView> {
     }
   }
 
+  Future<void> _openLayersPopup(BuildContext context) async {
+    final scope = AppScope.of(context);
+    final rect = CimeBottomSheet.rectFromKey(_trailingButtonKey);
+    setState(() => _isMorphPopupOpen = true);
+    try {
+      await LayerSelectorSheet.show(
+        context,
+        mapController: scope.mapController,
+        snowController: scope.snowController,
+        onToggleSnow: () {
+          scope.snowController.toggleVisibility(
+            lat: scope.mapController.cameraLat,
+            lng: scope.mapController.cameraLng,
+          );
+        },
+        morphFromRect: rect,
+      );
+    } finally {
+      if (mounted) setState(() => _isMorphPopupOpen = false);
+    }
+  }
+
+  Future<void> _openTracksAddPopup(BuildContext context) async {
+    final rect = CimeBottomSheet.rectFromKey(_trailingButtonKey);
+    setState(() => _isMorphPopupOpen = true);
+    TracksAddAction? action;
+    try {
+      action = await TracksAddDialog.show(
+        context,
+        morphFromRect: rect,
+      );
+    } finally {
+      if (mounted) setState(() => _isMorphPopupOpen = false);
+    }
+    if (!context.mounted || action == null) return;
+    switch (action) {
+      case TracksAddAction.startActivity:
+        await _startActivity(context);
+      case TracksAddAction.addPoint:
+        await _savePoint(context);
+      case TracksAddAction.importGpx:
+        await _importGpx(context);
+    }
+  }
+
+  Future<void> _savePoint(BuildContext context) async {
+    final scope = AppScope.of(context);
+    final pos = scope.mapController.currentPosition;
+    final initialLat = pos?.lat ?? scope.mapController.cameraLat;
+    final initialLng = pos?.lng ?? scope.mapController.cameraLng;
+
+    final draft = await SavePointDialog.show(
+      context,
+      initialLat: initialLat,
+      initialLng: initialLng,
+    );
+    if (draft == null || !context.mounted) return;
+    scope.trackController.addPoint(
+      name: draft.name,
+      lat: draft.lat,
+      lng: draft.lng,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
@@ -87,10 +158,28 @@ final class _AppShellViewState extends State<AppShellView> {
           builder: (context, _) {
             final activeIndex = nav.currentIndex;
             final isOnMap = nav.currentTab == AppTab.map;
+            final isOnTracks = nav.currentTab == AppTab.tracks;
+            final PillNavAction? trailingAction;
+            if (isOnMap && !nav.isDownloadMode) {
+              trailingAction = PillNavAction(
+                icon: Icons.layers_rounded,
+                buttonKey: _trailingButtonKey,
+                onTap: () => _openLayersPopup(context),
+              );
+            } else if (isOnTracks && !trackController.isRecording) {
+              trailingAction = PillNavAction(
+                icon: Icons.add_rounded,
+                buttonKey: _trailingButtonKey,
+                onTap: () => _openTracksAddPopup(context),
+              );
+            } else {
+              trailingAction = null;
+            }
+            final hideNavBar = nav.isSearchActive;
             final activityExpanded =
                 trackController.isRecording && _isActivityExpanded;
             final activityBottomPadding = isOnMap
-                ? (nav.isMapInteracting ? 72.0 : 178.0)
+                ? (nav.isMapInteracting ? 72.0 : 84.0)
                 : 84.0;
 
             return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -131,14 +220,12 @@ final class _AppShellViewState extends State<AppShellView> {
                           controller: trackController,
                           currentTab: nav.currentTab,
                           isExpanded: activityExpanded,
-                          isHidden: nav.isSearchActive,
+                          isHidden: nav.isSearchActive || _isMorphPopupOpen,
                           onExpandedChanged: (expanded) {
                             if (mounted) {
                               setState(() => _isActivityExpanded = expanded);
                             }
                           },
-                          onStartActivity: () => _startActivity(context),
-                          onImportGpx: () => _importGpx(context),
                         ),
                       ),
                     ),
@@ -146,9 +233,9 @@ final class _AppShellViewState extends State<AppShellView> {
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: IgnorePointer(
-                      ignoring: nav.isSearchActive,
+                      ignoring: hideNavBar,
                       child: AnimatedOpacity(
-                        opacity: nav.isSearchActive ? 0.0 : 1.0,
+                        opacity: hideNavBar ? 0.0 : 1.0,
                         duration: _transitionDuration,
                         curve: _transitionCurve,
                         child: AnimatedSlide(
@@ -161,6 +248,7 @@ final class _AppShellViewState extends State<AppShellView> {
                             currentTab: nav.currentTab,
                             isCompact: isOnMap && nav.isMapInteracting,
                             onSelect: nav.selectTab,
+                            trailingAction: trailingAction,
                           ),
                         ),
                       ),

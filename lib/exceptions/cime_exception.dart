@@ -34,3 +34,7 @@ final class StorageException extends CimeException {
 final class GpsPermissionException extends CimeException {
   const GpsPermissionException(super.message, [super.cause]);
 }
+
+final class WeatherFetchException extends CimeException {
+  const WeatherFetchException(super.message, [super.cause]);
+}

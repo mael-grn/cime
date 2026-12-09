@@ -30,9 +30,11 @@ final class DeleteTrackDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = track.massif.isNotEmpty ? track.massif : track.name;
-    final title = track.isActivity
-        ? 'Supprimer cette activité ?'
-        : 'Supprimer cette trace ?';
+    final title = track.isPoint
+        ? 'Supprimer ce point ?'
+        : track.isActivity
+            ? 'Supprimer cette activité ?'
+            : 'Supprimer cette trace ?';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(

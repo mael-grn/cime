@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/models/track.dart';
@@ -63,7 +64,17 @@ final class MorphingStatsPill extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        if (formattedDuration != null) ...<Widget>[
+                        if (track.isPoint)
+                          const Text(
+                            'Point',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.deepMidnightBlue,
+                            ),
+                          )
+                        else if (formattedDuration != null) ...<Widget>[
                           Text(
                             formattedDuration ?? '',
                             maxLines: 1,
@@ -121,10 +132,12 @@ final class MorphingStatsPill extends StatelessWidget {
                         horizontal: 14,
                         vertical: 12,
                       ),
-                      child: _ExpandedPillGrid(
-                        track: track,
-                        formattedDuration: formattedDuration,
-                      ),
+                      child: track.isPoint
+                          ? _PointCoordinatesInfo(track: track)
+                          : _ExpandedPillGrid(
+                              track: track,
+                              formattedDuration: formattedDuration,
+                            ),
                     ),
                   ),
                 ),
@@ -132,6 +145,57 @@ final class MorphingStatsPill extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+final class _PointCoordinatesInfo extends StatelessWidget {
+  const _PointCoordinatesInfo({required this.track});
+
+  final Track track;
+
+  static String _formatLat(double lat) {
+    final hemi = lat >= 0 ? 'N' : 'S';
+    return '${lat.abs().toStringAsFixed(4)}° $hemi';
+  }
+
+  static String _formatLng(double lng) {
+    final hemi = lng >= 0 ? 'E' : 'O';
+    return '${lng.abs().toStringAsFixed(4)}° $hemi';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final point = track.points.firstOrNull;
+    final coords = point != null
+        ? '${_formatLat(point.lat)},  ${_formatLng(point.lng)}'
+        : '—';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const Text(
+          'COORDONNÉES',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.7,
+            color: AppColors.neutralGray,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          coords,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+            color: AppColors.deepMidnightBlue,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -300,7 +364,7 @@ final class TrackCardActionsRow extends StatelessWidget {
               children: <Widget>[
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 220),
-                  curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                  curve: AppAnimations.appleCurve,
                   width: 24,
                   height: 24,
                   alignment: Alignment.center,

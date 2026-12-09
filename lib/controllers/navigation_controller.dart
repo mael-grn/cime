@@ -17,12 +17,14 @@ final class NavigationController extends ChangeNotifier {
   int _direction = 1;
   bool _isMapInteracting = false;
   bool _isSearchActive = false;
+  bool _isDownloadMode = false;
 
   AppTab get currentTab => _currentTab;
   int get currentIndex => _currentTab.index;
   int get direction => _direction;
   bool get isMapInteracting => _isMapInteracting;
   bool get isSearchActive => _isSearchActive;
+  bool get isDownloadMode => _isDownloadMode;
 
   void selectTab(AppTab tab) {
     if (_currentTab == tab) return;
@@ -44,6 +46,12 @@ final class NavigationController extends ChangeNotifier {
   void setSearchActive(bool active) {
     if (_isSearchActive == active) return;
     _isSearchActive = active;
+    notifyListeners();
+  }
+
+  void setDownloadMode(bool active) {
+    if (_isDownloadMode == active) return;
+    _isDownloadMode = active;
     notifyListeners();
   }
 }

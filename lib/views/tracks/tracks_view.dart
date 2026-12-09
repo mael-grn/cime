@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/delete_track_dialog.dart';
@@ -108,7 +109,7 @@ final class _TracksViewState extends State<TracksView> {
   Widget _buildRemovedItem(Track track, Animation<double> animation) {
     final curved = CurvedAnimation(
       parent: animation,
-      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+      curve: AppAnimations.appleCurve,
     );
     return SizeTransition(
       sizeFactor: curved,
@@ -176,7 +177,7 @@ final class _TracksViewState extends State<TracksView> {
                           final track = _items[index];
                           final curved = CurvedAnimation(
                             parent: animation,
-                            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                            curve: AppAnimations.appleCurve,
                           );
                           return SizeTransition(
                             sizeFactor: curved,
@@ -227,7 +228,7 @@ final class _TracksViewState extends State<TracksView> {
                         child: AnimatedOpacity(
                           opacity: _items.isEmpty ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 320),
-                          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                          curve: AppAnimations.appleCurve,
                           child: Center(
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(36, 0, 36, 150),

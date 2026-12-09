@@ -189,6 +189,27 @@ final class TrackController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sauvegarde un point géographique dans la liste des traces.
+  Track addPoint({
+    required String name,
+    required double lat,
+    required double lng,
+  }) {
+    final trimmed = name.trim();
+    final label = trimmed.isNotEmpty ? trimmed : 'Point';
+    final pointTrack = Track(
+      id: 'pt_${DateTime.now().millisecondsSinceEpoch}',
+      name: label,
+      massif: label,
+      points: <ElevationPoint>[ElevationPoint(lat: lat, lng: lng)],
+      createdAt: DateTime.now(),
+      isPoint: true,
+    );
+    _tracks.insert(0, pointTrack);
+    notifyListeners();
+    return pointTrack;
+  }
+
   /// Restaure les traces/activités d'une sauvegarde en évitant les doublons.
   int restoreTracks(List<Track> imported) {
     final existingIds = _tracks.map((t) => t.id).toSet();

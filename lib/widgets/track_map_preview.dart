@@ -40,7 +40,6 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
         layer: LayerType.planIgn,
         cacheService: scope.tileCacheService,
         httpClient: scope.httpTileClient,
-        offlineOnly: scope.mapController.offlineOnly,
       );
     }
   }
