@@ -112,15 +112,16 @@ export function ListItem({
             }
           : undefined
       }
-      initial={{ borderRadius: 9999 }}
+      initial={{ borderRadius: 100 }}
       animate={{
-        borderRadius: 9999,
+        borderRadius: 100,
         scale: 1,
       }}
       whileHover={
         isInteractive
           ? {
-              borderRadius: 16,
+              borderRadius: 100,
+          scale: 1.01
             }
           : undefined
       }
@@ -133,7 +134,7 @@ export function ListItem({
           : undefined
       }
       transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-      className={`w-full p-3.5 flex items-center justify-between text-left outline-none select-none bg-surface ring-1 ring-inset ring-trait/60 hover:ring-trait ${
+      className={`w-full p-3.5 flex items-center justify-between text-left outline-none select-none bg-surface ${
         isInteractive ? 'cursor-pointer' : 'cursor-default'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : ''} ${className}`}
     >

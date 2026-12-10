@@ -126,13 +126,13 @@ export function EntityCard({
       aria-label={ariaLabel || title}
       onClick={onClick}
       onKeyDown={handleKeyDown}
-      whileHover={isInteractive ? { y: -3 } : undefined}
+      whileHover={isInteractive ? { borderRadius: "28px", scale: 1.03 } : undefined}
       whileTap={isInteractive ? { scale: 0.99 } : undefined}
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.96 }}
       transition={{ type: 'spring', stiffness: 350, damping: 25 }}
-      className={`p-5 rounded-xl bg-surface flex flex-col gap-4 relative overflow-hidden outline-none ring-1 ring-inset ring-trait/60 hover:ring-trait ${
+      className={`p-5 rounded-[100px]  ring-1 ring-inset ring-trait/60 hover:ring-trait bg-surface flex flex-col gap-4 relative overflow-hidden outline-none ${
         isInteractive ? 'cursor-pointer' : ''
       } ${className}`}
     >

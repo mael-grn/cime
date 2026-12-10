@@ -10,6 +10,7 @@ import { forme, type NomForme } from '@/utils/formes';
 import { userService, type RoleDTO } from '@/services/UserService';
 import { notify } from '@/components/ui/NotificationToast';
 import type { UserDTO } from '@/models/User';
+import Toggle from "@/components/ui/Toggle";
 
 export interface MemberDrawerProps {
   isOpen: boolean;
@@ -129,11 +130,20 @@ export function MemberDrawer({
       isOpen={isOpen}
       onClose={onClose}
       title="Fiche du membre"
-      subtitle={`${activeMember.firstName} ${activeMember.lastName}`}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+            Fermer
+          </Button>
+          <Button form="member-drawer-form" type="submit" variant="primary" isLoading={isSaving}>
+            Enregistrer
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
+      <form id="member-drawer-form" onSubmit={handleSubmit} className="flex flex-col gap-6">
         {/* Résumé de l'avatar avec forme M3 Expressive */}
-        <div className="flex items-center gap-4 p-4 rounded-xl bg-surface-2 border border-trait">
+        <div className="flex items-center justify-center gap-4 p-4 rounded-xl bg-surface-2">
           <div className="relative size-14 shrink-0 flex items-center justify-center">
             <svg
               viewBox="0 0 100 100"
@@ -152,10 +162,12 @@ export function MemberDrawer({
               {firstName} {lastName}
             </span>
             <span className="text-mini text-encre-2 truncate">{email}</span>
-            <div className="flex items-center gap-2 pt-1">
-              <Badge role={role} />
-              {isAdmin && <Badge label="Administrateur" isAdmin />}
-            </div>
+
+          </div>
+
+          <div className="flex ml-auto items-center gap-2 pt-1">
+            <Badge role={role} />
+            {isAdmin && <Badge label="Administrateur" isAdmin />}
           </div>
         </div>
 
@@ -179,21 +191,19 @@ export function MemberDrawer({
           htmlFor="member-isAdmin"
           className="flex items-start gap-3 p-4 rounded-champ bg-surface-2 border border-trait cursor-pointer select-none"
         >
-          <input
-            id="member-isAdmin"
-            aria-label="Droits d'administrateur"
-            type="checkbox"
-            checked={isAdmin}
-            onChange={(e) => setIsAdmin(e.target.checked)}
-            disabled={isSaving}
-            className="size-5 mt-0.5 rounded-s accent-primaire cursor-pointer"
-          />
+
           <div className="flex flex-col">
             <span className="text-bouton font-bold text-encre">Droits d'administrateur</span>
             <span className="text-mini text-encre-2">
               Confère les droits de modification et d'administration globale, indépendamment du rôle métier.
             </span>
           </div>
+
+          <div className={"ml-auto h-full flex items-center justify-center"}>
+            <Toggle enabled={isAdmin} loading={isSaving} onClickAction={() => setIsAdmin(!isAdmin)}/>
+
+          </div>
+
         </label>
 
         <div className="grid grid-cols-2 gap-3">
@@ -240,15 +250,6 @@ export function MemberDrawer({
             minLength={6}
             helperText="Si renseigné, le compte sera déverrouillé et le mot de passe immédiatement actualisé (haché avec bcrypt)."
           />
-        </div>
-
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-trait">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
-            Fermer
-          </Button>
-          <Button type="submit" variant="primary" isLoading={isSaving}>
-            Enregistrer
-          </Button>
         </div>
       </form>
     </RightDrawer>

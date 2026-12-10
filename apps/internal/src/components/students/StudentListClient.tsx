@@ -119,8 +119,8 @@ export function StudentListClient({ initialStudents = [] }: StudentListClientPro
                 title={student.fullName}
                 initials={student.initials}
                 avatarShape="cookie9"
-                avatarTonFill="fill-menthe"
-                avatarTonEncre="text-sur-menthe"
+                avatarTonFill="fill-accent"
+                avatarTonEncre="text-sur-accent"
                 ariaLabel={`Dossier élève de ${student.fullName}`}
                 onClick={() => handleStudentClick(student.id)}
                 subtitle={

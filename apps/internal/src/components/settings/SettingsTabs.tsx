@@ -29,7 +29,7 @@ export function SettingsTabs({ activeTab, onTabChange, isAdmin = false }: Settin
     <div
       role="tablist"
       aria-label="Sections des paramètres"
-      className="relative inline-flex p-1 rounded-full bg-surface-2 gap-1 border border-trait"
+      className="relative inline-flex p-1 rounded-full bg-surface gap-1 border border-trait"
     >
       {visibleTabs.map((tab) => {
         const isActive = activeTab === tab.id;

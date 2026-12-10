@@ -16,6 +16,7 @@ import { forme, type NomForme } from '@/utils/formes';
 import { useAnimationConfig } from '@/components/animations/AnimationProvider';
 import { notify } from '@/components/ui/NotificationToast';
 import { Sun, Moon, Laptop, Check } from 'lucide-react';
+import Toggle from "@/components/ui/Toggle";
 
 interface ThemeOption {
   id: ThemeMode;
@@ -265,34 +266,7 @@ export function ApplicationSettings() {
           </div>
 
           {/* Interrupteur animé par ressort Framer Motion */}
-          <motion.button
-            type="button"
-            role="switch"
-            aria-checked={animationsEnabled}
-            aria-label="Activer ou désactiver les animations"
-            onClick={handleToggleAnimations}
-            initial={{ borderRadius: 20 }}
-            animate={{ borderRadius: 20 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className={`relative w-14 h-8 p-1 cursor-pointer outline-none ${
-              animationsEnabled ? 'bg-primaire' : 'bg-surface ring-2 ring-inset ring-trait'
-            }`}
-          >
-            <motion.div
-              layout
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-              initial={{ borderRadius: 16 }}
-              animate={{
-                x: animationsEnabled ? 24 : 0,
-                borderRadius: animationsEnabled ? 16 : 8,
-              }}
-              className={`size-6 ${
-                animationsEnabled ? 'bg-sur-primaire' : 'bg-encre-2'
-              }`}
-            />
-          </motion.button>
+          <Toggle enabled={animationsEnabled} onClickAction={handleToggleAnimations}/>
         </div>
       </Card>
     </div>
