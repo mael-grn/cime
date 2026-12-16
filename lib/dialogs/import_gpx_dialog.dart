@@ -1,8 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Popup ancrée en bas informant l'utilisateur qu'il va sélectionner un fichier
 /// GPX depuis son appareil avant d'ouvrir le sélecteur de fichiers.
@@ -20,6 +21,9 @@ final class ImportGpxDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppColors.primaryText(isDark);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimensions.screenMargin,
@@ -30,19 +34,19 @@ final class ImportGpxDialog extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          const Icon(
+          Icon(
             Icons.upload_file_rounded,
             size: 28,
-            color: AppColors.deepMidnightBlue,
+            color: titleColor,
           ),
           const SizedBox(height: 10),
-          const Text(
+          Text(
             'Importer un GPX',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: AppColors.deepMidnightBlue,
+              color: titleColor,
             ),
           ),
           const SizedBox(height: 6),
@@ -59,40 +63,26 @@ final class ImportGpxDialog extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: SizedBox(
+                child: CimePillButton(
+                  variant: CimeButtonVariant.secondary,
                   height: 50,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE6ECF5),
-                      foregroundColor: AppColors.deepMidnightBlue,
-                      shape: const StadiumBorder(),
-                      elevation: 0,
-                    ),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.of(context).pop(false);
-                    },
-                    child: const Text('Annuler'),
-                  ),
+                  onPressed: () {
+                    CimeHaptics.selection();
+                    Navigator.of(context).pop(false);
+                  },
+                  child: const Text('Annuler'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: SizedBox(
+                child: CimePillButton(
+                  variant: CimeButtonVariant.primary,
                   height: 50,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.deepMidnightBlue,
-                      foregroundColor: AppColors.pureWhite,
-                      shape: const StadiumBorder(),
-                      elevation: 0,
-                    ),
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      Navigator.of(context).pop(true);
-                    },
-                    child: const Text('Sélectionner'),
-                  ),
+                  onPressed: () {
+                    CimeHaptics.medium();
+                    Navigator.of(context).pop(true);
+                  },
+                  child: const Text('Sélectionner'),
                 ),
               ),
             ],

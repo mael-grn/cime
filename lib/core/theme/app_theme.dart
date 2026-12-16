@@ -8,8 +8,9 @@ abstract final class AppTheme {
   static ThemeData get light => ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
+        fontFamily: AppTypography.fontFamily,
         scaffoldBackgroundColor: AppColors.obsidianBlack,
-        colorScheme: const ColorScheme.light(
+        colorScheme: ColorScheme.light(
           primary: AppColors.electricCobalt,
           surface: AppColors.pureWhite,
           onSurface: AppColors.inkBlack,
@@ -21,6 +22,7 @@ abstract final class AppTheme {
           foregroundColor: AppColors.pureWhite,
           centerTitle: false,
         ),
+        splashFactory: NoSplash.splashFactory,
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             elevation: 0,
@@ -30,6 +32,20 @@ abstract final class AppTheme {
             minimumSize: const Size.fromHeight(AppDimensions.buttonHeight),
             shape: const StadiumBorder(),
             textStyle: AppTypography.pillButton,
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
           ),
         ),
         dividerTheme: const DividerThemeData(
@@ -42,10 +58,11 @@ abstract final class AppTheme {
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0A0F1A),
-        colorScheme: const ColorScheme.dark(
-          primary: AppColors.electricCobalt,
-          surface: Color(0xFF131C2E),
+        fontFamily: AppTypography.fontFamily,
+        scaffoldBackgroundColor: AppColors.darkBackground,
+        colorScheme: ColorScheme.dark(
+          primary: AppColors.darkAccentBlue,
+          surface: AppColors.darkSurface,
           onSurface: AppColors.snowWhite,
         ),
         appBarTheme: const AppBarTheme(
@@ -55,15 +72,30 @@ abstract final class AppTheme {
           foregroundColor: AppColors.snowWhite,
           centerTitle: false,
         ),
+        splashFactory: NoSplash.splashFactory,
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             elevation: 0,
             shadowColor: Colors.transparent,
-            backgroundColor: AppColors.electricCobalt,
+            backgroundColor: AppColors.darkAccentBlue,
             foregroundColor: AppColors.pureWhite,
             minimumSize: const Size.fromHeight(AppDimensions.buttonHeight),
             shape: const StadiumBorder(),
             textStyle: AppTypography.pillButton,
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
+          ),
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            animationDuration: Duration.zero,
+            overlayColor: const Color(0x33000000),
           ),
         ),
         dividerTheme: const DividerThemeData(

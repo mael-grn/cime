@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:isolate';
 import 'dart:typed_data';
+import 'package:cime/utils/avalanche_risk_utils.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
 
 final class _WorkerRequest {
@@ -9,6 +10,13 @@ final class _WorkerRequest {
 
   final int id;
   final SnowTileRenderInput input;
+}
+
+final class _RiskWorkerRequest {
+  const _RiskWorkerRequest(this.id, this.input);
+
+  final int id;
+  final RiskTileRenderInput input;
 }
 
 final class _WorkerResponse {
@@ -97,6 +105,20 @@ final class SnowRenderWorker {
     return completer.future;
   }
 
+  /// Rend une tuile Terrarium PNG -> Zones à risque RGBA sur l'Isolate persistant unique.
+  Future<Uint8List> renderRiskInIsolate(RiskTileRenderInput input) async {
+    await _ensureStarted();
+    final port = _sendPort;
+    if (port == null) {
+      return AvalancheRiskUtils.renderRiskTileFromTerrariumPng(input);
+    }
+    final id = _nextId++;
+    final completer = Completer<Uint8List>();
+    _pending[id] = completer;
+    port.send(_RiskWorkerRequest(id, input));
+    return completer.future;
+  }
+
   void _pumpQueue() {
     if (_pumping) return;
     _pumping = true;
@@ -159,6 +181,16 @@ final class SnowRenderWorker {
     workerReceive.listen((Object? message) {
       if (message is _WorkerRequest) {
         final rgba = DemTerrainUtils.renderSnowTileFromTerrariumPng(
+          message.input,
+        );
+        mainPort.send(
+          _WorkerResponse(
+            message.id,
+            TransferableTypedData.fromList(<TypedData>[rgba]),
+          ),
+        );
+      } else if (message is _RiskWorkerRequest) {
+        final rgba = AvalancheRiskUtils.renderRiskTileFromTerrariumPng(
           message.input,
         );
         mainPort.send(

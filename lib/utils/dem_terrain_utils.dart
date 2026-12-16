@@ -104,9 +104,15 @@ abstract final class DemTerrainUtils {
     final h = at(px, py + 1);
     final i = at(px + 1, py + 1);
 
-    final inv8Cell = 1.0 / (8.0 * cellSizeM);
-    final dzdx = ((c + 2.0 * f + i) - (a + 2.0 * d + g)) * inv8Cell;
-    final dzdy = ((g + 2.0 * h + i) - (a + 2.0 * b + c)) * inv8Cell;
+    // Différence finie unilatérale sur les bords de tuile (évite de diviser la pente par 2).
+    final invDx = (px == 0 || px == maxIdx)
+        ? 1.0 / (4.0 * cellSizeM)
+        : 1.0 / (8.0 * cellSizeM);
+    final invDy = (py == 0 || py == maxIdx)
+        ? 1.0 / (4.0 * cellSizeM)
+        : 1.0 / (8.0 * cellSizeM);
+    final dzdx = ((c + 2.0 * f + i) - (a + 2.0 * d + g)) * invDx;
+    final dzdy = ((g + 2.0 * h + i) - (a + 2.0 * b + c)) * invDy;
 
     final slopeDeg = math.atan(math.sqrt(dzdx * dzdx + dzdy * dzdy)) * _radToDeg;
     final aspectDeg = (math.atan2(-dzdx, dzdy) * _radToDeg + 360.0) % 360.0;
@@ -170,7 +176,10 @@ abstract final class DemTerrainUtils {
         final int b;
         final int a;
         if (isDepth) {
-          final c = SnowLookupTable.depthToRgba(profile.depthCm);
+          final c = SnowLookupTable.depthToRgba(
+            profile.depthCm,
+            minDepthCm: table.bareSnowThresholdCm,
+          );
           r = c.$1;
           g = c.$2;
           b = c.$3;

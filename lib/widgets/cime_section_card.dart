@@ -1,0 +1,30 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
+
+/// Conteneur global unifié pour toutes les sections et cartes de l'application
+/// (éléments du Carnet, sections des Réglages, etc.), strictement aligné sur
+/// le style des popups `CimeBottomSheet` (surface opaque bruitée, reflet bleu
+/// doux vers le bas, biseau lumineux intérieur et ombre ambiante).
+final class CimeSectionCard extends StatelessWidget {
+  const CimeSectionCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.borderRadius = 24.0,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    return FrostedGlassSurface(
+      borderRadius: BorderRadius.circular(borderRadius),
+      padding: padding,
+      blueSheen: true,
+      softSheen: true,
+      child: child,
+    );
+  }
+}

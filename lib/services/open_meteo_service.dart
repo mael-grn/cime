@@ -17,6 +17,7 @@ final class OpenMeteoService {
 
   final LocalDatabase _db;
   final http.Client _client;
+  final Map<String, DateTime> _lastFetchUtc = <String, DateTime>{};
 
   /// Charge l'historique horaire depuis le début de saison pour un secteur.
   /// En cas d'échec réseau ou mode hors-ligne, retourne les données locales en cache.
@@ -33,9 +34,10 @@ final class OpenMeteoService {
     final cached = await _loadCachedHours(sector.key, seasonStart);
     if (offlineOnly) return cached;
 
+    final lastFetched = _lastFetchUtc[sector.key];
     final isFresh = cached.isNotEmpty &&
-        reference.difference(cached.last.timeUtc) <
-            OpenMeteoConfig.cacheFreshness;
+        lastFetched != null &&
+        reference.difference(lastFetched).abs() < OpenMeteoConfig.cacheFreshness;
     if (isFresh) return cached;
 
     try {
@@ -49,6 +51,7 @@ final class OpenMeteoService {
       if (fetched.isNotEmpty) {
         await _saveHours(sector.key, fetched);
       }
+      _lastFetchUtc[sector.key] = reference;
       return _mergeSorted(cached, fetched);
     } catch (e) {
       if (cached.isNotEmpty) return cached;
@@ -87,7 +90,7 @@ final class OpenMeteoService {
       }
     }
 
-    // 2. Fenêtre récente + prévisions court terme (past_days=2, forecast_days=2).
+    // 2. Fenêtre récente + prévisions court terme (best_match : AROME en France + repli snow_depth).
     final forecastUri = Uri.parse(OpenMeteoConfig.forecastBaseUrl).replace(
       queryParameters: <String, String>{
         'latitude': lat.toStringAsFixed(4),
@@ -122,21 +125,23 @@ final class OpenMeteoService {
   }
 
   /// Récupère en un seul appel batch le profil vertical `snow_depth(z)` sur une grille 3×3
-  /// autour du secteur (modèle opérationnel ICON-D2 / ECMWF) pour recaler la simulation.
+  /// autour du secteur (modèle opérationnel ICON-D2 / ECMWF) avec persistance SQLite hors-ligne.
   Future<List<SnowAnchorPoint>> fetchSnowAnchors({
     required double lat,
     required double lng,
     bool offlineOnly = false,
   }) async {
-    if (offlineOnly) return const <SnowAnchorPoint>[];
+    final sector = OpenMeteoConfig.sectorFor(lat, lng);
+    final cached = await _loadCachedAnchors(sector.key);
+    if (offlineOnly) return cached;
 
     const offsets = <double>[-0.09, 0.0, 0.09];
     final lats = <String>[];
     final lngs = <String>[];
     for (final dLat in offsets) {
       for (final dLng in offsets) {
-        lats.add((lat + dLat).toStringAsFixed(4));
-        lngs.add((lng + dLng).toStringAsFixed(4));
+        lats.add((sector.lat + dLat).toStringAsFixed(4));
+        lngs.add((sector.lng + dLng).toStringAsFixed(4));
       }
     }
 
@@ -158,15 +163,79 @@ final class OpenMeteoService {
           )
           .timeout(OpenMeteoConfig.requestTimeout);
 
-      if (response.statusCode != 200) return const <SnowAnchorPoint>[];
-      return parseSnowAnchorsJson(response.body);
+      if (response.statusCode != 200) return cached;
+      final fetched =
+          parseSnowAnchorsJson(response.body, nowUtc: DateTime.now().toUtc());
+      if (fetched.isNotEmpty) {
+        await _saveAnchors(sector.key, fetched);
+        return fetched;
+      }
+      return cached;
+    } catch (_) {
+      return cached;
+    }
+  }
+
+  Future<List<SnowAnchorPoint>> _loadCachedAnchors(String sectorKey) async {
+    try {
+      final db = await _db.database;
+      final rows = await db.query(
+        'snow_anchors',
+        where: 'sector_key = ?',
+        whereArgs: <Object>[sectorKey],
+        orderBy: 'elev_m ASC',
+      );
+      return rows
+          .map(
+            (r) => SnowAnchorPoint(
+              elevationM: (r['elev_m'] as num).toDouble(),
+              depthCm: (r['depth_cm'] as num).toDouble(),
+            ),
+          )
+          .toList(growable: false);
     } catch (_) {
       return const <SnowAnchorPoint>[];
     }
   }
 
+  Future<void> _saveAnchors(
+    String sectorKey,
+    List<SnowAnchorPoint> anchors,
+  ) async {
+    try {
+      final db = await _db.database;
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final batch = db.batch();
+      batch.delete(
+        'snow_anchors',
+        where: 'sector_key = ?',
+        whereArgs: <Object>[sectorKey],
+      );
+      for (var i = 0; i < anchors.length; i++) {
+        batch.insert(
+          'snow_anchors',
+          <String, Object?>{
+            'sector_key': sectorKey,
+            'point_idx': i,
+            'elev_m': anchors[i].elevationM,
+            'depth_cm': anchors[i].depthCm,
+            'updated_at': nowMs,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+    } catch (_) {
+      // Cache opportuniste : ne bloque jamais la simulation.
+    }
+  }
+
   /// Parseur pur du profil multi-points `snow_depth` (testable sans réseau).
-  static List<SnowAnchorPoint> parseSnowAnchorsJson(String jsonBody) {
+  /// Sélectionne l'heure la plus proche de [nowUtc] (et non la fin de prévision J+1).
+  static List<SnowAnchorPoint> parseSnowAnchorsJson(
+    String jsonBody, {
+    DateTime? nowUtc,
+  }) {
     final Object? decoded = jsonDecode(jsonBody);
     final List<Object?> items;
     if (decoded is List<Object?>) {
@@ -183,14 +252,40 @@ final class OpenMeteoService {
       final elev = (item['elevation'] as num?)?.toDouble();
       final hourly = item['hourly'];
       if (elev == null || hourly is! Map<String, Object?>) continue;
+      final times = _stringList(hourly['time']);
       final depths = _doubleList(hourly['snow_depth']);
-      final latestM = _lastNonNull(depths);
-      if (latestM == null) continue;
-      anchors.add(SnowAnchorPoint(elevationM: elev, depthCm: latestM * 100.0));
+      final valueM = nowUtc != null && times.isNotEmpty
+          ? _valueNearestTime(times, depths, nowUtc)
+          : _lastNonNull(depths);
+      if (valueM == null) continue;
+      anchors.add(SnowAnchorPoint(elevationM: elev, depthCm: valueM * 100.0));
     }
 
     anchors.sort((a, b) => a.elevationM.compareTo(b.elevationM));
     return anchors;
+  }
+
+  static double? _valueNearestTime(
+    List<String> times,
+    List<double?> values,
+    DateTime targetUtc,
+  ) {
+    double? bestValue;
+    int? bestDiffMs;
+    final targetMs = targetUtc.millisecondsSinceEpoch;
+    final len = times.length < values.length ? times.length : values.length;
+    for (var i = 0; i < len; i++) {
+      final v = values[i];
+      if (v == null || !v.isFinite) continue;
+      final parsed = DateTime.tryParse('${times[i]}Z');
+      if (parsed == null) continue;
+      final diff = (parsed.toUtc().millisecondsSinceEpoch - targetMs).abs();
+      if (bestDiffMs == null || diff < bestDiffMs) {
+        bestDiffMs = diff;
+        bestValue = v;
+      }
+    }
+    return bestValue ?? _lastNonNull(values);
   }
 
   /// Parseur JSON pur (testable unitairement sans réseau).

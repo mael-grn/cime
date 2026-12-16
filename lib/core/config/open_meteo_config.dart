@@ -4,6 +4,8 @@ abstract final class OpenMeteoConfig {
       'https://historical-forecast-api.open-meteo.com/v1/forecast';
   static const String forecastBaseUrl =
       'https://api.open-meteo.com/v1/forecast';
+  /// Modèle haute résolution Météo-France (AROME 1,3 km + repli ARPEGE) sur la fenêtre récente.
+  static const String forecastModel = 'meteofrance_seamless';
 
   static const String hourlyFields = 'temperature_2m,'
       'relative_humidity_2m,'

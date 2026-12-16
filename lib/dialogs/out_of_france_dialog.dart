@@ -1,8 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Popup minimaliste affichée lorsque la carte ou la position sort des limites
 /// de la France, proposant de revenir sur la position par défaut (Chamonix).
@@ -20,6 +21,9 @@ final class OutOfFranceDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppColors.primaryText(isDark);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimensions.screenMargin,
@@ -34,23 +38,25 @@ final class OutOfFranceDialog extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.iconContainerLight,
+              color: isDark
+                  ? AppColors.darkDivider
+                  : AppColors.iconContainerLight,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.public_off_rounded,
               size: 24,
-              color: AppColors.deepMidnightBlue,
+              color: titleColor,
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Hors des limites',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: AppColors.deepMidnightBlue,
+              color: titleColor,
             ),
           ),
           const SizedBox(height: 6),
@@ -64,28 +70,12 @@ final class OutOfFranceDialog extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
-          SizedBox(
-            width: double.infinity,
-            height: AppDimensions.buttonHeight,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.deepMidnightBlue,
-                foregroundColor: AppColors.pureWhite,
-                shape: const StadiumBorder(),
-                elevation: 0,
-              ),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(context).pop(true);
-              },
-              child: const Text(
-                'Revenir en France',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+          CimePillButton(
+            onPressed: () {
+              CimeHaptics.selection();
+              Navigator.of(context).pop(true);
+            },
+            child: const Text('Revenir en France'),
           ),
         ],
       ),

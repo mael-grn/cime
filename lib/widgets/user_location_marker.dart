@@ -30,6 +30,11 @@ final class _UserLocationMarkerState extends State<UserLocationMarker>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = isDark
+        ? AppColors.darkAccentHighlight
+        : AppColors.electricCobalt;
+
     return Stack(
       alignment: Alignment.center,
       children: <Widget>[
@@ -44,8 +49,8 @@ final class _UserLocationMarkerState extends State<UserLocationMarker>
                 child: Container(
                   width: 32,
                   height: 32,
-                  decoration: const BoxDecoration(
-                    color: AppColors.electricCobalt,
+                  decoration: BoxDecoration(
+                    color: accent,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -57,7 +62,7 @@ final class _UserLocationMarkerState extends State<UserLocationMarker>
           width: 18,
           height: 18,
           decoration: BoxDecoration(
-            color: AppColors.electricCobalt,
+            color: accent,
             shape: BoxShape.circle,
             border: Border.all(
               color: AppColors.pureWhite,

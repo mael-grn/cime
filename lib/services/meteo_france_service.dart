@@ -1,0 +1,250 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:sqflite/sqflite.dart';
+import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/config/meteo_france_config.dart';
+import 'package:cime/core/provider/local_database.dart';
+import 'package:cime/models/bera_bulletin.dart';
+import 'package:cime/models/weather_hour.dart';
+
+/// Service Météo-France (BERA officiel DPBRA v1 + balises Nivôse DPObs v2)
+/// avec cache SQLite 100 % hors-ligne.
+final class MeteoFranceService {
+  MeteoFranceService({
+    LocalDatabase? database,
+    http.Client? client,
+  })  : _db = database ?? LocalDatabase.instance,
+        _client = client ?? http.Client();
+
+  final LocalDatabase _db;
+  final http.Client _client;
+
+  /// Récupère le BERA officiel du massif le plus proche (cache SQLite 6 h / offline-first).
+  Future<BeraBulletin?> fetchBera({
+    required double lat,
+    required double lng,
+    bool offlineOnly = false,
+  }) async {
+    final massif = MeteoFranceConfig.nearestMassif(lat, lng);
+    if (massif == null) return null;
+
+    final cached = await _loadCachedBera(massif);
+    if (offlineOnly || !MeteoFranceConfig.hasDpbraKey) return cached?.bulletin;
+
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    if (cached != null &&
+        nowMs - cached.updatedAtMs < MeteoFranceConfig.beraFreshness.inMilliseconds) {
+      return cached.bulletin;
+    }
+
+    try {
+      final uri = Uri.parse('${MeteoFranceConfig.dpbraBaseUrl}/massif/BRA').replace(
+        queryParameters: <String, String>{
+          'id-massif': '${massif.id}',
+          'format': 'xml',
+        },
+      );
+      final response = await _client
+          .get(
+            uri,
+            headers: <String, String>{
+              'User-Agent': IgnConfig.userAgent,
+              'apikey': MeteoFranceConfig.dpbraApiKey,
+              'accept': 'application/xml',
+            },
+          )
+          .timeout(MeteoFranceConfig.requestTimeout);
+
+      if (response.statusCode != 200) return cached?.bulletin;
+      final parsed = BeraBulletin.parseXml(
+        response.body,
+        massifId: massif.id,
+        massifName: massif.name,
+      );
+      if (parsed != null) {
+        await _saveCachedBera(massif.id, response.body, nowMs);
+        return parsed;
+      }
+      return cached?.bulletin;
+    } catch (_) {
+      return cached?.bulletin;
+    }
+  }
+
+  /// Récupère les vraies hauteurs de neige des balises Nivôse proches (DPObs v2)
+  /// pour ancrer le recalage PAVA sur des observations terrain réelles.
+  Future<List<SnowAnchorPoint>> fetchNivoseAnchors({
+    required double lat,
+    required double lng,
+    bool offlineOnly = false,
+  }) async {
+    final stations = MeteoFranceConfig.nearestNivoses(lat, lng);
+    if (stations.isEmpty) return const <SnowAnchorPoint>[];
+
+    final anchors = <SnowAnchorPoint>[];
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+
+    for (final st in stations) {
+      final cached = await _loadCachedNivose(st.id);
+      if (offlineOnly || !MeteoFranceConfig.hasDpobsKey) {
+        if (cached != null) {
+          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
+        }
+        continue;
+      }
+      if (cached != null &&
+          nowMs - cached.updatedAtMs < MeteoFranceConfig.nivoseFreshness.inMilliseconds) {
+        anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
+        continue;
+      }
+
+      try {
+        final uri = Uri.parse('${MeteoFranceConfig.dpobsBaseUrl}/station/horaire')
+            .replace(
+          queryParameters: <String, String>{
+            'id_station': st.id,
+            'format': 'json',
+          },
+        );
+        final response = await _client
+            .get(
+              uri,
+              headers: <String, String>{
+                'User-Agent': IgnConfig.userAgent,
+                'apikey': MeteoFranceConfig.dpobsApiKey,
+                'accept': 'application/json',
+              },
+            )
+            .timeout(MeteoFranceConfig.requestTimeout);
+
+        if (response.statusCode == 200) {
+          final depthCm = parseNivoseDepthCm(response.body);
+          if (depthCm != null) {
+            await _saveCachedNivose(st.id, st.elevationM, depthCm, nowMs);
+            anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: depthCm));
+            continue;
+          }
+        }
+        if (cached != null) {
+          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
+        }
+      } catch (_) {
+        if (cached != null) {
+          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
+        }
+      }
+    }
+
+    anchors.sort((a, b) => a.elevationM.compareTo(b.elevationM));
+    return anchors;
+  }
+
+  /// Parseur JSON pur d'une réponse DPObs v2 (`ht_neige` en mètres -> cm).
+  static double? parseNivoseDepthCm(String jsonBody) {
+    try {
+      final Object? decoded = jsonDecode(jsonBody);
+      final List<Object?> items;
+      if (decoded is List<Object?>) {
+        items = decoded;
+      } else if (decoded is Map<String, Object?>) {
+        items = <Object?>[decoded];
+      } else {
+        return null;
+      }
+      for (var i = items.length - 1; i >= 0; i--) {
+        final item = items[i];
+        if (item is! Map<String, Object?>) continue;
+        final raw = item['ht_neige'] ?? item['sss'];
+        if (raw is num && raw.isFinite && raw >= 0.0) {
+          return raw.toDouble() * 100.0;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({BeraBulletin bulletin, int updatedAtMs})?> _loadCachedBera(
+    BeraMassif massif,
+  ) async {
+    try {
+      final db = await _db.database;
+      final rows = await db.query(
+        'bera_cache',
+        where: 'massif_id = ?',
+        whereArgs: <Object>[massif.id],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+      final xml = rows.first['xml_body'] as String;
+      final updatedAt = (rows.first['updated_at'] as num).toInt();
+      final parsed = BeraBulletin.parseXml(
+        xml,
+        massifId: massif.id,
+        massifName: massif.name,
+      );
+      if (parsed == null) return null;
+      return (bulletin: parsed, updatedAtMs: updatedAt);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveCachedBera(int massifId, String xml, int updatedAtMs) async {
+    try {
+      final db = await _db.database;
+      await db.insert(
+        'bera_cache',
+        <String, Object?>{
+          'massif_id': massifId,
+          'xml_body': xml,
+          'updated_at': updatedAtMs,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
+  }
+
+  Future<({double depthCm, int updatedAtMs})?> _loadCachedNivose(
+    String stationId,
+  ) async {
+    try {
+      final db = await _db.database;
+      final rows = await db.query(
+        'nivose_cache',
+        where: 'station_id = ?',
+        whereArgs: <Object>[stationId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+      return (
+        depthCm: (rows.first['depth_cm'] as num).toDouble(),
+        updatedAtMs: (rows.first['updated_at'] as num).toInt(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveCachedNivose(
+    String stationId,
+    double elevM,
+    double depthCm,
+    int updatedAtMs,
+  ) async {
+    try {
+      final db = await _db.database;
+      await db.insert(
+        'nivose_cache',
+        <String, Object?>{
+          'station_id': stationId,
+          'elev_m': elevM,
+          'depth_cm': depthCm,
+          'updated_at': updatedAtMs,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
+  }
+}

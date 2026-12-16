@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
-import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 
@@ -45,14 +44,14 @@ void main() {
 
       // Départ sur Carte
       expect(find.text('Carte'), findsOneWidget);
-      expect(find.text('Traces'), findsNothing);
+      expect(find.text('Carnet'), findsNothing);
 
-      // Carte -> Traces -> Réglages -> retour Carte
-      await tester.tap(find.byIcon(Icons.route_rounded));
+      // Carte -> Carnet -> Réglages -> retour Carte
+      await tester.tap(find.byIcon(Icons.menu_book_rounded));
       await tester.pumpAndSettle();
-      expect(find.text('Traces'), findsOneWidget);
+      expect(find.text('Carnet'), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.tune_rounded));
+      await tester.tap(find.byIcon(Icons.settings_rounded));
       await tester.pumpAndSettle();
       expect(find.text('Réglages'), findsOneWidget);
 
@@ -118,8 +117,8 @@ void main() {
       await tester.pump();
       expect(actionTapped, isTrue);
 
-      // Passage sur Traces : le bouton rond disparaît et la barre se recentre vers la droite
-      await tester.tap(find.byIcon(Icons.route_rounded));
+      // Passage sur Carnet : le bouton rond disparaît et la barre se recentre vers la droite
+      await tester.tap(find.byIcon(Icons.menu_book_rounded));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.layers_rounded), findsNothing);
       final mapIconXWithoutAction =
@@ -131,9 +130,8 @@ void main() {
   );
 
   testWidgets(
-    'TracksAddDialog s’ouvre en morphisme via CimeBottomSheet et retourne l’action choisie',
+    'TracksAddDialog s’ouvre via CimeBottomSheet et retourne l’action choisie',
     (WidgetTester tester) async {
-      final buttonKey = GlobalKey();
       TracksAddAction? selectedAction;
 
       await tester.pumpWidget(
@@ -148,12 +146,8 @@ void main() {
                     onSelect: (_) {},
                     trailingAction: PillNavAction(
                       icon: Icons.add_rounded,
-                      buttonKey: buttonKey,
                       onTap: () async {
-                        selectedAction = await TracksAddDialog.show(
-                          context,
-                          morphFromRect: CimeBottomSheet.rectFromKey(buttonKey),
-                        );
+                        selectedAction = await TracksAddDialog.show(context);
                       },
                     ),
                   ),

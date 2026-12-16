@@ -7,7 +7,7 @@ final class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const String _dbName = 'cime_offline.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 7;
 
   Database? _database;
   Future<Database>? _opening;
@@ -95,6 +95,9 @@ final class LocalDatabase {
     ''');
 
     await _createWeatherTable(db);
+    await _createSettingsTable(db);
+    await _createSnowAnchorsTable(db);
+    await _createMeteoFranceTables(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -126,6 +129,55 @@ final class LocalDatabase {
         );
       }
     }
+    if (oldVersion < 5) {
+      await _createSettingsTable(db);
+    }
+    if (oldVersion < 6) {
+      await _createSnowAnchorsTable(db);
+    }
+    if (oldVersion < 7) {
+      await _createMeteoFranceTables(db);
+    }
+  }
+
+  Future<void> _createMeteoFranceTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS bera_cache (
+        massif_id INTEGER PRIMARY KEY,
+        xml_body TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS nivose_cache (
+        station_id TEXT PRIMARY KEY,
+        elev_m REAL NOT NULL,
+        depth_cm REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _createSnowAnchorsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS snow_anchors (
+        sector_key TEXT NOT NULL,
+        point_idx INTEGER NOT NULL,
+        elev_m REAL NOT NULL,
+        depth_cm REAL NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (sector_key, point_idx)
+      )
+    ''');
+  }
+
+  Future<void> _createSettingsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createWeatherTable(Database db) async {

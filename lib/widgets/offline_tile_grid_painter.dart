@@ -1,9 +1,10 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/grid_sector.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 
 /// État visuel simple d'une case du quadrillage (couleur, bruit, progression).
 final class TileVisualState {
@@ -38,14 +39,7 @@ final class OfflineTileGridPainter extends CustomPainter {
   final ui.Image? noiseImage;
   final double overlayOpacity;
 
-  static const Color _downloadedColor = Color(0x7011326E);
-
-  static final Float64List _noiseMatrix = Float64List.fromList(const <double>[
-    0.45, 0, 0, 0,
-    0, 0.45, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1,
-  ]);
+  static const Color _downloadedColor = AppColors.offlineDownloaded;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -56,15 +50,7 @@ final class OfflineTileGridPainter extends CustomPainter {
     if (tilePx < 4.0) return;
 
     final centerWorld = camera.projectAtZoom(camera.center);
-    final img = noiseImage;
-    final noiseShader = img == null
-        ? null
-        : ui.ImageShader(
-            img,
-            ui.TileMode.repeated,
-            ui.TileMode.repeated,
-            _noiseMatrix,
-          );
+    final noiseShader = NoiseTextureCache.shader;
 
     canvas.save();
     canvas

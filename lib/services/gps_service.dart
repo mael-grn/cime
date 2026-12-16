@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
@@ -60,11 +61,26 @@ class GpsService {
       GpsAccuracyMode.balanced => LocationAccuracy.high,
       GpsAccuracyMode.high => LocationAccuracy.best,
     };
-    return Geolocator.getPositionStream(
-      locationSettings: LocationSettings(
+    final LocationSettings settings;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final interval = switch (mode) {
+        GpsAccuracyMode.eco => const Duration(seconds: 5),
+        GpsAccuracyMode.balanced => const Duration(seconds: 3),
+        GpsAccuracyMode.high => const Duration(seconds: 1),
+      };
+      settings = AndroidSettings(
         accuracy: accuracy,
         distanceFilter: mode.distanceFilterMeters,
-      ),
+        intervalDuration: interval,
+      );
+    } else {
+      settings = LocationSettings(
+        accuracy: accuracy,
+        distanceFilter: mode.distanceFilterMeters,
+      );
+    }
+    return Geolocator.getPositionStream(
+      locationSettings: settings,
     ).map(_toElevationPoint);
   }
 

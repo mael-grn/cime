@@ -1,32 +1,30 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
-import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/activity_summary_dialog.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/services/geocoding_service.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
-/// Pilule d'activité persistante : pause blanc à gauche, données alignées sans point,
-/// ouverture auto en pause, stats centrées, bouton "Terminer" rouge, et fermeture
-/// systématique en scale 0 vers le bas.
+/// Pilule d'activité persistante : format minimaliste partout (bouton pause + chrono),
+/// ouverture auto en pause, stats centrées, boutons "Reprendre" et "Terminer" au style
+/// unifié [CimePillButton], et fermeture systématique en scale 0 vers le bas.
 final class ActivityRecordingPill extends StatefulWidget {
   const ActivityRecordingPill({
     super.key,
     required this.controller,
-    required this.currentTab,
     required this.isExpanded,
     required this.isHidden,
     required this.onExpandedChanged,
   });
 
   final TrackController controller;
-  final AppTab currentTab;
   final bool isExpanded;
   final bool isHidden;
   final ValueChanged<bool> onExpandedChanged;
@@ -41,7 +39,10 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   static const Duration _appearDuration = Duration(milliseconds: 650);
   static const Curve _morphCurve = AppAnimations.appleCurve;
 
+  final GlobalKey _pillSurfaceKey = GlobalKey();
   late final AnimationController _pulseController;
+  bool _isFinalizing = false;
+  bool _isMorphedToSummary = false;
 
   @override
   void initState() {
@@ -66,12 +67,14 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   }
 
   void _toggleExpanded() {
-    HapticFeedback.selectionClick();
+    if (_isFinalizing) return;
+    CimeHaptics.selection();
     widget.onExpandedChanged(!widget.isExpanded);
   }
 
   void _togglePause() {
-    HapticFeedback.selectionClick();
+    if (_isFinalizing) return;
+    CimeHaptics.selection();
     final willPause = !widget.controller.isPaused;
     widget.controller.togglePause();
     // Mettre en pause développe automatiquement la pilule
@@ -81,17 +84,29 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   }
 
   Future<void> _finishActivity() async {
-    HapticFeedback.mediumImpact();
-    widget.onExpandedChanged(false);
-    final scope = AppScope.of(context);
-    final draft = widget.controller.stopRecording(addToList: false);
-    if (draft == null || !mounted) return;
+    if (_isFinalizing) return;
+    CimeHaptics.medium();
 
-    // Résout la ville la plus proche de la zone de départ (IGN Géoplateforme)
-    ElevationPoint? departure = draft.points.firstOrNull;
+    final scope = AppScope.of(context);
+    setState(() => _isFinalizing = true);
+
+    final draft = widget.controller.stopRecording(addToList: false);
+    if (draft == null || !mounted) {
+      if (mounted) {
+        setState(() => _isFinalizing = false);
+        widget.onExpandedChanged(false);
+      }
+      return;
+    }
+
+    // Résout rapidement la position de départ (points -> GPS mémoire -> dernier fix OS)
+    ElevationPoint? departure =
+        draft.points.firstOrNull ?? scope.mapController.currentPosition;
     if (departure == null) {
       try {
-        departure = await scope.gpsService.getLastKnownPoint();
+        departure = await scope.gpsService
+            .getLastKnownPoint()
+            .timeout(const Duration(milliseconds: 800));
       } catch (_) {}
     }
 
@@ -117,109 +132,125 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
     }
 
     if (!mounted) return;
-    final validated =
-        await ActivitySummaryDialog.show(context, track: resolvedDraft);
+
+    Rect? sourceRect;
+    final renderBox =
+        _pillSurfaceKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox != null && renderBox.hasSize) {
+      sourceRect = renderBox.localToGlobal(Offset.zero) & renderBox.size;
+    }
+
+    setState(() => _isMorphedToSummary = true);
+    widget.onExpandedChanged(false);
+
+    final validated = await ActivitySummaryDialog.show(
+      context,
+      track: resolvedDraft,
+      sourceRect: sourceRect,
+      sourceRadius: 28.0,
+      morphOverlayChild: const CimeLoader(size: 32),
+    );
     if (validated && mounted) {
-      widget.controller.addTrack(resolvedDraft);
+      // Laisse la popup glisser vers le bas avant d'insérer la carte en haut
+      // de la liste pour garantir deux animations fluides et bien visibles.
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (mounted) {
+        widget.controller.addTrack(resolvedDraft);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _isFinalizing = false;
+        _isMorphedToSummary = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final controller = widget.controller;
     final isRecording = controller.isRecording;
     final isPaused = controller.isPaused;
-    final isOnMap = widget.currentTab == AppTab.map;
 
-    final showPill = isRecording && !widget.isHidden;
-    final isExpanded = isRecording && widget.isExpanded;
-    final isMini = isRecording && isOnMap && !isExpanded;
-    final isCompact = isRecording && !isOnMap && !isExpanded;
+    final showPill =
+        (isRecording || (_isFinalizing && !_isMorphedToSummary)) &&
+            !widget.isHidden;
+    final isExpanded = (_isFinalizing && !_isMorphedToSummary) ||
+        (isRecording && widget.isExpanded);
+    final appearDuration =
+        _isMorphedToSummary ? Duration.zero : _appearDuration;
+    final morphDuration = _isMorphedToSummary ? Duration.zero : _morphDuration;
+    final opacityDuration = _isMorphedToSummary
+        ? Duration.zero
+        : const Duration(milliseconds: 420);
 
-    final double pillWidth;
-    final double pillHeight;
-    final double pillRadius;
-    if (isExpanded) {
-      pillWidth = 326.0;
-      pillHeight = 266.0;
-      pillRadius = 28.0;
-    } else if (isMini) {
-      pillWidth = 148.0;
-      pillHeight = 52.0;
-      pillRadius = 26.0;
-    } else {
-      pillWidth = 300.0;
-      pillHeight = 64.0;
-      pillRadius = 32.0;
-    }
+    final double pillWidth = isExpanded ? 326.0 : 148.0;
+    final double pillHeight = isExpanded ? 266.0 : 52.0;
+    final double pillRadius = isExpanded ? 28.0 : 26.0;
 
     // Géométrie continue du bouton Pause blanc
-    final double pauseLeft;
-    final double pauseTop;
-    final double pauseWidth;
-    final double pauseHeight;
-    if (isExpanded) {
-      pauseLeft = 22.0;
-      pauseTop = 196.0;
-      pauseWidth = isPaused ? 144.0 : 282.0;
-      pauseHeight = 50.0;
-    } else if (isMini) {
-      pauseLeft = 7.0;
-      pauseTop = 7.0;
-      pauseWidth = 38.0;
-      pauseHeight = 38.0;
-    } else {
-      pauseLeft = 9.0;
-      pauseTop = 9.0;
-      pauseWidth = 46.0;
-      pauseHeight = 46.0;
-    }
+    final double pauseLeft = isExpanded ? 22.0 : 7.0;
+    final double pauseTop = isExpanded ? 196.0 : 7.0;
+    final double pauseWidth = isExpanded ? (isPaused ? 144.0 : 282.0) : 38.0;
+    final double pauseHeight = isExpanded ? 50.0 : 38.0;
 
-    // Géométrie continue du chrono (aligné verticalement au centre en compact, centré horizontalement en déplié)
-    final double timerLeft = isExpanded ? 0.0 : (isMini ? 56.0 : 68.0);
-    final double timerWidth = isExpanded ? pillWidth : 88.0;
+    // Géométrie continue du chrono (centré entre le bouton pause et le bord droit en minimaliste, centré en déplié)
+    final double timerLeft = isExpanded ? 0.0 : 45.0;
+    final double timerWidth = isExpanded ? pillWidth : 103.0;
     final double timerTop = isExpanded ? 18.0 : 0.0;
     final double timerHeight = isExpanded ? 38.0 : pillHeight;
-    final double timerFontSize = isExpanded ? 28.0 : (isMini ? 16.0 : 17.0);
+    final double timerFontSize = isExpanded ? 28.0 : 16.0;
 
-    return IgnorePointer(
-      ignoring: !showPill,
-      child: AnimatedSlide(
-        offset: showPill ? Offset.zero : const Offset(0, 0.55),
-        duration: _appearDuration,
-        curve: _morphCurve,
-        child: AnimatedScale(
-          scale: showPill ? 1.0 : 0.0,
-          alignment: Alignment.bottomCenter,
-          duration: _appearDuration,
+    return Visibility(
+      visible: !_isMorphedToSummary,
+      maintainState: true,
+      child: IgnorePointer(
+        ignoring: !showPill || _isFinalizing,
+        child: AnimatedSlide(
+          offset: showPill ? Offset.zero : const Offset(0, 0.55),
+          duration: appearDuration,
           curve: _morphCurve,
-          child: AnimatedOpacity(
-            opacity: showPill ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 420),
+          child: AnimatedScale(
+            scale: showPill ? 1.0 : 0.0,
+            alignment: Alignment.bottomCenter,
+            duration: appearDuration,
             curve: _morphCurve,
-            child: GestureDetector(
-                  onTap: _toggleExpanded,
-                  behavior: HitTestBehavior.opaque,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: pillRadius),
-                    duration: _morphDuration,
+            child: AnimatedOpacity(
+              opacity: showPill ? 1.0 : 0.0,
+              duration: opacityDuration,
+              curve: _morphCurve,
+              child: GestureDetector(
+                onTap: _toggleExpanded,
+                behavior: HitTestBehavior.opaque,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: pillRadius),
+                  duration: morphDuration,
+                  curve: _morphCurve,
+                  builder: (context, radius, child) {
+                    return FrostedGlassSurface(
+                      key: _pillSurfaceKey,
+                      borderRadius: BorderRadius.circular(radius),
+                      child: child ?? const SizedBox.shrink(),
+                    );
+                  },
+                  child: AnimatedContainer(
+                    duration: morphDuration,
                     curve: _morphCurve,
-                    builder: (context, radius, child) {
-                      return FrostedGlassSurface(
-                        borderRadius: BorderRadius.circular(radius),
-                        topAlpha: 0xA6,
-                        bottomAlpha: 0x85,
-                        child: child ?? const SizedBox.shrink(),
-                      );
-                    },
-                    child: AnimatedContainer(
-                      duration: _morphDuration,
-                      curve: _morphCurve,
-                      width: pillWidth,
-                      height: pillHeight,
-                      child: Stack(
-                        clipBehavior: Clip.hardEdge,
-                        children: <Widget>[
+                    width: pillWidth,
+                    height: pillHeight,
+                    child: Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: <Widget>[
+                        // Contenu activité (s'efface immédiatement au profit du loader lors de la finalisation)
+                        Positioned.fill(
+                          child: AnimatedOpacity(
+                            opacity: _isFinalizing ? 0.0 : 1.0,
+                            duration: const Duration(milliseconds: 180),
+                            curve: _morphCurve,
+                            child: Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: <Widget>[
                           // 1. Chrono persistant (centré verticalement en compact, centré horizontalement en déplié)
                           AnimatedPositioned(
                             duration: _morphDuration,
@@ -228,12 +259,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                             top: timerTop,
                             width: timerWidth,
                             height: timerHeight,
-                            child: AnimatedAlign(
-                              duration: _morphDuration,
-                              curve: _morphCurve,
-                              alignment: isExpanded
-                                  ? Alignment.center
-                                  : Alignment.centerLeft,
+                            child: Center(
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
@@ -249,7 +275,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                                       fontFeatures: const <FontFeature>[
                                         FontFeature.tabularFigures(),
                                       ],
-                                      color: AppColors.deepMidnightBlue,
+                                      color: AppColors.primaryText(isDark),
                                     ),
                                     child: Text(
                                       _formatDuration(
@@ -261,41 +287,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                               ),
                             ),
                           ),
-                          // 2. Métriques inline compactes alignées verticalement, sans point séparateur
-                          AnimatedPositioned(
-                            duration: _morphDuration,
-                            curve: _morphCurve,
-                            left: isCompact ? 154.0 : 128.0,
-                            top: 0,
-                            height: isCompact ? pillHeight : 52.0,
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                opacity: isCompact ? 1.0 : 0.0,
-                                duration: const Duration(milliseconds: 200),
-                                curve: _morphCurve,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      _InlineMetric(
-                                        value: GeoUtils.formatDistance(
-                                          controller.recordingDistanceMeters,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      _InlineMetric(
-                                        value: GeoUtils.formatElevation(
-                                          controller.recordingGainMeters,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // 3. Grille 2×2 en mode déplié (texte + légende centrés dans chaque partie)
+                          // 2. Grille 2×2 en mode déplié (texte + légende centrés dans chaque partie)
                           AnimatedPositioned(
                             duration: _morphDuration,
                             curve: _morphCurve,
@@ -374,32 +366,18 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                                   scale: isExpanded && isPaused ? 1.0 : 0.88,
                                   duration: _morphDuration,
                                   curve: _morphCurve,
-                                  child: GestureDetector(
-                                    onTap: _finishActivity,
-                                    behavior: HitTestBehavior.opaque,
-                                    child: Container(
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.slope40,
-                                        borderRadius: BorderRadius.circular(
-                                          AppDimensions.pillRadius,
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        'Terminer',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.pureWhite,
-                                        ),
-                                      ),
-                                    ),
+                                  child: CimePillButton(
+                                    variant: CimeButtonVariant.danger,
+                                    height: 50.0,
+                                    showNoise: false,
+                                    onPressed: _finishActivity,
+                                    child: const Text('Terminer'),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          // 5. Bouton Pause blanc morphant (rond à gauche -> centré avec texte -> gauche en pause)
+                          // 5. Bouton Pause / Reprendre morphant (rond à gauche -> centré avec texte -> gauche en pause)
                           AnimatedPositioned(
                             duration: _morphDuration,
                             curve: _morphCurve,
@@ -407,63 +385,49 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                             top: pauseTop,
                             width: pauseWidth,
                             height: pauseHeight,
-                            child: GestureDetector(
-                              onTap: _togglePause,
-                              behavior: HitTestBehavior.opaque,
-                              child: Container(
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppColors.pureWhite,
-                                  borderRadius: BorderRadius.circular(
-                                    AppDimensions.pillRadius,
+                            child: CimePillButton(
+                              variant: CimeButtonVariant.secondary,
+                              height: pauseHeight,
+                              showNoise: false,
+                              onPressed: _togglePause,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  AnimatedSwitcher(
+                                    duration:
+                                        const Duration(milliseconds: 200),
+                                    child: Icon(
+                                      isPaused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded,
+                                      key: ValueKey<bool>(isPaused),
+                                      size: isExpanded ? 23 : 20,
+                                    ),
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    AnimatedSwitcher(
-                                      duration:
-                                          const Duration(milliseconds: 200),
-                                      child: Icon(
-                                        isPaused
-                                            ? Icons.play_arrow_rounded
-                                            : Icons.pause_rounded,
-                                        key: ValueKey<bool>(isPaused),
-                                        color: AppColors.deepMidnightBlue,
-                                        size: isMini ? 20 : 23,
-                                      ),
-                                    ),
-                                    AnimatedSize(
-                                      duration: _morphDuration,
-                                      curve: _morphCurve,
-                                      alignment: Alignment.centerLeft,
-                                      child: isExpanded
-                                          ? Padding(
-                                              padding:
-                                                  const EdgeInsets.only(left: 8),
-                                              child: AnimatedSwitcher(
-                                                duration: const Duration(
-                                                  milliseconds: 200,
-                                                ),
-                                                child: Text(
-                                                  isPaused
-                                                      ? 'Reprendre'
-                                                      : 'Pause',
-                                                  key: ValueKey<bool>(isPaused),
-                                                  maxLines: 1,
-                                                  style: const TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: AppColors
-                                                        .deepMidnightBlue,
-                                                  ),
-                                                ),
+                                  AnimatedSize(
+                                    duration: _morphDuration,
+                                    curve: _morphCurve,
+                                    alignment: Alignment.centerLeft,
+                                    child: isExpanded
+                                        ? Padding(
+                                            padding:
+                                                const EdgeInsets.only(left: 8),
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                milliseconds: 200,
                                               ),
-                                            )
-                                          : const SizedBox.shrink(),
-                                    ),
-                                  ],
-                                ),
+                                              child: Text(
+                                                isPaused
+                                                    ? 'Reprendre'
+                                                    : 'Pause',
+                                                key: ValueKey<bool>(isPaused),
+                                                maxLines: 1,
+                                              ),
+                                            ),
+                                          )
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -471,10 +435,28 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                       ),
                     ),
                   ),
+                        // Loader immédiat centré dans la section pendant la préparation du résumé
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: AnimatedOpacity(
+                              opacity: _isFinalizing ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 180),
+                              curve: _morphCurve,
+                              child: const Center(
+                                child: CimeLoader(size: 32),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
     );
   }
 
@@ -503,25 +485,6 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
   }
 }
 
-final class _InlineMetric extends StatelessWidget {
-  const _InlineMetric({required this.value});
-
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      value,
-      style: const TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-        color: AppColors.deepMidnightBlue,
-      ),
-    );
-  }
-}
-
 final class _StatCell extends StatelessWidget {
   const _StatCell({required this.label, required this.value});
 
@@ -530,28 +493,31 @@ final class _StatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         Text(
           label,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
-            color: Color(0x990C1E3E),
+            color: isDark
+                ? AppColors.darkSecondaryText
+                : AppColors.inkBlack.withAlpha(0x99),
           ),
         ),
         const SizedBox(height: 3),
         Text(
           value,
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w600,
-            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            color: AppColors.deepMidnightBlue,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            color: AppColors.primaryText(isDark),
           ),
         ),
       ],

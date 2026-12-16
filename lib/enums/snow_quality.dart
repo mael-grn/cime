@@ -1,38 +1,57 @@
-import 'dart:ui';
+import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_colors.dart';
 
-/// Qualité estimée de la neige en surface.
+/// Qualité estimée de la neige en surface (typologie ski de rando V3).
 enum SnowQuality {
   bare(
     label: 'Sol nu',
     shortLabel: 'Nu',
-    color: Color(0x00000000),
+    color: Colors.transparent,
     r: 0,
     g: 0,
     b: 0,
     a: 0,
   ),
   powder(
-    label: 'Poudre froide',
+    label: 'Poudre fraîche',
     shortLabel: 'Poudre',
-    color: Color(0xFF38BDF8),
+    color: AppColors.snowQualityPowder,
     r: 56,
     g: 189,
     b: 248,
     a: 185,
   ),
+  settled(
+    label: 'Froide tassée',
+    shortLabel: 'Tassée',
+    color: AppColors.snowQualitySettled,
+    r: 96,
+    g: 165,
+    b: 250,
+    a: 185,
+  ),
   windPacked(
     label: 'Neige ventée',
     shortLabel: 'Ventée',
-    color: Color(0xFF6366F1),
+    color: AppColors.snowQualityPacked,
     r: 99,
     g: 102,
     b: 241,
     a: 185,
   ),
+  hardFrozen(
+    label: 'Dure / gelée',
+    shortLabel: 'Dure',
+    color: AppColors.snowQualityHardFrozen,
+    r: 129,
+    g: 140,
+    b: 248,
+    a: 185,
+  ),
   crust(
     label: 'Croûte regel',
     shortLabel: 'Croûte',
-    color: Color(0xFFA855F7),
+    color: AppColors.snowQualityCrust,
     r: 168,
     g: 85,
     b: 247,
@@ -41,7 +60,7 @@ enum SnowQuality {
   springCorn(
     label: 'Moquette',
     shortLabel: 'Moquette',
-    color: Color(0xFF10B981),
+    color: AppColors.snowQualitySpring,
     r: 16,
     g: 185,
     b: 129,
@@ -50,7 +69,7 @@ enum SnowQuality {
   wet(
     label: 'Neige humide',
     shortLabel: 'Humide',
-    color: Color(0xFFF59E0B),
+    color: AppColors.snowQualityWet,
     r: 245,
     g: 158,
     b: 11,

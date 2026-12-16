@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/offline_grid_controller.dart';
+import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 import 'package:cime/widgets/offline_tile_grid_painter.dart';
@@ -26,10 +27,10 @@ final class OfflineTileGridOverlay extends StatefulWidget {
 
 final class _OfflineTileGridOverlayState extends State<OfflineTileGridOverlay>
     with SingleTickerProviderStateMixin {
-  static const Color _unselectedColor = Color(0x4864748B);
-  static const Color _downloadedColor = Color(0x7011326E);
-  static const Color _pendingAddColor = Color(0x5C85C7FF);
-  static const Color _pendingRemoveColor = Color(0x5EEF4444);
+  static const Color _unselectedColor = AppColors.offlineUnselected;
+  static const Color _downloadedColor = AppColors.offlineDownloaded;
+  static const Color _pendingAddColor = AppColors.offlinePendingAdd;
+  static const Color _pendingRemoveColor = AppColors.offlinePendingRemove;
 
   final Map<GridSector, TileVisualState> _visuals =
       <GridSector, TileVisualState>{};

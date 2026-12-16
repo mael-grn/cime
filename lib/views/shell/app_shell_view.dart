@@ -6,7 +6,6 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
@@ -16,6 +15,7 @@ import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Shell principal avec glissé directionnel cohérent et pilule d'activité morphante.
 final class AppShellView extends StatefulWidget {
@@ -30,9 +30,7 @@ final class _AppShellViewState extends State<AppShellView> {
   static const Curve _transitionCurve = AppAnimations.appleCurve;
 
   final PageStorageBucket _bucket = PageStorageBucket();
-  final GlobalKey _trailingButtonKey = GlobalKey();
   bool _isActivityExpanded = false;
-  bool _isMorphPopupOpen = false;
 
   static const List<Widget> _pages = <Widget>[
     MapView(key: ValueKey<AppTab>(AppTab.map)),
@@ -41,7 +39,7 @@ final class _AppShellViewState extends State<AppShellView> {
   ];
 
   Future<void> _startActivity(BuildContext context) async {
-    HapticFeedback.mediumImpact();
+    CimeHaptics.medium();
     final controller = AppScope.of(context).trackController;
     try {
       await controller.startRecording();
@@ -54,7 +52,7 @@ final class _AppShellViewState extends State<AppShellView> {
   }
 
   Future<void> _importGpx(BuildContext context) async {
-    HapticFeedback.selectionClick();
+    CimeHaptics.selection();
     final confirmed = await ImportGpxDialog.show(context);
     if (!confirmed || !context.mounted) return;
 
@@ -77,40 +75,29 @@ final class _AppShellViewState extends State<AppShellView> {
     }
   }
 
-  Future<void> _openLayersPopup(BuildContext context) async {
+  Future<void> _openLayersPopup(BuildContext context) {
     final scope = AppScope.of(context);
-    final rect = CimeBottomSheet.rectFromKey(_trailingButtonKey);
-    setState(() => _isMorphPopupOpen = true);
-    try {
-      await LayerSelectorSheet.show(
-        context,
-        mapController: scope.mapController,
-        snowController: scope.snowController,
-        onToggleSnow: () {
-          scope.snowController.toggleVisibility(
-            lat: scope.mapController.cameraLat,
-            lng: scope.mapController.cameraLng,
-          );
-        },
-        morphFromRect: rect,
-      );
-    } finally {
-      if (mounted) setState(() => _isMorphPopupOpen = false);
-    }
+    return LayerSelectorSheet.show(
+      context,
+      mapController: scope.mapController,
+      snowController: scope.snowController,
+      onToggleSnow: () {
+        scope.snowController.toggleVisibility(
+          lat: scope.mapController.cameraLat,
+          lng: scope.mapController.cameraLng,
+        );
+      },
+      onToggleRisk: () {
+        scope.snowController.toggleRiskVisibility(
+          lat: scope.mapController.cameraLat,
+          lng: scope.mapController.cameraLng,
+        );
+      },
+    );
   }
 
   Future<void> _openTracksAddPopup(BuildContext context) async {
-    final rect = CimeBottomSheet.rectFromKey(_trailingButtonKey);
-    setState(() => _isMorphPopupOpen = true);
-    TracksAddAction? action;
-    try {
-      action = await TracksAddDialog.show(
-        context,
-        morphFromRect: rect,
-      );
-    } finally {
-      if (mounted) setState(() => _isMorphPopupOpen = false);
-    }
+    final action = await TracksAddDialog.show(context);
     if (!context.mounted || action == null) return;
     switch (action) {
       case TracksAddAction.startActivity:
@@ -128,10 +115,17 @@ final class _AppShellViewState extends State<AppShellView> {
     final initialLat = pos?.lat ?? scope.mapController.cameraLat;
     final initialLng = pos?.lng ?? scope.mapController.cameraLng;
 
+    final existingNames = <String>{
+      for (final t in scope.trackController.tracks) ...<String>[
+        t.name,
+        if (t.massif.isNotEmpty) t.massif,
+      ],
+    };
     final draft = await SavePointDialog.show(
       context,
       initialLat: initialLat,
       initialLng: initialLng,
+      existingNames: existingNames,
     );
     if (draft == null || !context.mounted) return;
     scope.trackController.addPoint(
@@ -150,7 +144,8 @@ final class _AppShellViewState extends State<AppShellView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0A0F1A) : AppColors.snowWhite,
+      resizeToAvoidBottomInset: false,
+      backgroundColor: AppColors.scaffoldBg(isDark),
       body: PageStorage(
         bucket: _bucket,
         child: ListenableBuilder(
@@ -163,13 +158,11 @@ final class _AppShellViewState extends State<AppShellView> {
             if (isOnMap && !nav.isDownloadMode) {
               trailingAction = PillNavAction(
                 icon: Icons.layers_rounded,
-                buttonKey: _trailingButtonKey,
                 onTap: () => _openLayersPopup(context),
               );
             } else if (isOnTracks && !trackController.isRecording) {
               trailingAction = PillNavAction(
                 icon: Icons.add_rounded,
-                buttonKey: _trailingButtonKey,
                 onTap: () => _openTracksAddPopup(context),
               );
             } else {
@@ -196,6 +189,15 @@ final class _AppShellViewState extends State<AppShellView> {
                       activeIndex: activeIndex,
                       duration: _transitionDuration,
                       curve: _transitionCurve,
+                      onHorizontalSwipe: i == AppTab.map.index
+                          ? null
+                          : (delta) {
+                              final next = activeIndex + delta;
+                              if (next >= 0 && next < AppTab.values.length) {
+                                CimeHaptics.selection();
+                                nav.selectTab(AppTab.values[next]);
+                              }
+                            },
                       child: _pages[i],
                     ),
                   // Barrière invisible pour refermer la pilule dépliée au clic en dehors
@@ -212,15 +214,15 @@ final class _AppShellViewState extends State<AppShellView> {
                     alignment: Alignment.bottomCenter,
                     child: SafeArea(
                       top: false,
+                      maintainBottomViewPadding: true,
                       child: AnimatedPadding(
                         duration: _transitionDuration,
                         curve: _transitionCurve,
                         padding: EdgeInsets.only(bottom: activityBottomPadding),
                         child: ActivityRecordingPill(
                           controller: trackController,
-                          currentTab: nav.currentTab,
                           isExpanded: activityExpanded,
-                          isHidden: nav.isSearchActive || _isMorphPopupOpen,
+                          isHidden: nav.isSearchActive,
                           onExpandedChanged: (expanded) {
                             if (mounted) {
                               setState(() => _isActivityExpanded = expanded);
@@ -244,11 +246,13 @@ final class _AppShellViewState extends State<AppShellView> {
                               : Offset.zero,
                           duration: _transitionDuration,
                           curve: _transitionCurve,
-                          child: PillNavBar(
-                            currentTab: nav.currentTab,
-                            isCompact: isOnMap && nav.isMapInteracting,
-                            onSelect: nav.selectTab,
-                            trailingAction: trailingAction,
+                          child: RepaintBoundary(
+                            child: PillNavBar(
+                              currentTab: nav.currentTab,
+                              isCompact: isOnMap && nav.isMapInteracting,
+                              onSelect: nav.selectTab,
+                              trailingAction: trailingAction,
+                            ),
                           ),
                         ),
                       ),
@@ -264,13 +268,14 @@ final class _AppShellViewState extends State<AppShellView> {
   }
 }
 
-final class _DirectionalSlideSlot extends StatelessWidget {
+final class _DirectionalSlideSlot extends StatefulWidget {
   const _DirectionalSlideSlot({
     required this.pageIndex,
     required this.activeIndex,
     required this.duration,
     required this.curve,
     required this.child,
+    this.onHorizontalSwipe,
   });
 
   final int pageIndex;
@@ -278,26 +283,87 @@ final class _DirectionalSlideSlot extends StatelessWidget {
   final Duration duration;
   final Curve curve;
   final Widget child;
+  final ValueChanged<int>? onHorizontalSwipe;
+
+  @override
+  State<_DirectionalSlideSlot> createState() => _DirectionalSlideSlotState();
+}
+
+final class _DirectionalSlideSlotState extends State<_DirectionalSlideSlot> {
+  double _dragDx = 0.0;
+  late bool _isSettledOffscreen;
+
+  @override
+  void initState() {
+    super.initState();
+    _isSettledOffscreen = widget.pageIndex != widget.activeIndex;
+  }
+
+  @override
+  void didUpdateWidget(covariant _DirectionalSlideSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final isActive = widget.pageIndex == widget.activeIndex;
+    final wasActive = oldWidget.pageIndex == oldWidget.activeIndex;
+    if (isActive || wasActive) {
+      // Garde la page visible pendant le glissement d'entrée ou de sortie.
+      _isSettledOffscreen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isActive = pageIndex == activeIndex;
+    final isActive = widget.pageIndex == widget.activeIndex;
+    final isHidden = !isActive && _isSettledOffscreen;
     final Offset targetOffset;
-    if (pageIndex < activeIndex) {
+    if (widget.pageIndex < widget.activeIndex) {
       targetOffset = const Offset(-1.0, 0);
-    } else if (pageIndex > activeIndex) {
+    } else if (widget.pageIndex > widget.activeIndex) {
       targetOffset = const Offset(1.0, 0);
     } else {
       targetOffset = Offset.zero;
     }
 
-    return IgnorePointer(
-      ignoring: !isActive,
-      child: AnimatedSlide(
-        offset: targetOffset,
-        duration: duration,
-        curve: curve,
-        child: child,
+    Widget content = RepaintBoundary(child: widget.child);
+    final swipeHandler = widget.onHorizontalSwipe;
+    if (swipeHandler != null) {
+      content = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: (_) => _dragDx = 0.0,
+        onHorizontalDragUpdate: (details) => _dragDx += details.delta.dx,
+        onHorizontalDragEnd: (details) {
+          final velocity = details.primaryVelocity ?? 0.0;
+          if (_dragDx < -54.0 || velocity < -380.0) {
+            swipeHandler(1);
+          } else if (_dragDx > 54.0 || velocity > 380.0) {
+            swipeHandler(-1);
+          }
+          _dragDx = 0.0;
+        },
+        onHorizontalDragCancel: () => _dragDx = 0.0,
+        child: content,
+      );
+    }
+
+    return Offstage(
+      offstage: isHidden,
+      child: TickerMode(
+        enabled: !isHidden,
+        child: IgnorePointer(
+          ignoring: !isActive,
+          child: AnimatedSlide(
+            offset: targetOffset,
+            duration: widget.duration,
+            curve: widget.curve,
+            onEnd: () {
+              if (!mounted) return;
+              final nowActive = widget.pageIndex == widget.activeIndex;
+              if (!nowActive && !_isSettledOffscreen) {
+                setState(() => _isSettledOffscreen = true);
+              }
+            },
+            child: content,
+          ),
+        ),
       ),
     );
   }

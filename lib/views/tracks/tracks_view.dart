@@ -6,9 +6,10 @@ import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/delete_track_dialog.dart';
+import 'package:cime/dialogs/track_detail_dialog.dart';
 import 'package:cime/models/track.dart';
-import 'package:cime/widgets/expandable_track_card.dart';
-import 'package:cime/widgets/page_bottom_artwork.dart';
+import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
+import 'package:cime/widgets/track_summary_card.dart';
 
 /// Vue des traces & activités triées du plus récent au plus ancien.
 /// Utilise `AnimatedList` pour insérer avec animation en haut toute nouvelle
@@ -21,10 +22,10 @@ final class TracksView extends StatefulWidget {
 }
 
 final class _TracksViewState extends State<TracksView> {
-  final GlobalKey<AnimatedListState> _listKey = GlobalKey<AnimatedListState>();
+  final GlobalKey<SliverAnimatedListState> _listKey =
+      GlobalKey<SliverAnimatedListState>();
   final List<Track> _items = <Track>[];
   TrackController? _controller;
-  String? _expandedTrackId;
 
   @override
   void didChangeDependencies() {
@@ -59,7 +60,7 @@ final class _TracksViewState extends State<TracksView> {
       _items.insert(0, added[i]);
       _listKey.currentState?.insertItem(
         0,
-        duration: const Duration(milliseconds: 560),
+        duration: const Duration(milliseconds: 620),
       );
     }
 
@@ -90,12 +91,8 @@ final class _TracksViewState extends State<TracksView> {
 
     final scope = AppScope.of(context);
     final removed = _items.removeAt(index);
-    if (_expandedTrackId == track.id || _items.isEmpty) {
-      setState(() {
-        if (_expandedTrackId == track.id) {
-          _expandedTrackId = null;
-        }
-      });
+    if (_items.isEmpty) {
+      setState(() {});
     }
     _listKey.currentState?.removeItem(
       index,
@@ -126,14 +123,9 @@ final class _TracksViewState extends State<TracksView> {
               AppDimensions.screenMargin,
               14,
             ),
-            child: ExpandableTrackCard(
+            child: TrackSummaryCard(
               track: track,
-              isExpanded: false,
-              isVisibleOnMap: false,
-              onToggleExpand: () {},
-              onToggleMapVisibility: () {},
-              onOpenOnMap: () {},
-              onDelete: () {},
+              onTap: () {},
             ),
           ),
         ),
@@ -143,140 +135,158 @@ final class _TracksViewState extends State<TracksView> {
 
   @override
   Widget build(BuildContext context) {
-    final mapController = AppScope.of(context).mapController;
+    final scope = AppScope.of(context);
+    final mapController = scope.mapController;
+    final settingsController = scope.settingsController;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return ColoredBox(
-      color: isDark ? const Color(0xFF0A0F1A) : AppColors.snowWhite,
-      child: Stack(
-        children: <Widget>[
-          // Illustration montagne en arrière-plan (floutée par les tuiles en verre dépoli).
-          const Align(
-            alignment: Alignment.bottomCenter,
-            child: IgnorePointer(
-              child: PageBottomArtwork(
-                tab: AppTab.tracks,
-                assetPath: 'assets/images/bg_1.png',
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: SafeArea(
-              bottom: false,
-              child: ListenableBuilder(
-                listenable: mapController,
-                builder: (context, _) {
-                  return Stack(
-                    children: <Widget>[
-                      AnimatedList(
-                        key: _listKey,
-                        initialItemCount: _items.length,
-                        clipBehavior: Clip.none,
-                        padding: const EdgeInsets.fromLTRB(0, 18, 0, 210),
-                        itemBuilder: (context, index, animation) {
-                          final track = _items[index];
-                          final curved = CurvedAnimation(
-                            parent: animation,
-                            curve: AppAnimations.appleCurve,
-                          );
-                          return SizeTransition(
-                            sizeFactor: curved,
-                            alignment: Alignment.topCenter,
-                            child: FadeTransition(
-                              opacity: curved,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0, -0.22),
-                                  end: Offset.zero,
-                                ).animate(curved),
-                                child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    AppDimensions.screenMargin,
-                                    0,
-                                    AppDimensions.screenMargin,
-                                    14,
-                                  ),
-                                  child: ExpandableTrackCard(
-                                    key: ValueKey<String>(track.id),
-                                    track: track,
-                                    isExpanded: _expandedTrackId == track.id,
-                                    isVisibleOnMap:
-                                        mapController.isTrackVisible(track.id),
-                                    onToggleExpand: () => setState(() {
-                                      _expandedTrackId =
-                                          _expandedTrackId == track.id
-                                              ? null
-                                              : track.id;
-                                    }),
-                                    onToggleMapVisibility: () => mapController
-                                        .toggleTrackVisibility(track),
-                                    onOpenOnMap: () {
-                                      final scope = AppScope.of(context);
-                                      scope.mapController.focusOnTrack(track);
-                                      scope.navigationController
-                                          .selectTab(AppTab.map);
-                                    },
-                                    onDelete: () => _deleteTrack(track),
+      color: AppColors.scaffoldBg(isDark),
+      child: ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[
+          mapController,
+          settingsController,
+        ]),
+        builder: (context, _) {
+          final viewPadding = MediaQuery.viewPaddingOf(context);
+          final topPadding = viewPadding.top + 18.0;
+          final bottomPadding = viewPadding.bottom + 100.0;
+
+          return Stack(
+            children: <Widget>[
+              ScrollNavFadeWrapper(
+                child: CustomScrollView(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                      slivers: <Widget>[
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            topPadding,
+                            0,
+                            bottomPadding,
+                          ),
+                          sliver: SliverAnimatedList(
+                            key: _listKey,
+                            initialItemCount: _items.length,
+                            itemBuilder: (context, index, animation) {
+                              final track = _items[index];
+                              final curved = CurvedAnimation(
+                                parent: animation,
+                                curve: const Cubic(0.16, 1.0, 0.30, 1.0),
+                              );
+                              final fadeCurved = CurvedAnimation(
+                                parent: animation,
+                                curve: const Interval(
+                                  0.0,
+                                  0.65,
+                                  curve: Curves.easeOut,
+                                ),
+                              );
+                              return SizeTransition(
+                                sizeFactor: curved,
+                                alignment: Alignment.bottomCenter,
+                                child: FadeTransition(
+                                  opacity: fadeCurved,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, -0.35),
+                                      end: Offset.zero,
+                                    ).animate(curved),
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(
+                                        begin: 0.84,
+                                        end: 1.0,
+                                      ).animate(curved),
+                                      alignment: Alignment.topCenter,
+                                      child: RepaintBoundary(
+                                        child: Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            AppDimensions.screenMargin,
+                                            0,
+                                            AppDimensions.screenMargin,
+                                            14,
+                                          ),
+                                          child: TrackSummaryCard(
+                                            key: ValueKey<String>(track.id),
+                                            track: track,
+                                            onTap: () {
+                                              final scope =
+                                                  AppScope.of(context);
+                                              TrackDetailDialog.show(
+                                                context,
+                                                track: track,
+                                                mapController:
+                                                    scope.mapController,
+                                                onOpenOnMap: () {
+                                                  scope.mapController
+                                                      .focusOnTrack(track);
+                                                  scope.navigationController
+                                                      .selectTab(AppTab.map);
+                                                },
+                                                onDelete: () =>
+                                                    _deleteTrack(track),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      IgnorePointer(
-                        child: AnimatedOpacity(
-                          opacity: _items.isEmpty ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 320),
-                          curve: AppAnimations.appleCurve,
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(36, 0, 36, 150),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.route_rounded,
-                                    size: 28,
-                                    color: isDark
-                                        ? AppColors.snowWhite
-                                        : AppColors.inkBlack,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    ),
+                    IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: _items.isEmpty ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 320),
+                        curve: AppAnimations.appleCurve,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(36, 0, 36, 110),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.route_rounded,
+                                  size: 28,
+                                  color: isDark
+                                      ? AppColors.snowWhite
+                                      : AppColors.inkBlack,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Aucune activité',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryText(isDark),
                                   ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    'Aucune activité',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark
-                                          ? AppColors.snowWhite
-                                          : AppColors.deepMidnightBlue,
-                                    ),
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Démarre une activité ou importe manuellement un GPX.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.4,
+                                    color: AppColors.neutralGray,
                                   ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Démarre une activité ou importe manuellement un GPX.',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      height: 1.4,
-                                      color: AppColors.neutralGray,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
+                    ),
+            ],
+          );
+        },
       ),
     );
   }

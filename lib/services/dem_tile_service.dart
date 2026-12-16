@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/services/tile_cache_service.dart';
+import 'package:cime/utils/dem_horizon_utils.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
 import 'package:cime/utils/terrarium_png_decoder.dart';
 
@@ -47,7 +48,8 @@ final class DemTileService {
     return bytes;
   }
 
-  /// Échantillonne altitude, pente et exposition en un point géographique précis (pur CPU).
+  /// Échantillonne altitude, pente et exposition en un point géographique précis
+  /// à pleine résolution (256×256, ~13,5 m/px à z=13, pur CPU).
   Future<({double elevationM, double slopeDeg, double aspectDeg})?> samplePoint({
     required double lat,
     required double lng,
@@ -55,11 +57,12 @@ final class DemTileService {
     bool offlineOnly = false,
   }) async {
     final clampedZ = zoom.clamp(minDemZoom, maxDemZoom);
+    const sampleGrid = DemTerrainUtils.tileSize;
     final loc = DemTerrainUtils.latLngToTilePixel(
       lat: lat,
       lng: lng,
       zoom: clampedZ,
-      gridSize: DemTerrainUtils.fastRenderSize,
+      gridSize: sampleGrid,
     );
     final pngBytes = await fetchDemPngTile(
       z: clampedZ,
@@ -71,21 +74,99 @@ final class DemTileService {
 
     final grid = TerrariumPngDecoder.decodeToElevationGrid(
       pngBytes,
-      targetSize: DemTerrainUtils.fastRenderSize,
+      targetSize: sampleGrid,
     );
     if (grid == null) return null;
 
     final cellSizeM = DemTerrainUtils.metersPerPixelAtTile(
       clampedZ,
       loc.y,
-      gridSize: DemTerrainUtils.fastRenderSize,
+      gridSize: sampleGrid,
     );
     return DemTerrainUtils.sampleTerrain(
       grid: grid,
       px: loc.px,
       py: loc.py,
       cellSizeM: cellSizeM,
-      gridSize: DemTerrainUtils.fastRenderSize,
+      gridSize: sampleGrid,
+    );
+  }
+
+  /// Calcule le profil d'horizon topographique 360° (ombres portées + SVF réel)
+  /// autour d'un point à z=12 (~27 m/px) sur une mosaïque 3×3 tuiles (768×768, rayon ~5 km,
+  /// sans effet de bord). Les tuiles voisines absentes hors-ligne sont ignorées proprement.
+  Future<HorizonProfile> sampleHorizonProfile({
+    required double lat,
+    required double lng,
+    bool offlineOnly = false,
+  }) async {
+    const horizonZoom = 12;
+    const tileSz = DemTerrainUtils.tileSize;
+    const mosaicSz = tileSz * 3;
+    const maxTile = (1 << horizonZoom) - 1;
+    final loc = DemTerrainUtils.latLngToTilePixel(
+      lat: lat,
+      lng: lng,
+      zoom: horizonZoom,
+      gridSize: tileSz,
+    );
+
+    final futures = <Future<Uint8List?>>[];
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        final tx = loc.x + dx;
+        final ty = loc.y + dy;
+        if (tx < 0 || tx > maxTile || ty < 0 || ty > maxTile) {
+          futures.add(Future<Uint8List?>.value(null));
+        } else {
+          futures.add(
+            fetchDemPngTile(
+              z: horizonZoom,
+              x: tx,
+              y: ty,
+              offlineOnly: offlineOnly,
+            ).catchError((Object _) => null),
+          );
+        }
+      }
+    }
+
+    final tilesBytes = await Future.wait<Uint8List?>(futures);
+    if (tilesBytes[4] == null) return HorizonProfile.flat;
+
+    final mosaic = Float32List(mosaicSz * mosaicSz)
+      ..fillRange(0, mosaicSz * mosaicSz, double.nan);
+    for (var dy = 0; dy < 3; dy++) {
+      for (var dx = 0; dx < 3; dx++) {
+        final bytes = tilesBytes[dy * 3 + dx];
+        if (bytes == null) continue;
+        final tileGrid = TerrariumPngDecoder.decodeToElevationGrid(
+          bytes,
+          targetSize: tileSz,
+        );
+        if (tileGrid == null) continue;
+        final baseX = dx * tileSz;
+        final baseY = dy * tileSz;
+        for (var y = 0; y < tileSz; y++) {
+          final dstRow = (baseY + y) * mosaicSz + baseX;
+          final srcRow = y * tileSz;
+          mosaic.setRange(dstRow, dstRow + tileSz, tileGrid, srcRow);
+        }
+      }
+    }
+
+    final cellSizeM = DemTerrainUtils.metersPerPixelAtTile(
+      horizonZoom,
+      loc.y,
+      gridSize: tileSz,
+    );
+    return DemHorizonUtils.computeFromGrid(
+      grid: mosaic,
+      gridSize: mosaicSz,
+      originPx: tileSz + loc.px,
+      originPy: tileSz + loc.py,
+      cellSizeM: cellSizeM,
+      maxSteps: 180,
     );
   }
 }

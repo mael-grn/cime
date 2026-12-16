@@ -1,150 +1,32 @@
-import 'dart:ui' as ui;
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/widgets/cime_info_panel.dart';
+import 'package:cime/widgets/cime_wave_toggle_button.dart';
 
-/// Pilule blanche lumineuse qui se déplace sous la carte, s'élargit à 100 %,
-/// agrandit sa typographie et révèle les données supplémentaires à l'intérieur.
-final class MorphingStatsPill extends StatelessWidget {
-  const MorphingStatsPill({
+/// Panneau de statistiques (ou coordonnées pour un point) dans `TrackDetailDialog`.
+final class TrackStatsPanel extends StatelessWidget {
+  const TrackStatsPanel({
     super.key,
     required this.track,
     required this.formattedDuration,
-    required this.progress,
   });
 
   final Track track;
   final String? formattedDuration;
-  final double progress;
 
   @override
   Widget build(BuildContext context) {
-    final t = progress.clamp(0.0, 1.0);
-    final compactOpacity = (1.0 - t * 3.0).clamp(0.0, 1.0);
-    final expandedOpacity = ((t - 0.30) / 0.55).clamp(0.0, 1.0);
-    final radius = ui.lerpDouble(24.0, 24.0, t) ?? 24.0;
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFAFFFFFF), Color(0xF0F1F6FC)],
-        ),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0xCCFFFFFF), width: 0.9),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x120C1E3E),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            // État replié : 1 seule ligne alignée (durée + distance)
-            if (compactOpacity > 0.01)
-              Opacity(
-                opacity: compactOpacity,
-                child: OverflowBox(
-                  maxWidth: double.infinity,
-                  maxHeight: double.infinity,
-                  alignment: Alignment.center,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: <Widget>[
-                        if (track.isPoint)
-                          const Text(
-                            'Point',
-                            maxLines: 1,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.deepMidnightBlue,
-                            ),
-                          )
-                        else if (formattedDuration != null) ...<Widget>[
-                          Text(
-                            formattedDuration ?? '',
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: AppColors.deepMidnightBlue,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            GeoUtils.formatDistance(track.distanceMeters),
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: AppColors.neutralGray,
-                            ),
-                          ),
-                        ] else
-                          Text(
-                            GeoUtils.formatDistance(track.distanceMeters),
-                            maxLines: 1,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: <FontFeature>[
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: AppColors.deepMidnightBlue,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            // État déplié : police plus grande + toutes les données dans la pilule
-            if (expandedOpacity > 0.01)
-              Opacity(
-                opacity: expandedOpacity,
-                child: OverflowBox(
-                  maxHeight: double.infinity,
-                  alignment: Alignment.center,
-                  child: Transform.scale(
-                    scale: ui.lerpDouble(0.92, 1.0, expandedOpacity) ?? 1.0,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: track.isPoint
-                          ? _PointCoordinatesInfo(track: track)
-                          : _ExpandedPillGrid(
-                              track: track,
-                              formattedDuration: formattedDuration,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+    return CimeInfoPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      alignment: Alignment.center,
+      child: track.isPoint
+          ? _PointCoordinatesInfo(track: track)
+          : _StatsGrid(track: track, formattedDuration: formattedDuration),
     );
   }
 }
@@ -154,33 +36,24 @@ final class _PointCoordinatesInfo extends StatelessWidget {
 
   final Track track;
 
-  static String _formatLat(double lat) {
-    final hemi = lat >= 0 ? 'N' : 'S';
-    return '${lat.abs().toStringAsFixed(4)}° $hemi';
-  }
-
-  static String _formatLng(double lng) {
-    final hemi = lng >= 0 ? 'E' : 'O';
-    return '${lng.abs().toStringAsFixed(4)}° $hemi';
-  }
-
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final point = track.points.firstOrNull;
     final coords = point != null
-        ? '${_formatLat(point.lat)},  ${_formatLng(point.lng)}'
+        ? GeoUtils.formatCoordinates(point.lat, point.lng)
         : '—';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        const Text(
+        Text(
           'COORDONNÉES',
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.7,
-            color: AppColors.neutralGray,
+            color: AppColors.secondaryText(isDark),
           ),
         ),
         const SizedBox(height: 4),
@@ -188,11 +61,11 @@ final class _PointCoordinatesInfo extends StatelessWidget {
           coords,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            color: AppColors.deepMidnightBlue,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            color: AppColors.primaryText(isDark),
           ),
         ),
       ],
@@ -200,8 +73,8 @@ final class _PointCoordinatesInfo extends StatelessWidget {
   }
 }
 
-final class _ExpandedPillGrid extends StatelessWidget {
-  const _ExpandedPillGrid({
+final class _StatsGrid extends StatelessWidget {
+  const _StatsGrid({
     required this.track,
     required this.formattedDuration,
   });
@@ -212,6 +85,9 @@ final class _ExpandedPillGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = formattedDuration;
+    final lossLabel = GeoUtils.formatElevation(track.elevationLossMeters)
+        .replaceFirst('+', '-');
+
     if (duration != null) {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -220,14 +96,10 @@ final class _ExpandedPillGrid extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: _PillStatCell(
-                  label: 'DURÉE',
-                  value: duration,
-                  large: true,
-                ),
+                child: _StatCell(label: 'DURÉE', value: duration, large: true),
               ),
               Expanded(
-                child: _PillStatCell(
+                child: _StatCell(
                   label: 'DISTANCE',
                   value: GeoUtils.formatDistance(track.distanceMeters),
                   large: true,
@@ -239,20 +111,17 @@ final class _ExpandedPillGrid extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: _PillStatCell(
+                child: _StatCell(
                   label: 'D+',
                   value: GeoUtils.formatElevation(track.elevationGainMeters),
                 ),
               ),
               Expanded(
-                child: _PillStatCell(
-                  label: 'D-',
-                  value: '-${track.elevationLossMeters.round()} m',
-                ),
+                child: _StatCell(label: 'D-', value: lossLabel),
               ),
               if (track.isActivity)
                 Expanded(
-                  child: _PillStatCell(
+                  child: _StatCell(
                     label: 'VITESSE MAX',
                     value:
                         '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
@@ -267,33 +136,29 @@ final class _ExpandedPillGrid extends StatelessWidget {
     return Row(
       children: <Widget>[
         Expanded(
-          child: _PillStatCell(
+          child: _StatCell(
             label: 'DISTANCE',
             value: GeoUtils.formatDistance(track.distanceMeters),
             large: true,
           ),
         ),
         Expanded(
-          child: _PillStatCell(
+          child: _StatCell(
             label: 'D+',
             value: GeoUtils.formatElevation(track.elevationGainMeters),
             large: true,
           ),
         ),
         Expanded(
-          child: _PillStatCell(
-            label: 'D-',
-            value: '-${track.elevationLossMeters.round()} m',
-            large: true,
-          ),
+          child: _StatCell(label: 'D-', value: lossLabel, large: true),
         ),
       ],
     );
   }
 }
 
-final class _PillStatCell extends StatelessWidget {
-  const _PillStatCell({
+final class _StatCell extends StatelessWidget {
+  const _StatCell({
     required this.label,
     required this.value,
     this.large = false,
@@ -305,17 +170,18 @@ final class _PillStatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Text(
           label,
           maxLines: 1,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
-            color: AppColors.neutralGray,
+            color: AppColors.secondaryText(isDark),
           ),
         ),
         const SizedBox(height: 2),
@@ -326,7 +192,7 @@ final class _PillStatCell extends StatelessWidget {
             fontSize: large ? 19 : 16,
             fontWeight: FontWeight.w700,
             fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-            color: AppColors.deepMidnightBlue,
+            color: AppColors.primaryText(isDark),
           ),
         ),
       ],
@@ -334,8 +200,10 @@ final class _PillStatCell extends StatelessWidget {
   }
 }
 
-/// Ligne d'actions dépliée : case à cocher "Afficher" + bouton supprimer rouge icône seule.
-final class TrackCardActionsRow extends StatelessWidget {
+/// Ligne d'actions de la popup détail :
+/// - Bouton principal « Afficher / Affiché » basé sur `CimeWaveToggleButton`
+/// - Bouton compact « Supprimer » rouge carmin alpin avec relief.
+final class TrackCardActionsRow extends StatefulWidget {
   const TrackCardActionsRow({
     super.key,
     required this.isVisibleOnMap,
@@ -348,81 +216,123 @@ final class TrackCardActionsRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
+  State<TrackCardActionsRow> createState() => _TrackCardActionsRowState();
+}
+
+final class _TrackCardActionsRowState extends State<TrackCardActionsRow> {
+  static const Duration _contentDuration = Duration(milliseconds: 300);
+  static const Curve _curve = AppAnimations.appleCurve;
+
+  bool _deletePressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final isVisible = widget.isVisibleOnMap;
+    final pillRadius = BorderRadius.circular(AppDimensions.pillRadius);
+
     return Row(
       children: <Widget>[
-        GestureDetector(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onToggleMapVisibility();
-          },
-          behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            child: Row(
+        Expanded(
+          child: CimeWaveToggleButton(
+            height: 48,
+            isActive: isVisible,
+            onTap: widget.onToggleMapVisibility,
+            builder: (context, fgColor) => Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: AppAnimations.appleCurve,
-                  width: 24,
-                  height: 24,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isVisibleOnMap
-                        ? AppColors.deepMidnightBlue
-                        : AppColors.pureWhite,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: isVisibleOnMap
-                          ? AppColors.deepMidnightBlue
-                          : const Color(0x450C1E3E),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: AnimatedScale(
-                    scale: isVisibleOnMap ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutBack,
-                    child: const Icon(
-                      Icons.check_rounded,
-                      size: 16,
-                      color: AppColors.pureWhite,
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Center(
+                    child: AnimatedSwitcher(
+                      duration: _contentDuration,
+                      switchInCurve: _curve,
+                      switchOutCurve: AppAnimations.appleReverseCurve,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(begin: 0.72, end: 1.0)
+                              .animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Icon(
+                        isVisible
+                            ? Icons.visibility_rounded
+                            : Icons.visibility_off_outlined,
+                        key: ValueKey<bool>(isVisible),
+                        size: 19,
+                        color: fgColor,
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                const Text(
-                  'Afficher',
+                const SizedBox(width: 8),
+                Text(
+                  isVisible ? 'Affiché' : 'Afficher',
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.deepMidnightBlue,
+                    color: fgColor,
                   ),
                 ),
               ],
             ),
           ),
         ),
-        const Spacer(),
+        const SizedBox(width: 10),
         GestureDetector(
-          onTap: () {
-            HapticFeedback.mediumImpact();
-            onDelete();
+          onTapDown: (_) => setState(() => _deletePressed = true),
+          onTapCancel: () => setState(() => _deletePressed = false),
+          onTapUp: (_) {
+            setState(() => _deletePressed = false);
+            CimeHaptics.medium();
+            widget.onDelete();
           },
           behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.slope40,
-              borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-            ),
-            child: const Icon(
-              Icons.delete_outline_rounded,
-              size: 20,
-              color: AppColors.pureWhite,
+          child: AnimatedScale(
+            scale: _deletePressed ? 0.92 : 1.0,
+            duration: const Duration(milliseconds: 110),
+            curve: Curves.easeOut,
+            child: Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: pillRadius,
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: <double>[0.0, 0.48, 1.0],
+                  colors: <Color>[
+                    AppColors.dangerRedTop,
+                    AppColors.dangerRed,
+                    AppColors.dangerRedBottom,
+                  ],
+                ),
+                border: Border.all(
+                  color: AppColors.pureWhite.withAlpha(0x2A),
+                  width: 0.9,
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: AppColors.dangerShadow.withAlpha(0x2B),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                    spreadRadius: -2,
+                  ),
+                  BoxShadow(
+                    color: AppColors.dangerShadow.withAlpha(0x16),
+                    blurRadius: 2,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                size: 21,
+                color: AppColors.pureWhite,
+              ),
             ),
           ),
         ),

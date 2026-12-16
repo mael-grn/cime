@@ -4,7 +4,10 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/widgets/cime_close_button.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/track_map_preview.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Popup ancrée en bas affichant le résumé de l'activité terminée :
 /// titre + ville de départ, aperçu carré IGN du tracé, puis les données.
@@ -20,10 +23,16 @@ final class ActivitySummaryDialog extends StatelessWidget {
   static Future<bool> show(
     BuildContext context, {
     required Track track,
+    Rect? sourceRect,
+    double sourceRadius = 28.0,
+    Widget? morphOverlayChild,
   }) async {
     final validated = await CimeBottomSheet.show<bool>(
       context,
-      barrierDismissible: false,
+      barrierDismissible: true,
+      sourceRect: sourceRect,
+      sourceRadius: sourceRadius,
+      morphOverlayChild: morphOverlayChild,
       builder: (_) => ActivitySummaryDialog(track: track),
     );
     return validated ?? false;
@@ -38,116 +47,153 @@ final class ActivitySummaryDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = AppColors.primaryText(isDark);
+    final subtitleColor =
+        isDark ? AppColors.iceMistBlue.withAlpha(185) : AppColors.neutralGray;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppDimensions.screenMargin,
-          18,
-          AppDimensions.screenMargin,
-          20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const Text(
-              'Activité terminée',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: AppColors.deepMidnightBlue,
-              ),
+      child: Stack(
+        children: <Widget>[
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimensions.screenMargin,
+              20,
+              AppDimensions.screenMargin,
+              20,
             ),
-            if (track.massif.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 2),
-              Text(
-                track.massif,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.neutralGray,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            TrackMapPreview(track: track),
-            const SizedBox(height: 16),
-            Text(
-              _formatDuration(track.duration ?? Duration.zero),
-              style: const TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.8,
-                fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-                color: AppColors.deepMidnightBlue,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Expanded(
-                  child: _SummaryCell(
-                    label: 'DISTANCE',
-                    value: GeoUtils.formatDistance(track.distanceMeters),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 42),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'Activité terminée',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                      if (track.massif.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          track.massif,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: subtitleColor,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: _SummaryCell(
-                    label: 'D+',
-                    value: GeoUtils.formatElevation(track.elevationGainMeters),
+                const SizedBox(height: 16),
+                TrackMapPreview(track: track),
+                const SizedBox(height: 16),
+                Text(
+                  _formatDuration(track.duration ?? Duration.zero),
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.8,
+                    fontFeatures: const <FontFeature>[
+                      FontFeature.tabularFigures(),
+                    ],
+                    color: titleColor,
                   ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'DISTANCE',
+                        value: GeoUtils.formatDistance(track.distanceMeters),
+                        labelColor: subtitleColor,
+                        valueColor: titleColor,
+                      ),
+                    ),
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'D+',
+                        value:
+                            GeoUtils.formatElevation(track.elevationGainMeters),
+                        labelColor: subtitleColor,
+                        valueColor: titleColor,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'D-',
+                        value: '-${track.elevationLossMeters.round()} m',
+                        labelColor: subtitleColor,
+                        valueColor: titleColor,
+                      ),
+                    ),
+                    Expanded(
+                      child: _SummaryCell(
+                        label: 'VITESSE MAX',
+                        value:
+                            '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
+                        labelColor: subtitleColor,
+                        valueColor: titleColor,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                CimePillButton(
+                  height: 52,
+                  onPressed: () {
+                    CimeHaptics.medium();
+                    Navigator.of(context).pop(true);
+                  },
+                  child: const Text('VALIDER'),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _SummaryCell(
-                    label: 'D-',
-                    value: '-${track.elevationLossMeters.round()} m',
-                  ),
-                ),
-                Expanded(
-                  child: _SummaryCell(
-                    label: 'VITESSE MAX',
-                    value:
-                        '${(track.maxSpeedKmh ?? 0).toStringAsFixed(0)} km/h',
-                  ),
-                ),
-              ],
+          ),
+          Positioned(
+            top: CimeCloseButton.cornerInset,
+            right: CimeCloseButton.cornerInset,
+            child: CimeCloseButton(
+              onTap: () => Navigator.of(context).maybePop(false),
             ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.deepMidnightBlue,
-                  foregroundColor: AppColors.pureWhite,
-                  shape: const StadiumBorder(),
-                  elevation: 0,
-                ),
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('VALIDER'),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
 final class _SummaryCell extends StatelessWidget {
-  const _SummaryCell({required this.label, required this.value});
+  const _SummaryCell({
+    required this.label,
+    required this.value,
+    required this.labelColor,
+    required this.valueColor,
+  });
 
   final String label;
   final String value;
+  final Color labelColor;
+  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -155,21 +201,21 @@ final class _SummaryCell extends StatelessWidget {
       children: <Widget>[
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.6,
-            color: AppColors.neutralGray,
+            color: labelColor,
           ),
         ),
         const SizedBox(height: 3),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 19,
             fontWeight: FontWeight.w600,
-            fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
-            color: AppColors.deepMidnightBlue,
+            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+            color: valueColor,
           ),
         ),
       ],

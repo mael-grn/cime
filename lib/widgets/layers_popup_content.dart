@@ -1,14 +1,14 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/controllers/snow_controller.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/slope_threshold.dart';
+import 'package:cime/widgets/cime_close_button.dart';
+import 'package:cime/widgets/cime_segmented_control.dart';
 import 'package:cime/widgets/modern_opacity_slider.dart';
 import 'package:cime/widgets/modern_toggle.dart';
 import 'package:cime/widgets/snow_legend_row.dart';
@@ -21,12 +21,14 @@ final class LayersPopupContent extends StatelessWidget {
     required this.mapController,
     required this.snowController,
     required this.onToggleSnow,
+    required this.onToggleRisk,
     required this.onClose,
   });
 
   final MapStateController mapController;
   final SnowController snowController;
   final VoidCallback onToggleSnow;
+  final VoidCallback onToggleRisk;
   final VoidCallback onClose;
 
   static const Duration _animDuration = Duration(milliseconds: 240);
@@ -37,51 +39,45 @@ final class LayersPopupContent extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[mapController, snowController]),
       builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final titleColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
         final slopesOn = mapController.slopesLayer.isVisible;
         final snowOn = snowController.isVisible;
+        final riskOn = snowController.isRiskVisible;
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
+        return Stack(
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  const Text('Couches', style: AppTypography.sectionTitle),
-                  const Spacer(),
-                  GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onClose();
-                    },
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(
-                        color: Color(0x140A0D14),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: AppColors.inkBlack,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 46),
+                    child: Text(
+                      'Couches',
+                      style: AppTypography.sectionTitle.copyWith(
+                        color: titleColor,
                       ),
                     ),
                   ),
+                  const SizedBox(height: 20),
+              CimeSegmentedControl<LayerType>(
+                options: <CimeSegmentOption<LayerType>>[
+                  CimeSegmentOption<LayerType>(
+                    value: LayerType.planIgn,
+                    label: LayerType.planIgn.label,
+                  ),
+                  CimeSegmentOption<LayerType>(
+                    value: LayerType.ortho,
+                    label: LayerType.ortho.label,
+                  ),
                 ],
+                selected: mapController.baseLayer,
+                onSelected: mapController.setBaseLayer,
               ),
-              const SizedBox(height: 16),
-              _BaseLayerSegmentedPill(
-                selectedLayer: mapController.baseLayer,
-                onSelect: (layer) {
-                  HapticFeedback.selectionClick();
-                  mapController.setBaseLayer(layer);
-                },
-              ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
               _LayerToggleRow(
                 label: 'Pentes (30°–45°)',
                 value: slopesOn,
@@ -106,7 +102,7 @@ final class LayersPopupContent extends StatelessWidget {
                       )
                     : const SizedBox.shrink(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
               _LayerToggleRow(
                 label: 'Neige',
                 value: snowOn,
@@ -135,129 +131,61 @@ final class LayersPopupContent extends StatelessWidget {
                       )
                     : const SizedBox.shrink(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
+              _LayerToggleRow(
+                label: 'Zones à risque',
+                value: riskOn,
+                onChanged: (_) => onToggleRisk(),
+              ),
+              AnimatedSize(
+                duration: _animDuration,
+                curve: _animCurve,
+                alignment: Alignment.topCenter,
+                child: riskOn
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          ModernOpacitySlider(
+                            value: snowController.riskOpacity,
+                            onChanged: snowController.setRiskOpacity,
+                          ),
+                          const _RiskLegendRow(),
+                          const SizedBox(height: 4),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 18),
               _LayerToggleRow(
                 label: 'Traces hivernales',
                 value: mapController.winterRoutesLayer.isVisible,
                 onChanged: (_) => mapController.toggleWinterRoutes(),
               ),
-              const SizedBox(height: 12),
-              const Center(
+              const SizedBox(height: 18),
+              Center(
                 child: Text(
                   IgnConfig.attribution,
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: Color(0x990A0D14),
+                    color: isDark
+                        ? AppColors.snowWhite.withAlpha(0x99)
+                        : AppColors.inkBlack.withAlpha(0x99),
                   ),
                 ),
               ),
             ],
           ),
+            ),
+            Positioned(
+              top: CimeCloseButton.cornerInset,
+              right: CimeCloseButton.cornerInset,
+              child: CimeCloseButton(onTap: onClose),
+            ),
+          ],
         );
       },
-    );
-  }
-}
-
-final class _BaseLayerSegmentedPill extends StatelessWidget {
-  const _BaseLayerSegmentedPill({
-    required this.selectedLayer,
-    required this.onSelect,
-  });
-
-  final LayerType selectedLayer;
-  final ValueChanged<LayerType> onSelect;
-
-  static const Duration _duration = Duration(milliseconds: 280);
-  static const Curve _curve = AppAnimations.appleCurve;
-
-  @override
-  Widget build(BuildContext context) {
-    final isOrtho = selectedLayer == LayerType.ortho;
-
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0x140A0D14),
-        borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-      ),
-      child: Stack(
-        children: <Widget>[
-          AnimatedAlign(
-            duration: _duration,
-            curve: _curve,
-            alignment: isOrtho ? Alignment.centerRight : Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: 0.5,
-              heightFactor: 1.0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppColors.deepMidnightBlue,
-                  borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: <Widget>[
-              _SegmentOption(
-                label: LayerType.planIgn.label,
-                selected: !isOrtho,
-                duration: _duration,
-                curve: _curve,
-                onTap: () => onSelect(LayerType.planIgn),
-              ),
-              _SegmentOption(
-                label: LayerType.ortho.label,
-                selected: isOrtho,
-                duration: _duration,
-                curve: _curve,
-                onTap: () => onSelect(LayerType.ortho),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _SegmentOption extends StatelessWidget {
-  const _SegmentOption({
-    required this.label,
-    required this.selected,
-    required this.duration,
-    required this.curve,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final Duration duration;
-  final Curve curve;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Center(
-          child: AnimatedDefaultTextStyle(
-            duration: duration,
-            curve: curve,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: selected ? AppColors.pureWhite : AppColors.inkBlack,
-            ),
-            child: Text(label),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -275,10 +203,60 @@ final class _LayerToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: <Widget>[
-        Expanded(child: Text(label, style: AppTypography.listTitle)),
+        Expanded(
+          child: Text(
+            label,
+            style: AppTypography.listTitle.copyWith(
+              color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
+            ),
+          ),
+        ),
         ModernToggle(value: value, onChanged: onChanged),
+      ],
+    );
+  }
+}
+
+final class _RiskLegendRow extends StatelessWidget {
+  const _RiskLegendRow();
+
+  static const List<({Color color, String label})> _items =
+      <({Color color, String label})>[
+    (color: AppColors.slope30, label: 'Modéré'),
+    (color: AppColors.slope35, label: 'Marqué'),
+    (color: AppColors.slope40, label: 'Fort'),
+    (color: AppColors.slope45, label: 'Extrême'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        for (final item in _items) ...<Widget>[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: item.color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            item.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
       ],
     );
   }
@@ -289,6 +267,7 @@ final class _SlopesLegendRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -304,10 +283,10 @@ final class _SlopesLegendRow extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             t.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: AppColors.inkBlack,
+              color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
             ),
           ),
           const SizedBox(width: 10),

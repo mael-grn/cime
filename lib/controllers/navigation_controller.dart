@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Onglets principaux de la barre de navigation pilule (Carte en premier).
 enum AppTab {
   map(label: 'Carte'),
-  tracks(label: 'Traces'),
+  tracks(label: 'Carnet'),
   settings(label: 'Réglages');
 
   const AppTab({required this.label});

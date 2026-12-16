@@ -7,6 +7,7 @@ import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/widgets/saved_point_pin.dart';
 
 /// Aperçu cartographique carré pleine largeur sur fond Plan IGN avec le tracé
 /// de l'activité et coins arrondis (100 % offline-first via le cache de tuiles).
@@ -16,6 +17,7 @@ final class TrackMapPreview extends StatefulWidget {
     required this.track,
     this.borderRadius = 20.0,
     this.aspectRatio = 1.0,
+    this.compact = false,
   });
 
   final Track track;
@@ -23,6 +25,9 @@ final class TrackMapPreview extends StatefulWidget {
 
   /// Si `null`, la carte remplit les contraintes de son parent.
   final double? aspectRatio;
+
+  /// Mode vignette compacte (pour les cartes de liste) : marges réduites et tracé proéminent.
+  final bool compact;
 
   @override
   State<TrackMapPreview> createState() => _TrackMapPreviewState();
@@ -58,7 +63,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
           maxZoom: IgnConfig.maxZoom,
           initialCameraFit: CameraFit.bounds(
             bounds: bounds,
-            padding: const EdgeInsets.all(18),
+            padding: EdgeInsets.all(widget.compact ? 6 : 18),
             maxZoom: 16.5,
           ),
         );
@@ -68,7 +73,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
         minZoom: IgnConfig.minZoom,
         maxZoom: IgnConfig.maxZoom,
         initialCenter: points.first,
-        initialZoom: 14.5,
+        initialZoom: 15.5,
       );
     }
 
@@ -80,97 +85,118 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
       minZoom: IgnConfig.minZoom,
       maxZoom: IgnConfig.maxZoom,
       initialCenter: center,
-      initialZoom: points.isNotEmpty ? 14.5 : 13.0,
+      initialZoom: points.isNotEmpty ? 15.5 : 13.5,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     final points = widget.track.points
         .map((p) => LatLng(p.lat, p.lng))
         .toList(growable: false);
     final provider = _tileProvider;
 
-    final content = ClipRRect(
-      borderRadius: BorderRadius.circular(widget.borderRadius),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(color: AppColors.iceMistBlue),
-        child: Stack(
-          children: <Widget>[
-            if (provider != null)
-              FlutterMap(
-                options: _buildMapOptions(points),
-                children: <Widget>[
-                  TileLayer(
-                    urlTemplate: 'https://data.geopf.fr/wmts/{z}/{x}/{y}',
-                    tileProvider: provider,
-                    maxNativeZoom: 17,
-                    maxZoom: 17,
-                    panBuffer: 0,
-                  ),
-                  if (points.length >= 2)
-                    PolylineLayer(
-                      polylines: <Polyline>[
-                        Polyline(
-                          points: points,
-                          strokeWidth: 6.8,
-                          color: AppColors.pureWhite.withAlpha(235),
+    final content = RepaintBoundary(
+      child: IgnorePointer(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: AppColors.iceMistBlue),
+            child: Stack(
+              children: <Widget>[
+                if (provider != null)
+                  FlutterMap(
+                    options: _buildMapOptions(points),
+                    children: <Widget>[
+                      TileLayer(
+                        tileProvider: provider,
+                        maxNativeZoom: 17,
+                        panBuffer: 0,
+                        tileDisplay: const TileDisplay.fadeIn(
+                          duration: Duration(milliseconds: 120),
                         ),
-                        Polyline(
-                          points: points,
-                          strokeWidth: 4.2,
-                          color: AppColors.electricCobalt,
-                        ),
-                      ],
-                    ),
-                  if (points.isNotEmpty)
-                    MarkerLayer(
-                      markers: <Marker>[
-                        Marker(
-                          point: points.first,
-                          width: 14,
-                          height: 14,
-                          child: const _TrackDot(
-                            color: AppColors.deepMidnightBlue,
-                          ),
-                        ),
-                        if (points.length >= 2)
-                          Marker(
-                            point: points.last,
-                            width: 14,
-                            height: 14,
-                            child: const _TrackDot(
+                      ),
+                      if (points.length >= 2)
+                        PolylineLayer(
+                          polylines: <Polyline>[
+                            Polyline(
+                              points: points,
+                              strokeWidth: widget.compact ? 5.6 : 6.8,
+                              color: AppColors.pureWhite.withAlpha(235),
+                            ),
+                            Polyline(
+                              points: points,
+                              strokeWidth: widget.compact ? 3.4 : 4.2,
                               color: AppColors.electricCobalt,
                             ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      if (points.isNotEmpty)
+                        MarkerLayer(
+                          markers: <Marker>[
+                            if (widget.track.isPoint)
+                              Marker(
+                                point: points.first,
+                                width: 34,
+                                height: 32,
+                                alignment: Alignment.topCenter,
+                                child: const Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: SavedPointPin(),
+                                ),
+                              )
+                            else ...<Marker>[
+                              Marker(
+                                point: points.first,
+                                width: widget.compact ? 11 : 14,
+                                height: widget.compact ? 11 : 14,
+                                child: _TrackDot(
+                                  color: AppColors.deepMidnightBlue,
+                                ),
+                              ),
+                              if (points.length >= 2)
+                                Marker(
+                                  point: points.last,
+                                  width: widget.compact ? 11 : 14,
+                                  height: widget.compact ? 11 : 14,
+                                  child: _TrackDot(
+                                    color: AppColors.electricCobalt,
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                    ],
+                  ),
+                // Attribution obligatoire IGN Géoplateforme
+                Positioned(
+                  right: widget.compact ? 5 : 8,
+                  bottom: widget.compact ? 5 : 8,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: widget.compact ? 5 : 7,
+                      vertical: widget.compact ? 2 : 3,
                     ),
-                ],
-              ),
-            // Attribution obligatoire IGN Géoplateforme
-            Positioned(
-              right: 8,
-              bottom: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.snowWhite.withAlpha(210),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  '© IGN',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.deepMidnightBlue,
+                    decoration: BoxDecoration(
+                      color: AppColors.snowWhite.withAlpha(215),
+                      borderRadius: BorderRadius.circular(
+                        widget.compact ? 6 : 8,
+                      ),
+                    ),
+                    child: Text(
+                      '© IGN',
+                      style: TextStyle(
+                        fontSize: widget.compact ? 7.5 : 9,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.deepMidnightBlue,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

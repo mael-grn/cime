@@ -1,14 +1,16 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
+import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/cime_press_darken.dart';
+import 'package:cime/widgets/deep_blue_relief.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Bulle callout verre dépoli bruité ancrée sur le point exact d'appui long,
 /// avec animation d'ouverture/fermeture déployée depuis la pointe arrondie.
@@ -20,6 +22,8 @@ final class SnowPointBubble extends StatefulWidget {
     required this.mode,
     required this.onDismiss,
     this.pointTitle,
+    this.onOpenAnalysis,
+    this.onOpenRiskEvaluation,
     this.onSavePoint,
   });
 
@@ -28,10 +32,12 @@ final class SnowPointBubble extends StatefulWidget {
   final SnowOverlayMode mode;
   final VoidCallback onDismiss;
   final String? pointTitle;
+  final VoidCallback? onOpenAnalysis;
+  final VoidCallback? onOpenRiskEvaluation;
   final VoidCallback? onSavePoint;
 
   static const double markerWidth = 248.0;
-  static const double markerHeight = 440.0;
+  static const double markerHeight = 540.0;
 
   @override
   State<SnowPointBubble> createState() => _SnowPointBubbleState();
@@ -46,8 +52,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
 
   late final AnimationController _anim;
   late final Animation<double> _dotScale;
-  late final Animation<double> _rippleScale;
-  late final Animation<double> _rippleOpacity;
   late final Animation<double> _bubbleScale;
   late final Animation<double> _bubbleOpacity;
   late final Animation<double> _bubbleOffsetY;
@@ -77,27 +81,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
         parent: _anim,
         curve: const Interval(0.0, 0.42, curve: _springCurve),
         reverseCurve: const Interval(0.45, 1.0, curve: Curves.easeIn),
-      ),
-    );
-    _rippleScale = Tween<double>(begin: 0.4, end: 2.8).animate(
-      CurvedAnimation(
-        parent: _anim,
-        curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
-      ),
-    );
-    _rippleOpacity = TweenSequence<double>(<TweenSequenceItem<double>>[
-      TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0.0, end: 0.45),
-        weight: 20,
-      ),
-      TweenSequenceItem<double>(
-        tween: Tween<double>(begin: 0.45, end: 0.0),
-        weight: 80,
-      ),
-    ]).animate(
-      CurvedAnimation(
-        parent: _anim,
-        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
       ),
     );
 
@@ -233,9 +216,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
         final dotS = _dotScale.value.clamp(0.0, 1.5);
         final bubS = _bubbleScale.value.clamp(0.0, 1.5);
         final bubOp = _bubbleOpacity.value.clamp(0.0, 1.0);
-        final ripOp = _anim.status == AnimationStatus.reverse
-            ? 0.0
-            : _rippleOpacity.value.clamp(0.0, 1.0);
 
         return SizedBox(
           width: SnowPointBubble.markerWidth,
@@ -244,25 +224,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: <Widget>[
-              // Onde subtile au point d'impact à l'ouverture.
-              if (ripOp > 0.01)
-                Opacity(
-                  opacity: ripOp,
-                  child: Transform.scale(
-                    scale: _rippleScale.value,
-                    child: Container(
-                      width: 14,
-                      height: 14,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.inkBlack,
-                          width: 1.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               // Point d'ancrage exact sur la carte.
               Transform.scale(
                 scale: dotS,
@@ -300,6 +261,8 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
                           noiseImage: _noiseImage,
                           contentOpacity: _contentOpacity.value.clamp(0.0, 1.0),
                           onDismiss: widget.onDismiss,
+                          onOpenAnalysis: widget.onOpenAnalysis,
+                          onOpenRiskEvaluation: widget.onOpenRiskEvaluation,
                           onSavePoint: widget.onSavePoint,
                         ),
                       ),
@@ -328,6 +291,8 @@ final class _BubbleCard extends StatelessWidget {
     required this.noiseImage,
     required this.contentOpacity,
     required this.onDismiss,
+    required this.onOpenAnalysis,
+    required this.onOpenRiskEvaluation,
     required this.onSavePoint,
   });
 
@@ -347,137 +312,140 @@ final class _BubbleCard extends StatelessWidget {
   final ui.Image? noiseImage;
   final double contentOpacity;
   final VoidCallback onDismiss;
+  final VoidCallback? onOpenAnalysis;
+  final VoidCallback? onOpenRiskEvaluation;
   final VoidCallback? onSavePoint;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+    final accentText =
+        isDark ? AppColors.darkAccentMist : AppColors.deepMidnightBlue;
+    final mutedText = isDark
+        ? AppColors.snowWhite.withAlpha(0x99)
+        : AppColors.inkBlack.withAlpha(0x99);
     const clipper = _SpeechBubbleClipper(
       radius: _radius,
       pointerWidth: _pointerWidth,
       pointerHeight: _pointerHeight,
     );
 
-    return ClipPath(
-      clipper: clipper,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: CustomPaint(
-          painter: _BubbleGlassPainter(
-            noiseImage: noiseImage,
-            clipper: clipper,
-          ),
-          child: AnimatedSize(
+    final Widget bubbleBody = CustomPaint(
+      painter: _BubbleGlassPainter(
+        noiseImage: noiseImage,
+        clipper: clipper,
+        isDark: isDark,
+      ),
+      child: AnimatedSize(
             duration: const Duration(milliseconds: 240),
             curve: AppAnimations.appleCurve,
             alignment: Alignment.bottomCenter,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: isLoading
-                  ? const SizedBox(
-                      key: ValueKey<String>('loading'),
+                  ? SizedBox(
+                      key: const ValueKey<String>('loading'),
                       width: 112,
                       height: 70 + _pointerHeight,
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: _pointerHeight),
+                        padding: const EdgeInsets.only(bottom: _pointerHeight),
                         child: Center(
                           child: CimeLoader(
                             size: 28,
-                            color: AppColors.inkBlack,
+                            color: primaryText,
                           ),
                         ),
                       ),
                     )
-                  : Container(
+                  : SizedBox(
                       key: const ValueKey<String>('content'),
-                      width: 234,
-                      padding: const EdgeInsets.fromLTRB(
-                        18,
-                        16,
-                        14,
-                        15 + _pointerHeight,
-                      ),
+                      width: 240,
                       child: Opacity(
                         opacity: contentOpacity,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Stack(
                           children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                16,
+                                16,
+                                15 + _pointerHeight,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
                 if ((pointTitle ?? '').isNotEmpty) ...<Widget>[
-                  Row(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      right: onSavePoint != null ? 78 : 40,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.place_rounded,
+                          size: 14,
+                          color: accentText,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            pointTitle ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: accentText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Padding(
+                  padding: EdgeInsets.only(
+                    right: (pointTitle ?? '').isNotEmpty
+                        ? 0
+                        : (onSavePoint != null ? 78 : 40),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: <Widget>[
-                      const Icon(
-                        Icons.place_rounded,
-                        size: 14,
-                        color: AppColors.deepMidnightBlue,
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: dotColor,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          pointTitle ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.deepMidnightBlue,
+                          depthText,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.5,
+                            height: 1.1,
+                            color: primaryText,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                ],
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: <Widget>[
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: dotColor,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        depthText,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.5,
-                          height: 1.1,
-                          color: AppColors.inkBlack,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: onDismiss,
-                      behavior: HitTestBehavior.opaque,
-                      child: Container(
-                        width: 26,
-                        height: 26,
-                        decoration: const BoxDecoration(
-                          color: Color(0x240A0D14),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.close_rounded,
-                          size: 15,
-                          color: AppColors.inkBlack,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
                   qualityLabel,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.inkBlack,
+                    color: primaryText,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -492,43 +460,117 @@ final class _BubbleCard extends StatelessWidget {
                 const SizedBox(height: 10),
                           Text(
                             coordsText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
-                              color: Color(0x990A0D14),
+                              color: mutedText,
                             ),
                           ),
-                          if (onSavePoint != null) ...<Widget>[
+                          if (onOpenAnalysis != null) ...<Widget>[
                             const SizedBox(height: 12),
-                            GestureDetector(
+                            CimePressable(
                               onTap: () {
-                                HapticFeedback.selectionClick();
-                                onSavePoint?.call();
+                                CimeHaptics.selection();
+                                onOpenAnalysis?.call();
                               },
-                              behavior: HitTestBehavior.opaque,
                               child: Container(
                                 width: double.infinity,
                                 height: 36,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: AppColors.deepMidnightBlue,
                                   borderRadius: BorderRadius.circular(999),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: isDark
+                                        ? <Color>[
+                                            AppColors.darkSurfaceElevatedTop,
+                                            AppColors.darkSurfaceElevatedBottom,
+                                          ]
+                                        : <Color>[
+                                            AppColors.surfaceElevatedLightTop,
+                                            AppColors.surfaceElevatedLightBottom,
+                                          ],
+                                  ),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? AppColors.pureWhite.withAlpha(0x28)
+                                        : AppColors.deepMidnightBlue
+                                            .withAlpha(0x22),
+                                    width: 0.9,
+                                  ),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.bookmark_add_rounded,
+                                      Icons.analytics_outlined,
                                       size: 15,
-                                      color: AppColors.pureWhite,
+                                      color: primaryText,
                                     ),
-                                    SizedBox(width: 6),
+                                    const SizedBox(width: 6),
                                     Text(
-                                      'Enregistrer',
+                                      'Analyse neige',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.pureWhite,
+                                        color: primaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (onOpenRiskEvaluation != null) ...<Widget>[
+                            SizedBox(height: onOpenAnalysis != null ? 8 : 12),
+                            CimePressable(
+                              onTap: () {
+                                CimeHaptics.selection();
+                                onOpenRiskEvaluation?.call();
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                height: 36,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: isDark
+                                        ? <Color>[
+                                            AppColors.darkSurfaceElevatedTop,
+                                            AppColors.darkSurfaceElevatedBottom,
+                                          ]
+                                        : <Color>[
+                                            AppColors.surfaceElevatedLightTop,
+                                            AppColors.surfaceElevatedLightBottom,
+                                          ],
+                                  ),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? AppColors.pureWhite.withAlpha(0x28)
+                                        : AppColors.deepMidnightBlue
+                                            .withAlpha(0x22),
+                                    width: 0.9,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.shield_outlined,
+                                      size: 15,
+                                      color: primaryText,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Évaluation du risque',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: primaryText,
                                       ),
                                     ),
                                   ],
@@ -539,10 +581,56 @@ final class _BubbleCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ),
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (onSavePoint != null) ...<Widget>[
+                            CimePressable(
+                              onTap: () {
+                                CimeHaptics.selection();
+                                onSavePoint?.call();
+                              },
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                alignment: Alignment.center,
+                                decoration: DeepBlueRelief.decoration(
+                                  shape: BoxShape.circle,
+                                  isDark: isDark,
+                                ),
+                                child: const Icon(
+                                  Icons.bookmark_add_rounded,
+                                  size: 16,
+                                  color: AppColors.pureWhite,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          CimeCloseButton(
+                            size: 32,
+                            onTap: onDismiss,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             ),
           ),
-        ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: ClipPath(
+        clipper: clipper,
+        child: bubbleBody,
       ),
     );
   }
@@ -559,26 +647,27 @@ final class _MetricColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.5,
-            color: AppColors.neutralGray,
+            color: AppColors.secondaryText(isDark),
           ),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: AppColors.inkBlack,
+            color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
           ),
         ),
       ],
@@ -586,23 +675,19 @@ final class _MetricColumn extends StatelessWidget {
   }
 }
 
-/// Peint le dégradé verre dépoli translucide, le bruit GPU et le liseré blanc subtil
-/// exactement le long du contour de la bulle (style barre de recherche / nav).
+/// Peint le dégradé opaque, le bruit GPU et le liseré subtil
+/// exactement le long du contour de la bulle (clair et sombre).
 final class _BubbleGlassPainter extends CustomPainter {
-  const _BubbleGlassPainter({
+  _BubbleGlassPainter({
     required this.noiseImage,
     required this.clipper,
-  });
+    required this.isDark,
+  }) : paletteVersion = AppColors.paletteVersion;
 
   final ui.Image? noiseImage;
   final _SpeechBubbleClipper clipper;
-
-  static final Float64List _noiseMatrix = Float64List.fromList(const <double>[
-    0.5, 0, 0, 0,
-    0, 0.5, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 1,
-  ]);
+  final bool isDark;
+  final int paletteVersion;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -610,32 +695,33 @@ final class _BubbleGlassPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final path = clipper.getClip(size);
 
-    // 1. Dégradé blanc givré translucide (même ADN que FrostedGlassSurface).
+    // 1. Dégradé opaque (blanc glacier en clair, bleu nuit profond en sombre).
     final fillPaint = Paint()
-      ..shader = const LinearGradient(
+      ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: <Color>[
-          Color(0x9CFFFFFF),
-          Color(0x74FFFFFF),
-        ],
+        colors: isDark
+            ? <Color>[
+                AppColors.darkSurfaceTop,
+                AppColors.darkSurfaceBottom,
+              ]
+            : <Color>[
+                AppColors.pureWhite,
+                AppColors.surfaceSoftBottom,
+              ],
       ).createShader(rect);
     canvas.drawPath(path, fillPaint);
 
-    // 2. Texture de bruit pixel par pixel répétée en GPU.
-    final img = noiseImage;
-    if (img != null) {
-      final shader = ui.ImageShader(
-        img,
-        ui.TileMode.repeated,
-        ui.TileMode.repeated,
-        _noiseMatrix,
-      );
+    // 2. Texture de bruit pixel par pixel répétée en GPU (shader partagé).
+    final sharedShader = NoiseTextureCache.shader;
+    if (sharedShader != null) {
       canvas.drawPath(
         path,
         Paint()
-          ..shader = shader
-          ..color = const Color(0x0DFFFFFF)
+          ..shader = sharedShader
+          ..color = isDark
+              ? AppColors.darkAccentMist.withAlpha(0x0E)
+              : AppColors.pureWhite.withAlpha(0x08)
           ..blendMode = BlendMode.srcOver,
       );
     }
@@ -646,13 +732,17 @@ final class _BubbleGlassPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.9
-        ..color = const Color(0x75FFFFFF),
+        ..color = isDark
+            ? AppColors.pureWhite.withAlpha(0x2A)
+            : AppColors.surfaceBorderLight,
     );
   }
 
   @override
   bool shouldRepaint(covariant _BubbleGlassPainter oldDelegate) {
-    return oldDelegate.noiseImage != noiseImage;
+    return oldDelegate.noiseImage != noiseImage ||
+        oldDelegate.isDark != isDark ||
+        oldDelegate.paletteVersion != paletteVersion;
   }
 }
 

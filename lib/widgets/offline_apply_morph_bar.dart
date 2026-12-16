@@ -15,10 +15,12 @@ final class OfflineApplyMorphBar extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onApply,
+    this.blurEnabled = true,
   });
 
   final OfflineGridController controller;
   final VoidCallback onApply;
+  final bool blurEnabled;
 
   @override
   State<OfflineApplyMorphBar> createState() => _OfflineApplyMorphBarState();
@@ -82,6 +84,8 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final accentColor = AppColors.primaryText(isDark);
         final ctrl = widget.controller;
         final isApplying = ctrl.isApplying;
         final hasChanges = ctrl.hasPendingChanges;
@@ -97,19 +101,24 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
         final Color idleButtonColor;
         final Color idleLabelColor;
         if (!hasChanges) {
-          idleButtonColor = const Color(0x1F0C1E3E);
-          idleLabelColor = const Color(0x6E0C1E3E);
+          idleButtonColor = isDark
+              ? AppColors.pureWhite.withAlpha(0x24)
+              : AppColors.deepMidnightBlue.withAlpha(0x1F);
+          idleLabelColor = isDark
+              ? AppColors.snowWhite.withAlpha(0x7A)
+              : AppColors.deepMidnightBlue.withAlpha(0x6E);
         } else if (isOnlyRemove) {
-          idleButtonColor = AppColors.slope40;
+          idleButtonColor = AppColors.dangerRed;
           idleLabelColor = AppColors.pureWhite;
         } else {
-          idleButtonColor = AppColors.deepMidnightBlue;
+          idleButtonColor = AppColors.primaryAccent(isDark);
           idleLabelColor = AppColors.pureWhite;
         }
 
         return FrostedGlassSurface(
           borderRadius: BorderRadius.circular(28),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          blurEnabled: widget.blurEnabled,
           child: AnimatedBuilder(
             animation: _morph,
             builder: (context, _) {
@@ -117,7 +126,7 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
               final barHeight = ui.lerpDouble(46.0, 34.0, t) ?? 46.0;
               final buttonBg = Color.lerp(
                     idleButtonColor,
-                    const Color(0x220C1E3E),
+                    AppColors.deepMidnightBlue.withAlpha(0x22),
                     t,
                   ) ??
                   idleButtonColor;
@@ -167,7 +176,7 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
                                       FontFeature.tabularFigures(),
                                     ],
                                     color: hasChanges
-                                        ? AppColors.deepMidnightBlue
+                                        ? accentColor
                                         : AppColors.neutralGray,
                                   ),
                                 ),
@@ -179,32 +188,32 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
                             opacity: ((t - 0.25) / 0.55).clamp(0.0, 1.0),
                             child: Row(
                               children: <Widget>[
-                                const CimeLoader(
+                                CimeLoader(
                                   size: 15,
-                                  color: AppColors.deepMidnightBlue,
+                                  color: accentColor,
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
                                   '$downloadedMb / $totalMb Mo',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
-                                    fontFeatures: <FontFeature>[
+                                    fontFeatures: const <FontFeature>[
                                       FontFeature.tabularFigures(),
                                     ],
-                                    color: AppColors.deepMidnightBlue,
+                                    color: accentColor,
                                   ),
                                 ),
                                 const Spacer(),
                                 Text(
                                   '$percent %',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
-                                    fontFeatures: <FontFeature>[
+                                    fontFeatures: const <FontFeature>[
                                       FontFeature.tabularFigures(),
                                     ],
-                                    color: AppColors.deepMidnightBlue,
+                                    color: accentColor,
                                   ),
                                 ),
                               ],
@@ -246,11 +255,17 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
                                           decoration: BoxDecoration(
                                             borderRadius:
                                                 BorderRadius.circular(999),
-                                            gradient: const LinearGradient(
-                                              colors: <Color>[
-                                                AppColors.deepMidnightBlue,
-                                                AppColors.electricCobalt,
-                                              ],
+                                            gradient: LinearGradient(
+                                              colors: isDark
+                                                  ? <Color>[
+                                                      AppColors.darkAccentBlue,
+                                                      AppColors
+                                                          .darkAccentHighlight,
+                                                    ]
+                                                  : <Color>[
+                                                      AppColors.deepMidnightBlue,
+                                                      AppColors.electricCobalt,
+                                                    ],
                                             ),
                                           ),
                                         ),

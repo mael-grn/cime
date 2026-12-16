@@ -1,9 +1,11 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/widgets/cime_press_darken.dart';
+import 'package:cime/widgets/deep_blue_relief.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Action optionnelle affichée sous forme de bouton totalement rond à droite de `PillNavBar`.
 final class PillNavAction {
@@ -11,13 +13,11 @@ final class PillNavAction {
     required this.icon,
     required this.onTap,
     this.isActive = false,
-    this.buttonKey,
   });
 
   final IconData icon;
   final VoidCallback onTap;
   final bool isActive;
-  final GlobalKey? buttonKey;
 }
 
 /// Slot animé du bouton rond à droite de la barre pilule :
@@ -45,7 +45,6 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
   late final AnimationController _controller;
   late final Animation<double> _anim;
   PillNavAction? _renderedAction;
-  bool _isPressed = false;
 
   @override
   void initState() {
@@ -73,7 +72,6 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
         _controller.forward();
       }
     } else if (oldWidget.action != null) {
-      _isPressed = false;
       _controller.reverse();
     }
   }
@@ -98,9 +96,11 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
           return const SizedBox.shrink();
         }
 
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final isInteractive = widget.action != null && t > 0.6;
-        final fgColor =
-            action.isActive ? AppColors.pureWhite : AppColors.inkBlack;
+        final fgColor = action.isActive
+            ? AppColors.pureWhite
+            : (isDark ? AppColors.snowWhite : AppColors.inkBlack);
         final scaledGap = gap * t;
         final scaledDiameter = diameter * t;
 
@@ -121,24 +121,17 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
                     scale: t,
                     child: IgnorePointer(
                       ignoring: !isInteractive,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTapDown: (_) => setState(() => _isPressed = true),
-                        onTapUp: (_) {
-                          setState(() => _isPressed = false);
-                          HapticFeedback.selectionClick();
+                      child: CimePressable(
+                        onTap: () {
+                          CimeHaptics.selection();
                           action.onTap();
                         },
-                        onTapCancel: () => setState(() => _isPressed = false),
-                        child: AnimatedScale(
-                          scale: _isPressed ? 0.90 : 1.0,
-                          duration: const Duration(milliseconds: 110),
-                          curve: Curves.easeOut,
-                          child: FrostedGlassSurface(
-                            key: action.buttonKey,
+                        child: FrostedGlassSurface(
                             borderRadius: BorderRadius.circular(
                               AppDimensions.pillRadius,
                             ),
+                            blueSheen: true,
+                            softSheen: !isDark,
                             child: AnimatedContainer(
                               duration: widget.duration,
                               curve: widget.curve,
@@ -146,9 +139,10 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
                               height: diameter,
                               alignment: Alignment.center,
                               decoration: action.isActive
-                                  ? const BoxDecoration(
-                                      color: AppColors.deepMidnightBlue,
+                                  ? DeepBlueRelief.decoration(
                                       shape: BoxShape.circle,
+                                      withShadow: false,
+                                      isDark: isDark,
                                     )
                                   : null,
                               child: AnimatedSwitcher(
@@ -176,7 +170,6 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
                               ),
                             ),
                           ),
-                        ),
                       ),
                     ),
                   ),

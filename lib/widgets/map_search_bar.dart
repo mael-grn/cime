@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -8,8 +7,10 @@ import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/geocoding_service.dart';
+import 'package:cime/widgets/animated_typing_text_field.dart';
 import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Barre de recherche agrandie (56px) avec panneau Frosted Glass bruité qui se
 /// déploie derrière et en dessous, et gestion propre du focus clavier (zéro curseur fantôme).
@@ -118,7 +119,7 @@ final class _MapSearchBarState extends State<MapSearchBar>
   }
 
   void _selectPlace(SearchPlace place) {
-    HapticFeedback.selectionClick();
+    CimeHaptics.selection();
     _focusNode.unfocus();
     _textController.text = place.name;
     setState(() {
@@ -130,7 +131,7 @@ final class _MapSearchBarState extends State<MapSearchBar>
   }
 
   void _closeOrClear() {
-    HapticFeedback.selectionClick();
+    CimeHaptics.selection();
     if (_textController.text.isNotEmpty) {
       _textController.clear();
       setState(() {
@@ -145,6 +146,13 @@ final class _MapSearchBarState extends State<MapSearchBar>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fgColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+    final hintColor = isDark
+        ? AppColors.snowWhite.withAlpha(0x99)
+        : AppColors.inkBlack.withAlpha(0x99);
+    final accentColor =
+        isDark ? AppColors.darkAccentHighlight : AppColors.deepMidnightBlue;
     final isActive = widget.isActive;
     final query = _textController.text.trim();
 
@@ -160,8 +168,6 @@ final class _MapSearchBarState extends State<MapSearchBar>
             ignoring: !isActive,
             child: FrostedGlassSurface(
               borderRadius: BorderRadius.circular(28),
-              topAlpha: 0x8F,
-              bottomAlpha: 0x6E,
               child: AnimatedSize(
                 duration: _duration,
                 curve: _curve,
@@ -188,30 +194,42 @@ final class _MapSearchBarState extends State<MapSearchBar>
           ),
         ),
         // Barre de recherche pilule agrandie au premier plan
-        FrostedGlassSurface(
-          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: SizedBox(
-            height: _barHeight,
-            child: Row(
-              children: <Widget>[
-                GestureDetector(
-                  onTap: isActive
-                      ? () {
-                          _focusNode.unfocus();
-                          widget.onActiveChanged(false);
-                        }
-                      : null,
-                  behavior: HitTestBehavior.opaque,
-                  child: Icon(
-                    isActive ? Icons.arrow_back_rounded : Icons.search_rounded,
-                    size: 22,
-                    color: AppColors.inkBlack,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (!isActive) widget.onActiveChanged(true);
+            if (!_focusNode.hasFocus) _focusNode.requestFocus();
+          },
+          child: FrostedGlassSurface(
+            borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            blueSheen: true,
+            child: SizedBox(
+              height: _barHeight,
+              child: Row(
+                children: <Widget>[
+                  GestureDetector(
+                    onTap: () {
+                      if (isActive) {
+                        _focusNode.unfocus();
+                        widget.onActiveChanged(false);
+                      } else {
+                        widget.onActiveChanged(true);
+                        _focusNode.requestFocus();
+                      }
+                    },
+                    behavior: HitTestBehavior.opaque,
+                    child: Icon(
+                      isActive
+                          ? Icons.arrow_back_rounded
+                          : Icons.search_rounded,
+                      size: 22,
+                      color: fgColor,
+                    ),
                   ),
-                ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: TextField(
+                  child: AnimatedTypingTextField(
                     controller: _textController,
                     focusNode: _focusNode,
                     showCursor: _focusNode.hasFocus,
@@ -220,22 +238,17 @@ final class _MapSearchBarState extends State<MapSearchBar>
                     },
                     onChanged: _onQueryChanged,
                     textInputAction: TextInputAction.search,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.inkBlack,
+                      color: fgColor,
                     ),
-                    cursorColor: AppColors.deepMidnightBlue,
-                    decoration: const InputDecoration(
-                      hintText: 'Sommet, col, station…',
-                      hintStyle: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0x990A0D14),
-                      ),
-                      isDense: true,
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.zero,
+                    cursorColor: accentColor,
+                    hintText: 'Sommet, col, station…',
+                    hintStyle: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w400,
+                      color: hintColor,
                     ),
                   ),
                 ),
@@ -243,12 +256,12 @@ final class _MapSearchBarState extends State<MapSearchBar>
                   GestureDetector(
                     onTap: _closeOrClear,
                     behavior: HitTestBehavior.opaque,
-                    child: const Padding(
-                      padding: EdgeInsets.only(left: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
                       child: Icon(
                         Icons.close_rounded,
                         size: 20,
-                        color: AppColors.inkBlack,
+                        color: fgColor,
                       ),
                     ),
                   ),
@@ -256,28 +269,34 @@ final class _MapSearchBarState extends State<MapSearchBar>
             ),
           ),
         ),
+        ),
       ],
     );
   }
 
   Widget _buildPanelContent(String query) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor = isDark
+        ? AppColors.snowWhite.withAlpha(0xB3)
+        : AppColors.inkBlack.withAlpha(0xB3);
+
     if (query.length < 2) {
-      return const Text(
+      return Text(
         'Tapez pour rechercher un sommet, un col ou une station',
         style: TextStyle(
           fontSize: 14,
-          color: Color(0xB30A0D14),
+          color: mutedColor,
         ),
       );
     }
 
     if (_isLoading) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: CimeLoader(
             size: 24,
-            color: AppColors.deepMidnightBlue,
+            color: isDark ? AppColors.snowWhite : AppColors.deepMidnightBlue,
           ),
         ),
       );
@@ -286,9 +305,9 @@ final class _MapSearchBarState extends State<MapSearchBar>
     if (_results.isEmpty) {
       return Text(
         'Aucun résultat pour « $query »',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 14,
-          color: Color(0xB30A0D14),
+          color: mutedColor,
         ),
       );
     }
@@ -316,6 +335,7 @@ final class _ResultRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -324,7 +344,9 @@ final class _ResultRow extends StatelessWidget {
           Icon(
             place.isLocalTrack ? Icons.route_rounded : Icons.place_rounded,
             size: 19,
-            color: AppColors.deepMidnightBlue,
+            color: isDark
+                ? AppColors.darkAccentHighlight
+                : AppColors.deepMidnightBlue,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -335,16 +357,20 @@ final class _ResultRow extends StatelessWidget {
                   place.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.listTitle,
+                  style: AppTypography.listTitle.copyWith(
+                    color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
+                  ),
                 ),
                 if (place.subtitle.isNotEmpty)
                   Text(
                     place.subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xA60A0D14),
+                      color: isDark
+                          ? AppColors.snowWhite.withAlpha(0xA6)
+                          : AppColors.inkBlack.withAlpha(0xA6),
                     ),
                   ),
               ],

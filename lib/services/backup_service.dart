@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:material_ui/material_ui.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/track.dart';
@@ -9,11 +10,13 @@ final class CimeBackupData {
   const CimeBackupData({
     required this.tracks,
     this.isDarkMode,
+    this.themeMode,
     this.accuracyMode,
   });
 
   final List<Track> tracks;
   final bool? isDarkMode;
+  final ThemeMode? themeMode;
   final GpsAccuracyMode? accuracyMode;
 }
 
@@ -27,6 +30,7 @@ final class BackupService {
   String encodeBackup({
     required List<Track> tracks,
     required bool isDarkMode,
+    ThemeMode themeMode = ThemeMode.system,
     required GpsAccuracyMode accuracyMode,
   }) {
     final payload = <String, Object?>{
@@ -35,6 +39,7 @@ final class BackupService {
       'exportedAt': DateTime.now().toIso8601String(),
       'settings': <String, Object?>{
         'isDarkMode': isDarkMode,
+        'themeMode': themeMode.name,
         'accuracyMode': accuracyMode.name,
       },
       'tracks': tracks.map(_trackToMap).toList(growable: false),
@@ -59,11 +64,21 @@ final class BackupService {
     }
 
     bool? isDarkMode;
+    ThemeMode? themeMode;
     GpsAccuracyMode? accuracyMode;
     final rawSettings = decoded['settings'];
     if (rawSettings is Map<Object?, Object?>) {
       final dark = rawSettings['isDarkMode'];
       if (dark is bool) isDarkMode = dark;
+      final themeName = rawSettings['themeMode'];
+      if (themeName is String) {
+        for (final mode in ThemeMode.values) {
+          if (mode.name == themeName) {
+            themeMode = mode;
+            break;
+          }
+        }
+      }
       final modeName = rawSettings['accuracyMode'];
       if (modeName is String) {
         for (final mode in GpsAccuracyMode.values) {
@@ -78,6 +93,7 @@ final class BackupService {
     return CimeBackupData(
       tracks: tracks,
       isDarkMode: isDarkMode,
+      themeMode: themeMode,
       accuracyMode: accuracyMode,
     );
   }

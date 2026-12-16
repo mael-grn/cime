@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Silhouette monochrome fidèle à la crête enneigée de l'icône Cîme -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M2,18.5 L2,15.5 C5.5,14.2 9.5,11.6 13.5,8.2 C15.8,6.2 17.6,4.8 19.2,4.8 C20.4,4.8 21.3,5.3 22,5.9 L22,18.5 C22,19.6 21.1,20.5 20,20.5 L4,20.5 C2.9,20.5 2,19.6 2,18.5 Z M17.6,7.1 C15.8,8.5 13.2,10.8 10.6,12.8 C8.8,14.2 7.2,15.5 5.8,16.5 C7.9,15.8 10.4,14.4 12.8,12.5 C15.2,10.6 17.0,8.7 17.6,7.1 Z" />
+</vector>

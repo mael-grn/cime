@@ -3,6 +3,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 
 /// Clause de sécurité montagne obligatoire (GEMINI.md).
 final class SafetyWarningDialog extends StatelessWidget {
@@ -17,22 +18,26 @@ final class SafetyWarningDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppDimensions.screenMargin,
-          24,
-          AppDimensions.screenMargin,
-          24,
-        ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimensions.screenMargin,
+        24,
+        AppDimensions.screenMargin,
+        24,
+      ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text('Sécurité montagne', style: AppTypography.sectionTitle),
+            Text(
+              'Rappel de sécurité',
+              style: AppTypography.sectionTitle.copyWith(color: primaryText),
+            ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Les cartes de pentes et traces hivernales sont des aides à la '
               'décision, jamais une garantie de sécurité.\n\n'
               'Consultez systématiquement le BERA, emportez le matériel '
@@ -41,25 +46,16 @@ final class SafetyWarningDialog extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 height: 1.5,
-                color: AppColors.inkBlack,
+                color: primaryText,
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: AppDimensions.buttonHeight,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.inkBlack,
-                  foregroundColor: AppColors.pureWhite,
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('COMPRIS'),
-              ),
+            CimePillButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('COMPRIS'),
             ),
           ],
         ),
-      ),
     );
   }
 }

@@ -335,4 +335,110 @@ final class TileCacheService {
     await db.delete('tiles');
     await db.delete('offline_regions');
   }
+
+  /// Calcule le poids réel et le nombre de tuiles du cache temporaire et des
+  /// zones hors-ligne téléchargées.
+  Future<TileStorageStats> getStorageStats() async {
+    await flushPendingWrites();
+    final db = await _db.database;
+    final rows = await db.rawQuery('''
+      SELECT
+        is_downloaded,
+        COALESCE(SUM(size_bytes), 0) AS total_bytes,
+        COUNT(*) AS tile_count
+      FROM tiles
+      GROUP BY is_downloaded
+    ''');
+    var tempBytes = 0;
+    var tempCount = 0;
+    var dlBytes = 0;
+    var dlCount = 0;
+    for (final row in rows) {
+      final isDl = (row['is_downloaded'] as int?) == 1;
+      final bytes = (row['total_bytes'] as int?) ?? 0;
+      final count = (row['tile_count'] as int?) ?? 0;
+      if (isDl) {
+        dlBytes = bytes;
+        dlCount = count;
+      } else {
+        tempBytes = bytes;
+        tempCount = count;
+      }
+    }
+    return TileStorageStats(
+      tempBytes: tempBytes,
+      tempTileCount: tempCount,
+      downloadedBytes: dlBytes,
+      downloadedTileCount: dlCount,
+    );
+  }
+
+  /// Vide uniquement le cache temporaire de navigation (`is_downloaded = 0`)
+  /// sans toucher aux cartes hors-ligne téléchargées.
+  Future<void> clearTemporaryCache() async {
+    await flushPendingWrites();
+    _memoryCache.clear();
+    final db = await _db.database;
+    await db.delete('tiles', where: 'is_downloaded = 0');
+  }
+
+  /// Supprime uniquement les cartes hors-ligne téléchargées (`is_downloaded = 1`).
+  Future<void> clearDownloadedTiles() async {
+    await flushPendingWrites();
+    _memoryCache.clear();
+    final db = await _db.database;
+    await db.delete('tiles', where: 'is_downloaded = 1');
+    await db.delete('offline_regions');
+  }
+
+  /// Purge les plus anciennes tuiles temporaires si elles dépassent `limitMb`.
+  Future<void> pruneTemporaryCacheToLimit(int limitMb) async {
+    final limitBytes = limitMb * 1024 * 1024;
+    final stats = await getStorageStats();
+    if (stats.tempBytes <= limitBytes) return;
+
+    final db = await _db.database;
+    final toFree = stats.tempBytes - limitBytes;
+    final oldest = await db.query(
+      'tiles',
+      columns: const <String>['layer', 'z', 'x', 'y', 'size_bytes'],
+      where: 'is_downloaded = 0',
+      orderBy: 'updated_at ASC',
+    );
+    var freed = 0;
+    final batch = db.batch();
+    for (final row in oldest) {
+      if (freed >= toFree) break;
+      batch.delete(
+        'tiles',
+        where: 'layer = ? AND z = ? AND x = ? AND y = ?',
+        whereArgs: <Object>[
+          row['layer'] as Object,
+          row['z'] as Object,
+          row['x'] as Object,
+          row['y'] as Object,
+        ],
+      );
+      freed += (row['size_bytes'] as int?) ?? 0;
+    }
+    await batch.commit(noResult: true);
+    _memoryCache.clear();
+  }
+}
+
+/// Statistiques réelles d'occupation du stockage local des tuiles.
+final class TileStorageStats {
+  const TileStorageStats({
+    required this.tempBytes,
+    required this.tempTileCount,
+    required this.downloadedBytes,
+    required this.downloadedTileCount,
+  });
+
+  final int tempBytes;
+  final int tempTileCount;
+  final int downloadedBytes;
+  final int downloadedTileCount;
+
+  int get totalBytes => tempBytes + downloadedBytes;
 }

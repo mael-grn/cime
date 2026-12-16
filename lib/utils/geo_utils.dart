@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:cime/enums/coordinate_format.dart';
+import 'package:cime/enums/unit_system.dart';
 import 'package:cime/models/elevation_point.dart';
 
 /// Statistiques de distance et dénivelé cumulées d'une trace.
@@ -26,6 +28,12 @@ final class TileCoord {
 /// Fonctions utilitaires géographiques pures (sans effet de bord).
 abstract final class GeoUtils {
   static const double _earthRadiusMeters = 6371000.0;
+  static const double _metersToFeet = 3.28084;
+  static const double _metersPerMile = 1609.344;
+
+  /// Préférences globales synchronisées par `SettingsController`.
+  static UnitSystem unitSystem = UnitSystem.metric;
+  static CoordinateFormat coordinateFormat = CoordinateFormat.decimalDegrees;
 
   static double distanceMeters(
     double lat1,
@@ -118,13 +126,25 @@ abstract final class GeoUtils {
   }
 
   static String formatDistance(double meters) {
+    if (unitSystem == UnitSystem.imperial) {
+      final miles = meters / _metersPerMile;
+      if (miles < 0.2) {
+        return '${(meters * _metersToFeet).round()} ft';
+      }
+      return '${miles.toStringAsFixed(2)} mi';
+    }
     if (meters < 1000) {
       return '${meters.round()} m';
     }
     return '${(meters / 1000).toStringAsFixed(1)} km';
   }
 
-  static String formatElevation(double meters) => '+${meters.round()} m';
+  static String formatElevation(double meters) {
+    if (unitSystem == UnitSystem.imperial) {
+      return '+${(meters * _metersToFeet).round()} ft';
+    }
+    return '+${meters.round()} m';
+  }
 
   static String formatBytes(int bytes) {
     if (bytes < 1024 * 1024) {
@@ -134,7 +154,50 @@ abstract final class GeoUtils {
   }
 
   static String formatCoordinates(double lat, double lng) {
-    return '${lat.toStringAsFixed(4)}° N, ${lng.toStringAsFixed(4)}° E';
+    final latDir = lat >= 0 ? 'N' : 'S';
+    final lngDir = lng >= 0 ? 'E' : 'W';
+    if (coordinateFormat == CoordinateFormat.dms) {
+      return '${_toDms(lat.abs())}$latDir ${_toDms(lng.abs())}$lngDir';
+    }
+    return '${lat.abs().toStringAsFixed(4)}° $latDir, ${lng.abs().toStringAsFixed(4)}° $lngDir';
+  }
+
+  static String _toDms(double absDeg) {
+    final d = absDeg.floor();
+    final minFull = (absDeg - d) * 60.0;
+    final m = minFull.floor();
+    final s = ((minFull - m) * 60.0).round();
+    if (s == 60) {
+      return '$d°${(m + 1).toString().padLeft(2, '0')}\'00"';
+    }
+    return '$d°${m.toString().padLeft(2, '0')}\'${s.toString().padLeft(2, '0')}"';
+  }
+
+  static const List<String> _monthsShort = <String>[
+    'janv.',
+    'févr.',
+    'mars',
+    'avr.',
+    'mai',
+    'juin',
+    'juil.',
+    'août',
+    'sept.',
+    'oct.',
+    'nov.',
+    'déc.',
+  ];
+
+  static String formatDateShort(DateTime date) {
+    final month = _monthsShort[(date.month - 1).clamp(0, 11)];
+    return '${date.day} $month ${date.year}';
+  }
+
+  static String formatDuration(Duration duration) {
+    final h = duration.inHours;
+    final m = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return h > 0 ? '${h}h$m' : '$m:$s';
   }
 
   static double _toRadians(double degrees) => degrees * math.pi / 180.0;

@@ -1,17 +1,19 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
+import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_grid_controller.dart';
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/provider/avalanche_risk_tile_provider.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/provider/snow_overlay_tile_provider.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/out_of_france_dialog.dart';
+import 'package:cime/dialogs/risk_evaluation_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
@@ -21,12 +23,15 @@ import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/utils/map_camera_animator.dart';
+import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
 import 'package:cime/widgets/offline_apply_morph_bar.dart';
 import 'package:cime/widgets/offline_tile_grid_overlay.dart';
+import 'package:cime/widgets/saved_point_pin.dart';
 import 'package:cime/widgets/snow_point_bubble.dart';
 import 'package:cime/widgets/user_location_marker.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).
 final class MapView extends StatefulWidget {
@@ -44,13 +49,16 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       <LayerType, CachedIgnTileProvider>{};
   final Map<SnowOverlayMode, SnowOverlayTileProvider> _snowProviderCache =
       <SnowOverlayMode, SnowOverlayTileProvider>{};
+  AvalancheRiskTileProvider? _riskProvider;
 
   StreamSubscription<ElevationPoint>? _gpsSub;
   StreamSubscription<double>? _compassSub;
+  NavigationController? _navController;
   Timer? _interactionSettleTimer;
   int _lastHandledFocusSeq = 0;
   bool _followUser = false;
   bool _compassFollow = false;
+  bool _wasNorthLocked = false;
   bool _isDownloadMode = false;
   bool _wasOutsideFrance = false;
   bool _isOutOfFranceDialogOpen = false;
@@ -96,8 +104,51 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     );
   }
 
+  AvalancheRiskTileProvider _riskProviderFor(AppScope scope) {
+    return _riskProvider ??= AvalancheRiskTileProvider(
+      demService: scope.demTileService,
+      beraGetter: () => scope.snowController.currentBera,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nav = AppScope.of(context).navigationController;
+    if (_navController != nav) {
+      _navController?.removeListener(_syncSensorPauseState);
+      _navController = nav;
+      nav.addListener(_syncSensorPauseState);
+      _syncSensorPauseState();
+    }
+  }
+
+  /// Met en pause les flux GPS / boussole d'affichage de la carte lorsque
+  /// l'utilisateur navigue sur un autre onglet (l'enregistrement d'activité
+  /// dans `TrackController` reste indépendant et actif).
+  void _syncSensorPauseState() {
+    final isOnMap = _navController?.currentTab == AppTab.map;
+    final gps = _gpsSub;
+    if (gps != null) {
+      if (isOnMap && gps.isPaused) {
+        gps.resume();
+      } else if (!isOnMap && !gps.isPaused) {
+        gps.pause();
+      }
+    }
+    final compass = _compassSub;
+    if (compass != null) {
+      if (isOnMap && compass.isPaused) {
+        compass.resume();
+      } else if (!isOnMap && !compass.isPaused) {
+        compass.pause();
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _navController?.removeListener(_syncSensorPauseState);
     _interactionSettleTimer?.cancel();
     _compassSub?.cancel();
     _gpsSub?.cancel();
@@ -108,7 +159,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   }
 
   void _toggleDownloadMode() {
-    HapticFeedback.selectionClick();
+    CimeHaptics.selection();
     final entering = !_isDownloadMode;
     setState(() => _isDownloadMode = entering);
     AppScope.of(context).navigationController.setDownloadMode(entering);
@@ -125,6 +176,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   }
 
   void _toggleCompassFollow(BuildContext context) {
+    if (AppScope.of(context).mapController.northLocked) return;
     if (_compassFollow) {
       _compassSub?.cancel();
       _compassSub = null;
@@ -174,6 +226,13 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         if (scope.snowController.isVisible &&
             _flutterMapController.camera.zoom >= DemTileService.minDemZoom) {
           scope.snowController.ensureSectorLoaded(
+            lat: center.latitude,
+            lng: center.longitude,
+          );
+        }
+        if (scope.snowController.isRiskVisible &&
+            _flutterMapController.camera.zoom >= DemTileService.minDemZoom) {
+          scope.snowController.ensureBeraLoaded(
             lat: center.latitude,
             lng: center.longitude,
           );
@@ -341,19 +400,41 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     double lng,
   ) async {
     final scope = AppScope.of(context);
+    final existingNames = <String>{
+      for (final t in scope.trackController.tracks) ...<String>[
+        t.name,
+        if (t.massif.isNotEmpty) t.massif,
+      ],
+    };
     final draft = await SavePointDialog.show(
       context,
       initialLat: lat,
       initialLng: lng,
+      existingNames: existingNames,
     );
     if (draft == null || !mounted) return;
+
+    // 1. Laisse la popup se refermer en douceur
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted) return;
+
+    // 2. Fait disparaître la bulle d'appui long avec son animation de repli
+    if (_inspectedSavedPointName != null) {
+      setState(() => _inspectedSavedPointName = null);
+    }
+    scope.snowController.clearInspectedPoint();
+
+    // 3. Fait surgir le point enregistré de la terre juste après le repli de la bulle
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
+
+    CimeHaptics.light();
     final saved = scope.trackController.addPoint(
       name: draft.name,
       lat: draft.lat,
       lng: draft.lng,
     );
     scope.mapController.toggleTrackVisibility(saved);
-    setState(() => _inspectedSavedPointName = saved.name);
   }
 
   void _inspectSavedPoint(
@@ -362,7 +443,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     required double lat,
     required double lng,
   }) {
-    HapticFeedback.selectionClick();
+    CimeHaptics.selection();
     if (_followUser) {
       setState(() => _followUser = false);
     }
@@ -443,9 +524,23 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
           mapState,
           snowState,
           scope.trackController,
+          scope.themeController,
         ]),
         builder: (context, _) {
           _syncCameraToFocusedTrack(scope);
+          if (mapState.northLocked && !_wasNorthLocked) {
+            _wasNorthLocked = true;
+            if (_compassFollow) {
+              _compassSub?.cancel();
+              _compassSub = null;
+              _compassFollow = false;
+            }
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _cameraAnimator.animateRotationTo(0);
+            });
+          } else if (!mapState.northLocked) {
+            _wasNorthLocked = false;
+          }
           final visibleTracks = scope.trackController.tracks
               .where(
                 (t) =>
@@ -477,7 +572,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
 
           return Stack(
             children: <Widget>[
-              FlutterMap(
+              RepaintBoundary(
+                child: FlutterMap(
                 mapController: _flutterMapController,
                 options: MapOptions(
                   initialCenter: const LatLng(
@@ -490,7 +586,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   onMapEvent: _handleMapEvent,
                   onTap: _isDownloadMode
                       ? (_, latLng) {
-                          HapticFeedback.selectionClick();
+                          CimeHaptics.selection();
                           _offlineGridController
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
@@ -502,7 +598,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         },
                   onLongPress: !_isDownloadMode
                       ? (_, latLng) {
-                          HapticFeedback.selectionClick();
+                          CimeHaptics.selection();
                           if (_followUser || _inspectedSavedPointName != null) {
                             setState(() {
                               _followUser = false;
@@ -517,8 +613,10 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           );
                         }
                       : null,
-                  interactionOptions: const InteractionOptions(
-                    flags: InteractiveFlag.all,
+                  interactionOptions: InteractionOptions(
+                    flags: mapState.northLocked
+                        ? (InteractiveFlag.all & ~InteractiveFlag.rotate)
+                        : InteractiveFlag.all,
                   ),
                 ),
                 children: <Widget>[
@@ -565,7 +663,30 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             minNativeZoom: DemTileService.minDemZoom,
                             maxNativeZoom: DemTileService.maxDemZoom,
                             panBuffer: 0,
-                            keepBuffer: 1,
+                            keepBuffer: 2,
+                            tileDisplay: const TileDisplay.fadeIn(
+                              duration: Duration(milliseconds: 120),
+                            ),
+                            evictErrorTileStrategy:
+                                EvictErrorTileStrategy.dispose,
+                          ),
+                  ),
+                  _AnimatedMapLayer(
+                    visible: !_isDownloadMode &&
+                        snowState.isRiskVisible &&
+                        snowState.currentBera != null,
+                    targetOpacity: snowState.riskOpacity,
+                    child: snowState.currentBera == null
+                        ? const SizedBox.shrink()
+                        : TileLayer(
+                            key: ValueKey<String>(
+                              'risk_${snowState.currentBera?.massifId}_${snowState.currentBera?.riskMax}',
+                            ),
+                            tileProvider: _riskProviderFor(scope),
+                            minNativeZoom: DemTileService.minDemZoom,
+                            maxNativeZoom: DemTileService.maxDemZoom,
+                            panBuffer: 0,
+                            keepBuffer: 2,
                             tileDisplay: const TileDisplay.fadeIn(
                               duration: Duration(milliseconds: 120),
                             ),
@@ -624,11 +745,15 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               pt.points.first.lat,
                               pt.points.first.lng,
                             ),
-                            width: 120,
-                            height: 54,
-                            rotate: false,
+                            width: 146,
+                            height: 44,
+                            alignment: Alignment.topCenter,
+                            rotate: true,
                             child: _SavedPointMarker(
+                              key: ValueKey<String>('pt_marker_${pt.id}'),
                               label: pt.name,
+                              isMorphedToBubble:
+                                  _inspectedSavedPointName == pt.name,
                               onTap: () => _inspectSavedPoint(
                                 context,
                                 name: pt.name,
@@ -673,13 +798,25 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           point: bubbleAnchor,
                           width: SnowPointBubble.markerWidth,
                           height: SnowPointBubble.markerHeight,
-                          rotate: false,
+                          rotate: true,
                           child: SnowPointBubble(
                             key: const ValueKey<String>('snow_point_bubble'),
                             estimate: inspectedSnow,
                             loadingLocation: pendingSnowLoc,
                             mode: snowState.mode,
                             pointTitle: _inspectedSavedPointName,
+                            onOpenAnalysis: inspectedSnow != null
+                                ? () => SnowAnalysisPage.push(
+                                      context,
+                                      estimate: inspectedSnow,
+                                    )
+                                : null,
+                            onOpenRiskEvaluation: inspectedSnow != null
+                                ? () => RiskEvaluationDialog.show(
+                                      context,
+                                      estimate: inspectedSnow,
+                                    )
+                                : null,
                             onSavePoint: inspectedSnow != null &&
                                     _inspectedSavedPointName == null
                                 ? () => _saveInspectedPoint(
@@ -700,7 +837,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     ),
                 ],
               ),
+              ),
               SafeArea(
+                maintainBottomViewPadding: true,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
                     AppDimensions.screenMargin,
@@ -727,6 +866,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               ),
                             ),
                           Align(
+                            key: const ValueKey<String>('map_controls_slot'),
                             alignment: Alignment.topRight,
                             child: Padding(
                               padding: const EdgeInsets.only(top: 68),
@@ -740,29 +880,36 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                     scale: searchActive ? 0.88 : 1.0,
                                     duration: const Duration(milliseconds: 240),
                                     curve: AppAnimations.appleCurve,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        MapControlButton(
-                                          icon: Icons.navigation_rounded,
-                                          isActive: _compassFollow,
-                                          onTap: () =>
-                                              _toggleCompassFollow(context),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        MapControlButton(
-                                          icon: Icons.my_location_rounded,
-                                          isActive: _followUser,
-                                          onTap: () =>
-                                              _toggleFollowGps(context),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        MapControlButton(
-                                          icon: Icons.download_rounded,
-                                          isActive: _isDownloadMode,
-                                          onTap: _toggleDownloadMode,
-                                        ),
-                                      ],
+                                    child: RepaintBoundary(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          if (!mapState.northLocked) ...<Widget>[
+                                            MapControlButton(
+                                              icon: Icons.navigation_rounded,
+                                              isActive: _compassFollow,
+                                              blurEnabled: !searchActive,
+                                              onTap: () =>
+                                                  _toggleCompassFollow(context),
+                                            ),
+                                            const SizedBox(height: 10),
+                                          ],
+                                          MapControlButton(
+                                            icon: Icons.my_location_rounded,
+                                            isActive: _followUser,
+                                            blurEnabled: !searchActive,
+                                            onTap: () =>
+                                                _toggleFollowGps(context),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          MapControlButton(
+                                            icon: Icons.download_rounded,
+                                            isActive: _isDownloadMode,
+                                            blurEnabled: !searchActive,
+                                            onTap: _toggleDownloadMode,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -770,6 +917,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             ),
                           ),
                           Align(
+                            key: const ValueKey<String>('map_search_bar_slot'),
                             alignment: Alignment.topCenter,
                             child: MapSearchBar(
                               localTracks: scope.trackController.tracks,
@@ -779,7 +927,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             ),
                           ),
                           if (!searchActive && !_isDownloadMode)
-                            const Align(
+                            Align(
                               alignment: Alignment.bottomLeft,
                               child: IgnorePointer(
                                 child: Text(
@@ -787,7 +935,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w500,
-                                    color: Color(0x990A0D14),
+                                    color: AppColors.inkBlack.withAlpha(0x99),
                                   ),
                                 ),
                               ),
@@ -809,8 +957,10 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                   curve: AppAnimations.appleCurve,
                                   child: OfflineApplyMorphBar(
                                     controller: _offlineGridController,
+                                    blurEnabled:
+                                        _isDownloadMode && !searchActive,
                                     onApply: () {
-                                      HapticFeedback.mediumImpact();
+                                      CimeHaptics.medium();
                                       _offlineGridController.applyChanges(
                                         scope.offlineController,
                                       );
@@ -834,57 +984,116 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   }
 }
 
-/// Marqueur carte minimaliste pour un point sauvegardé affiché depuis Traces.
-final class _SavedPointMarker extends StatelessWidget {
+/// Marqueur carte qui surgit de la terre et se morphose dans la bulle au clic.
+final class _SavedPointMarker extends StatefulWidget {
   const _SavedPointMarker({
+    super.key,
     required this.label,
+    required this.isMorphedToBubble,
     required this.onTap,
   });
 
   final String label;
+  final bool isMorphedToBubble;
   final VoidCallback onTap;
+
+  @override
+  State<_SavedPointMarker> createState() => _SavedPointMarkerState();
+}
+
+final class _SavedPointMarkerState extends State<_SavedPointMarker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _rise;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+    )..forward();
+    _rise = CurvedAnimation(
+      parent: _controller,
+      curve: AppAnimations.appleCurve,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.isMorphedToBubble ? null : widget.onTap,
       behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: AppColors.deepMidnightBlue,
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.pureWhite, width: 2.5),
-            ),
-            child: const Icon(
-              Icons.place_rounded,
-              size: 14,
-              color: AppColors.pureWhite,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: const Color(0xE6FFFFFF),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.deepMidnightBlue,
-              ),
-            ),
-          ),
-        ],
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: widget.isMorphedToBubble ? 1.0 : 0.0),
+        duration: const Duration(milliseconds: 280),
+        curve: AppAnimations.appleCurve,
+        builder: (context, morph, _) {
+          final morphOpacity = (1.0 - morph * 1.35).clamp(0.0, 1.0);
+          final morphScaleX = 1.0 + morph * 0.55;
+          final morphScaleY = (1.0 - morph * 0.45).clamp(0.4, 1.0);
+          final morphLiftY = -morph * 16.0;
+
+          return AnimatedBuilder(
+            animation: _rise,
+            builder: (context, _) {
+              final t = _rise.value.clamp(0.0, 1.0);
+              final pinScale = (t * 1.15).clamp(0.0, 1.0);
+              final pinLiftY = (1.0 - t) * 14.0;
+              final rippleT = (t / 0.85).clamp(0.0, 1.0);
+              final rippleOpacity = (1.0 - rippleT) * 0.55 * morphOpacity;
+
+              return Stack(
+                alignment: Alignment.bottomCenter,
+                clipBehavior: Clip.none,
+                children: <Widget>[
+                  if (rippleOpacity > 0.01)
+                    Positioned(
+                      bottom: -6,
+                      child: Opacity(
+                        opacity: rippleOpacity,
+                        child: Transform.scale(
+                          scale: 0.4 + rippleT * 1.9,
+                          child: Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.electricCobalt,
+                                width: 1.6,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Opacity(
+                    opacity: morphOpacity,
+                    child: Transform.translate(
+                      offset: Offset(0, pinLiftY + morphLiftY),
+                      child: Transform(
+                        alignment: Alignment.bottomCenter,
+                        transform: Matrix4.diagonal3Values(
+                          pinScale * morphScaleX,
+                          pinScale * morphScaleY,
+                          1.0,
+                        ),
+                        child: SavedPointPin(label: widget.label),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }

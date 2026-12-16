@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
+import 'package:cime/enums/app_color_palette.dart';
 
 /// Bandeau visuel PNG de bas de page (collé bord à bord entre les pages pendant le glissé).
 /// Applique un léger décalage vertical décalé + flou progressif sans aucun voile sur la transparence.
@@ -12,10 +13,12 @@ final class PageBottomArtwork extends StatefulWidget {
     super.key,
     required this.tab,
     required this.assetPath,
+    this.darkAssetPath,
   });
 
   final AppTab tab;
   final String assetPath;
+  final String? darkAssetPath;
 
   @override
   State<PageBottomArtwork> createState() => _PageBottomArtworkState();
@@ -68,46 +71,59 @@ final class _PageBottomArtworkState extends State<PageBottomArtwork>
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final delayedT = const Interval(
-            0.08,
-            1.0,
-            curve: AppAnimations.appleCurve,
-          ).transform(_controller.value);
+    final themeController = AppScope.of(context).themeController;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-          // Décalage vertical décalé (dx = 0 pour garder les images collées bord à bord)
-          final dy = (1.0 - delayedT) * 14.0;
-          final blurSigma = math.sin(delayedT * math.pi) * 8.0;
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) {
+        if (themeController.colorPalette != AppColorPalette.glacier) {
+          return const SizedBox.shrink();
+        }
+        return SizedBox(
+          width: double.infinity,
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final delayedT = const Interval(
+                0.08,
+                1.0,
+                curve: AppAnimations.appleCurve,
+              ).transform(_controller.value);
 
-          Widget artwork = Image.asset(
-            widget.assetPath,
-            fit: BoxFit.fitWidth,
-            alignment: Alignment.bottomCenter,
-            width: double.infinity,
-            filterQuality: FilterQuality.high,
-          );
+              // Décalage vertical décalé (dx = 0 pour garder les images collées bord à bord)
+              final dy = (1.0 - delayedT) * 14.0;
+              final blurSigma = math.sin(delayedT * math.pi) * 8.0;
 
-          if (blurSigma > 0.25) {
-            artwork = ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(
-                sigmaX: blurSigma,
-                sigmaY: blurSigma,
-                tileMode: ui.TileMode.decal,
-              ),
-              child: artwork,
-            );
-          }
+              final darkPath = widget.darkAssetPath;
+              final useDedicatedDark = isDark && darkPath != null;
+              Widget artwork = Image.asset(
+                useDedicatedDark ? darkPath : widget.assetPath,
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.bottomCenter,
+                width: double.infinity,
+                filterQuality: FilterQuality.high,
+              );
 
-          return Transform.translate(
-            offset: Offset(0, dy),
-            child: artwork,
-          );
-        },
-      ),
+              if (blurSigma > 0.25) {
+                artwork = ImageFiltered(
+                  imageFilter: ui.ImageFilter.blur(
+                    sigmaX: blurSigma,
+                    sigmaY: blurSigma,
+                    tileMode: ui.TileMode.decal,
+                  ),
+                  child: artwork,
+                );
+              }
+
+              return Transform.translate(
+                offset: Offset(0, dy),
+                child: artwork,
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

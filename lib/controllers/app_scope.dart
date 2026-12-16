@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/offline_controller.dart';
+import 'package:cime/controllers/settings_controller.dart';
 import 'package:cime/controllers/snow_controller.dart';
 import 'package:cime/controllers/theme_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
@@ -21,6 +22,7 @@ final class AppScope extends InheritedWidget {
     required this.offlineController,
     required this.snowController,
     required this.themeController,
+    required this.settingsController,
     required this.tileCacheService,
     required this.demTileService,
     required this.httpTileClient,
@@ -35,6 +37,7 @@ final class AppScope extends InheritedWidget {
   final OfflineController offlineController;
   final SnowController snowController;
   final ThemeController themeController;
+  final SettingsController settingsController;
   final TileCacheService tileCacheService;
   final DemTileService demTileService;
   final HttpTileClient httpTileClient;

@@ -66,8 +66,9 @@ abstract final class TerrariumPngDecoder {
     var currRow = Uint8List(stride);
     final grid = Float32List(targetSize * targetSize);
 
-    final stepX = width / targetSize;
-    final stepY = height / targetSize;
+    final maxSrcX = width - 1;
+    final maxSrcY = height - 1;
+    final maxDst = targetSize > 1 ? targetSize - 1 : 1;
     var nextTargetY = 0;
     var nextSampleRow = 0;
 
@@ -87,7 +88,7 @@ abstract final class TerrariumPngDecoder {
       while (nextTargetY < targetSize && y == nextSampleRow) {
         final gridRowStart = nextTargetY * targetSize;
         for (var tx = 0; tx < targetSize; tx++) {
-          final sx = (tx * stepX).floor().clamp(0, width - 1) * bpp;
+          final sx = ((tx * maxSrcX) / maxDst).round().clamp(0, maxSrcX) * bpp;
           final r = currRow[sx];
           final g = currRow[sx + 1];
           final b = currRow[sx + 2];
@@ -95,7 +96,8 @@ abstract final class TerrariumPngDecoder {
               (r * 256.0 + g + b / 256.0) - 32768.0;
         }
         nextTargetY++;
-        nextSampleRow = (nextTargetY * stepY).floor().clamp(0, height - 1);
+        nextSampleRow =
+            ((nextTargetY * maxSrcY) / maxDst).round().clamp(0, maxSrcY);
       }
 
       final tmp = prevRow;

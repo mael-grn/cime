@@ -1,8 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
+import 'package:cime/widgets/cime_animated_input.dart';
+import 'package:cime/widgets/cime_close_button.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Données saisies pour sauvegarder un point géographique.
 final class SavedPointDraft {
@@ -18,27 +20,31 @@ final class SavedPointDraft {
 }
 
 /// Popup minimaliste permettant de sauvegarder un point géographique dans Traces
-/// (pré-rempli avec la position GPS ou le centre carte actuel).
+/// avec validation en direct (nom requis, unicité du nom, coordonnées valides).
 final class SavePointDialog extends StatefulWidget {
   const SavePointDialog({
     super.key,
     required this.initialLat,
     required this.initialLng,
+    this.existingNames = const <String>{},
   });
 
   final double initialLat;
   final double initialLng;
+  final Set<String> existingNames;
 
   static Future<SavedPointDraft?> show(
     BuildContext context, {
     required double initialLat,
     required double initialLng,
+    Set<String> existingNames = const <String>{},
   }) {
     return CimeBottomSheet.show<SavedPointDraft>(
       context,
       builder: (_) => SavePointDialog(
         initialLat: initialLat,
         initialLng: initialLng,
+        existingNames: existingNames,
       ),
     );
   }
@@ -51,11 +57,15 @@ final class _SavePointDialogState extends State<SavePointDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _latController;
   late final TextEditingController _lngController;
-  String? _errorText;
+  late final Set<String> _normalizedExistingNames;
 
   @override
   void initState() {
     super.initState();
+    _normalizedExistingNames = widget.existingNames
+        .map((n) => n.trim().toLowerCase())
+        .where((n) => n.isNotEmpty)
+        .toSet();
     _nameController = TextEditingController();
     _latController =
         TextEditingController(text: widget.initialLat.toStringAsFixed(5));
@@ -71,20 +81,84 @@ final class _SavePointDialogState extends State<SavePointDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  void _closeWithResult(SavedPointDraft? result) {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(result);
+  }
+
+  ({
+    bool isValid,
+    String? message,
+    bool nameError,
+    bool coordsError,
+    bool isHardError,
+    double? lat,
+    double? lng,
+  }) _validate() {
+    final name = _nameController.text.trim();
     final lat = double.tryParse(_latController.text.trim().replaceAll(',', '.'));
     final lng = double.tryParse(_lngController.text.trim().replaceAll(',', '.'));
-    if (lat == null ||
-        lng == null ||
-        lat < -90 ||
-        lat > 90 ||
-        lng < -180 ||
-        lng > 180) {
-      setState(() => _errorText = 'Coordonnées invalides');
-      return;
+    final coordsValid = lat != null &&
+        lng != null &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180;
+
+    if (name.isEmpty) {
+      return (
+        isValid: false,
+        message: 'Veuillez saisir un nom',
+        nameError: false,
+        coordsError: !coordsValid,
+        isHardError: !coordsValid,
+        lat: lat,
+        lng: lng,
+      );
     }
-    HapticFeedback.mediumImpact();
-    Navigator.of(context).pop(
+
+    if (_normalizedExistingNames.contains(name.toLowerCase())) {
+      return (
+        isValid: false,
+        message: 'Ce nom est déjà utilisé',
+        nameError: true,
+        coordsError: !coordsValid,
+        isHardError: true,
+        lat: lat,
+        lng: lng,
+      );
+    }
+
+    if (!coordsValid) {
+      return (
+        isValid: false,
+        message: 'Coordonnées invalides',
+        nameError: false,
+        coordsError: true,
+        isHardError: true,
+        lat: lat,
+        lng: lng,
+      );
+    }
+
+    return (
+      isValid: true,
+      message: null,
+      nameError: false,
+      coordsError: false,
+      isHardError: false,
+      lat: lat,
+      lng: lng,
+    );
+  }
+
+  void _submit() {
+    final v = _validate();
+    final lat = v.lat;
+    final lng = v.lng;
+    if (!v.isValid || lat == null || lng == null) return;
+    CimeHaptics.medium();
+    _closeWithResult(
       SavedPointDraft(
         name: _nameController.text.trim(),
         lat: lat,
@@ -97,173 +171,97 @@ final class _SavePointDialogState extends State<SavePointDialog> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titleColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
-    final fieldBg = isDark ? const Color(0x1FFFFFFF) : AppColors.iconContainerLight;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final v = _validate();
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
+    return Stack(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'Nouveau point',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: titleColor,
+              Padding(
+                padding: const EdgeInsets.only(right: 46),
+                child: Text(
+                  'Nouveau point',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
                 ),
               ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(context).maybePop();
-                },
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: fieldBg,
-                    shape: BoxShape.circle,
+              const SizedBox(height: 20),
+              CimeAnimatedInput(
+                controller: _nameController,
+                hint: 'Nom (sommet, refuge, parking…)',
+                hasError: v.nameError,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: CimeAnimatedInput(
+                      controller: _latController,
+                      hint: 'Latitude',
+                      hasError: v.coordsError,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      textInputAction: TextInputAction.next,
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                  child: Icon(Icons.close_rounded, size: 18, color: titleColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: CimeAnimatedInput(
+                      controller: _lngController,
+                      hint: 'Longitude',
+                      hasError: v.coordsError,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _submit(),
+                    ),
+                  ),
+                ],
+              ),
+              if (v.message != null) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  v.message ?? '',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: v.isHardError
+                        ? AppColors.dangerRed
+                        : AppColors.neutralGray,
+                  ),
                 ),
+              ],
+              const SizedBox(height: 18),
+              CimePillButton(
+                onPressed: v.isValid ? _submit : null,
+                child: const Text('Enregistrer'),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          _FlatTextField(
-            controller: _nameController,
-            hint: 'Nom (sommet, refuge, parking…)',
-            backgroundColor: fieldBg,
-            textColor: titleColor,
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _FlatTextField(
-                  controller: _latController,
-                  hint: 'Latitude',
-                  backgroundColor: fieldBg,
-                  textColor: titleColor,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  textInputAction: TextInputAction.next,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _FlatTextField(
-                  controller: _lngController,
-                  hint: 'Longitude',
-                  backgroundColor: fieldBg,
-                  textColor: titleColor,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: true,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => _submit(),
-                ),
-              ),
-            ],
-          ),
-          if (_errorText != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(
-              _errorText ?? '',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.slope40,
-              ),
-            ),
-          ],
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            height: AppDimensions.buttonHeight,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isDark
-                    ? AppColors.electricCobalt
-                    : AppColors.deepMidnightBlue,
-                foregroundColor: AppColors.pureWhite,
-                shape: const StadiumBorder(),
-                elevation: 0,
-              ),
-              onPressed: _submit,
-              child: const Text(
-                'Enregistrer',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _FlatTextField extends StatelessWidget {
-  const _FlatTextField({
-    required this.controller,
-    required this.hint,
-    required this.backgroundColor,
-    required this.textColor,
-    this.keyboardType,
-    this.textInputAction,
-    this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final Color backgroundColor;
-  final Color textColor;
-  final TextInputType? keyboardType;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        onSubmitted: onSubmitted,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: textColor,
         ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(
-            fontSize: 14,
-            color: AppColors.neutralGray,
+        Positioned(
+          top: CimeCloseButton.cornerInset,
+          right: CimeCloseButton.cornerInset,
+          child: CimeCloseButton(
+            onTap: () => _closeWithResult(null),
           ),
-          isDense: true,
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.zero,
         ),
-      ),
+      ],
     );
   }
 }

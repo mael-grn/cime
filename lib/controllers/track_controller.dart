@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/services/background_activity_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
 import 'package:cime/utils/geo_utils.dart';
@@ -13,12 +14,20 @@ final class TrackController extends ChangeNotifier {
   TrackController({
     required GpxService gpxService,
     required GpsService gpsService,
+    BackgroundActivityService backgroundActivityService =
+        const BackgroundActivityService(),
   })  : _gpxService = gpxService,
         _gpsService = gpsService,
-        _tracks = List<Track>.of(_starterTracks);
+        _backgroundActivityService = backgroundActivityService,
+        _tracks = List<Track>.of(_starterTracks) {
+    _backgroundActivityService.setTogglePauseHandler(togglePause);
+  }
 
   final GpxService _gpxService;
   final GpsService _gpsService;
+  final BackgroundActivityService _backgroundActivityService;
+
+  String _lastNotifMetricsKey = '';
 
   final List<Track> _tracks;
   final List<ElevationPoint> _recordingPoints = <ElevationPoint>[];
@@ -26,6 +35,7 @@ final class TrackController extends ChangeNotifier {
   Timer? _elapsedTimer;
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
+  bool _autoPauseEnabled = true;
   bool _isRecording = false;
   bool _isPaused = false;
   DateTime? _segmentStartedAt;
@@ -40,6 +50,7 @@ final class TrackController extends ChangeNotifier {
   bool get isRecording => _isRecording;
   bool get isPaused => _isPaused;
   GpsAccuracyMode get accuracyMode => _accuracyMode;
+  bool get autoPauseEnabled => _autoPauseEnabled;
   List<ElevationPoint> get recordingPoints =>
       List<ElevationPoint>.unmodifiable(_recordingPoints);
 
@@ -57,6 +68,12 @@ final class TrackController extends ChangeNotifier {
   void setAccuracyMode(GpsAccuracyMode mode) {
     if (_accuracyMode == mode) return;
     _accuracyMode = mode;
+    notifyListeners();
+  }
+
+  void setAutoPauseEnabled(bool value) {
+    if (_autoPauseEnabled == value) return;
+    _autoPauseEnabled = value;
     notifyListeners();
   }
 
@@ -78,6 +95,7 @@ final class TrackController extends ChangeNotifier {
   Future<void> startRecording() async {
     if (_isRecording) return;
     await _gpsService.ensurePermission();
+    await _backgroundActivityService.ensureNotificationPermission();
 
     _recordingPoints.clear();
     _accumulatedDuration = Duration.zero;
@@ -87,9 +105,22 @@ final class TrackController extends ChangeNotifier {
     _recordingGainMeters = 0.0;
     _recordingLossMeters = 0.0;
     _recordingMaxSpeedKmh = 0.0;
+    _lastNotifMetricsKey = '';
     _isPaused = false;
     _isRecording = true;
     notifyListeners();
+
+    unawaited(
+      _backgroundActivityService.start(
+        elapsed: _recordingDuration,
+        distanceMeters: _recordingDistanceMeters,
+        gainMeters: _recordingGainMeters,
+        lossMeters: _recordingLossMeters,
+        maxSpeedKmh: _recordingMaxSpeedKmh,
+        isPaused: _isPaused,
+      ),
+    );
+    _lastNotifMetricsKey = _currentNotifMetricsKey();
 
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -140,6 +171,32 @@ final class TrackController extends ChangeNotifier {
       _isPaused = true;
     }
     notifyListeners();
+    _syncBackgroundNotification(force: true);
+  }
+
+  String _currentNotifMetricsKey() {
+    return '${GeoUtils.formatDistance(_recordingDistanceMeters)}|'
+        '${GeoUtils.formatElevation(_recordingGainMeters)}|'
+        '${_recordingLossMeters.round()}|'
+        '${_recordingMaxSpeedKmh.toStringAsFixed(0)}|'
+        '$_isPaused';
+  }
+
+  void _syncBackgroundNotification({bool force = false}) {
+    if (!_isRecording) return;
+    final key = _currentNotifMetricsKey();
+    if (!force && key == _lastNotifMetricsKey) return;
+    _lastNotifMetricsKey = key;
+    unawaited(
+      _backgroundActivityService.update(
+        elapsed: _recordingDuration,
+        distanceMeters: _recordingDistanceMeters,
+        gainMeters: _recordingGainMeters,
+        lossMeters: _recordingLossMeters,
+        maxSpeedKmh: _recordingMaxSpeedKmh,
+        isPaused: _isPaused,
+      ),
+    );
   }
 
   /// Ajoute un point GPS à l'activité active (ignoré si en pause).
@@ -154,6 +211,23 @@ final class TrackController extends ChangeNotifier {
         point.lat,
         point.lng,
       );
+
+      final prevTime = prev.timestamp;
+      final currTime = point.timestamp;
+      double? computedSpeedKmh;
+      if (prevTime != null && currTime != null) {
+        final dtSec = currTime.difference(prevTime).inMilliseconds / 1000.0;
+        if (dtSec >= 0.5) {
+          computedSpeedKmh = (dist / dtSec) * 3.6;
+          if (_autoPauseEnabled &&
+              dtSec >= 2.0 &&
+              computedSpeedKmh < 0.8 &&
+              dist < 3.0) {
+            return;
+          }
+        }
+      }
+
       _recordingDistanceMeters += dist;
 
       final prevEle = prev.elevationM;
@@ -167,21 +241,16 @@ final class TrackController extends ChangeNotifier {
         }
       }
 
-      final prevTime = prev.timestamp;
-      final currTime = point.timestamp;
-      if (prevTime != null && currTime != null) {
-        final dtSec = currTime.difference(prevTime).inMilliseconds / 1000.0;
-        if (dtSec >= 0.5) {
-          final speedKmh = (dist / dtSec) * 3.6;
-          if (speedKmh <= 160.0 && speedKmh > _recordingMaxSpeedKmh) {
-            _recordingMaxSpeedKmh = speedKmh;
-          }
-        }
+      if (computedSpeedKmh != null &&
+          computedSpeedKmh <= 160.0 &&
+          computedSpeedKmh > _recordingMaxSpeedKmh) {
+        _recordingMaxSpeedKmh = computedSpeedKmh;
       }
     }
 
     _recordingPoints.add(point);
     notifyListeners();
+    _syncBackgroundNotification();
   }
 
   void addTrack(Track track) {
@@ -271,6 +340,8 @@ final class TrackController extends ChangeNotifier {
       _tracks.insert(0, track);
     }
     _recordingPoints.clear();
+    _lastNotifMetricsKey = '';
+    unawaited(_backgroundActivityService.stop());
     notifyListeners();
     return track;
   }
@@ -279,6 +350,8 @@ final class TrackController extends ChangeNotifier {
   void dispose() {
     _elapsedTimer?.cancel();
     _gpsSub?.cancel();
+    _backgroundActivityService.setTogglePauseHandler(null);
+    unawaited(_backgroundActivityService.stop());
     super.dispose();
   }
 

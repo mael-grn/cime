@@ -1,4 +1,5 @@
 import 'package:cime/enums/snow_quality.dart';
+import 'package:cime/models/bera_bulletin.dart';
 
 /// État estimé du manteau neigeux pour une pente virtuelle ou un point donné.
 final class SnowProfile {
@@ -37,6 +38,7 @@ final class SnowPointEstimate {
     required this.slopeDeg,
     required this.aspectDeg,
     required this.profile,
+    this.bera,
   });
 
   final double lat;
@@ -45,6 +47,7 @@ final class SnowPointEstimate {
   final double slopeDeg;
   final double aspectDeg;
   final SnowProfile profile;
+  final BeraBulletin? bera;
 
   String get aspectCardinal {
     const labels = <String>['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];

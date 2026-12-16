@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 /// Légende ultra-compacte + sélecteur Hauteur/Qualité intégrés au dock de couches.
 final class SnowLegendRow extends StatelessWidget {
@@ -20,12 +20,12 @@ final class SnowLegendRow extends StatelessWidget {
   final VoidCallback onToggleMode;
 
   static const List<(Color, String)> _depthSteps = <(Color, String)>[
-    (Color(0xFFE0F2FE), '5'),
-    (Color(0xFF7DD3FC), '30'),
-    (Color(0xFF0EA5E9), '70'),
-    (Color(0xFF2563EB), '120'),
-    (Color(0xFF4338CA), '180'),
-    (Color(0xFF7C3AED), '250+'),
+    (AppColors.snowDepth5, '5'),
+    (AppColors.snowDepth30, '30'),
+    (AppColors.snowDepth70, '70'),
+    (AppColors.snowDepth120, '120'),
+    (AppColors.snowDepth180, '180'),
+    (AppColors.snowDepth250, '250+'),
   ];
 
   static const List<SnowQuality> _qualitySteps = <SnowQuality>[
@@ -38,6 +38,7 @@ final class SnowLegendRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
@@ -45,13 +46,13 @@ final class SnowLegendRow extends StatelessWidget {
         children: <Widget>[
           GestureDetector(
             onTap: () {
-              HapticFeedback.selectionClick();
+              CimeHaptics.selection();
               onToggleMode();
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppColors.inkBlack,
+                color: isDark ? AppColors.darkAccentBlue : AppColors.inkBlack,
                 borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
               ),
               child: Text(
@@ -67,9 +68,9 @@ final class SnowLegendRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           if (isLoading)
-            const CimeLoader(
+            CimeLoader(
               size: 16,
-              color: AppColors.inkBlack,
+              color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
             )
           else if (mode == SnowOverlayMode.depth)
             for (final step in _depthSteps) ...<Widget>[
@@ -112,10 +113,12 @@ final class _LegendDot extends StatelessWidget {
         const SizedBox(width: 3),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,
-            color: AppColors.inkBlack,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.snowWhite
+                : AppColors.inkBlack,
           ),
         ),
       ],

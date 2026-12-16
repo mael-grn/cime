@@ -12,27 +12,28 @@ final class LayerSelectorSheet extends StatelessWidget {
     required this.mapController,
     required this.snowController,
     required this.onToggleSnow,
+    required this.onToggleRisk,
   });
 
   final MapStateController mapController;
   final SnowController snowController;
   final VoidCallback onToggleSnow;
+  final VoidCallback onToggleRisk;
 
   static Future<void> show(
     BuildContext context, {
     required MapStateController mapController,
     required SnowController snowController,
     required VoidCallback onToggleSnow,
-    Rect? morphFromRect,
+    required VoidCallback onToggleRisk,
   }) {
     return CimeBottomSheet.show<void>(
       context,
-      morphFromRect: morphFromRect,
-      morphOriginIcon: morphFromRect != null ? Icons.layers_rounded : null,
-      builder: (dialogContext) => LayerSelectorSheet(
+      builder: (_) => LayerSelectorSheet(
         mapController: mapController,
         snowController: snowController,
         onToggleSnow: onToggleSnow,
+        onToggleRisk: onToggleRisk,
       ),
     );
   }
@@ -43,6 +44,7 @@ final class LayerSelectorSheet extends StatelessWidget {
       mapController: mapController,
       snowController: snowController,
       onToggleSnow: onToggleSnow,
+      onToggleRisk: onToggleRisk,
       onClose: () => Navigator.of(context).maybePop(),
     );
   }

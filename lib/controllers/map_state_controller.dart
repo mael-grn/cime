@@ -8,19 +8,26 @@ import 'package:cime/utils/geo_utils.dart';
 
 /// Contrôleur d'état de la carte : couches IGN, opacité pentes, traces affichées et GPS.
 final class MapStateController extends ChangeNotifier {
-  LayerType _baseLayer = LayerType.planIgn;
+  MapStateController({
+    LayerType initialBaseLayer = LayerType.planIgn,
+    bool initialNorthLocked = false,
+  })  : _baseLayer =
+            initialBaseLayer.isOverlay ? LayerType.planIgn : initialBaseLayer,
+        _northLocked = initialNorthLocked;
+
+  LayerType _baseLayer;
   MapLayerConfig _slopesLayer = const MapLayerConfig(
     type: LayerType.slopes,
-    isVisible: true,
+    isVisible: false,
     opacity: 0.55,
   );
   MapLayerConfig _winterRoutesLayer = const MapLayerConfig(
     type: LayerType.winterRoutes,
-    isVisible: true,
+    isVisible: false,
     opacity: 0.9,
   );
 
-  bool _northLocked = false;
+  bool _northLocked;
   double _cameraLat = IgnConfig.defaultLat;
   double _cameraLng = IgnConfig.defaultLng;
   ElevationPoint? _currentPosition;
@@ -89,6 +96,12 @@ final class MapStateController extends ChangeNotifier {
 
   void toggleNorthLock() {
     _northLocked = !_northLocked;
+    notifyListeners();
+  }
+
+  void setNorthLocked(bool value) {
+    if (_northLocked == value) return;
+    _northLocked = value;
     notifyListeners();
   }
 

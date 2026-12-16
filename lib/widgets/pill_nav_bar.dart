@@ -1,19 +1,20 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
-import 'package:cime/widgets/frosted_fill_background.dart';
+import 'package:cime/widgets/deep_blue_relief.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 import 'package:cime/widgets/pill_nav_trailing_button.dart';
+import 'package:cime/utils/cime_haptics.dart';
 
 export 'package:cime/widgets/pill_nav_trailing_button.dart' show PillNavAction;
 
 /// Barre de navigation flottante en forme de pilule (verre dépoli, 100 % flat).
 /// Peut accueillir un bouton rond séparé à droite ([trailingAction]) en décalant
-/// la barre avec une animation fluide, et se réduit pendant les déplacements carte ([isCompact]).
-final class PillNavBar extends StatelessWidget {
+/// la barre avec une animation fluide, se réduit pendant les déplacements carte ([isCompact])
+/// et supporte le maintien + glissé horizontal pour changer rapidement d'onglet.
+final class PillNavBar extends StatefulWidget {
   const PillNavBar({
     super.key,
     required this.currentTab,
@@ -27,19 +28,130 @@ final class PillNavBar extends StatelessWidget {
   final bool isCompact;
   final PillNavAction? trailingAction;
 
+  @override
+  State<PillNavBar> createState() => _PillNavBarState();
+}
+
+final class _PillNavBarState extends State<PillNavBar> {
   static const Curve _springCurve = AppAnimations.appleCurve;
   static const Duration _duration = Duration(milliseconds: 340);
 
+  final GlobalKey _pillKey = GlobalKey();
+  bool _isScrubbing = false;
+  double? _scrubOriginX;
+  double? _scrubWidth;
+  double _scrubFingerDx = 0.0;
+
   IconData _iconFor(AppTab tab) => switch (tab) {
         AppTab.map => Icons.map_rounded,
-        AppTab.tracks => Icons.route_rounded,
-        AppTab.settings => Icons.tune_rounded,
+        AppTab.tracks => Icons.menu_book_rounded,
+        AppTab.settings => Icons.settings_rounded,
       };
+
+  void _startScrub(Offset globalPosition, {required bool withHoldHaptic}) {
+    final renderBox =
+        _pillKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox != null && renderBox.size.width > 0) {
+      // Fige le repère horizontal de la pilule pour toute la durée du glissé :
+      // évite toute oscillation quand le bouton rond à droite apparaît/disparaît.
+      _scrubOriginX = renderBox.localToGlobal(Offset.zero).dx;
+      _scrubWidth = renderBox.size.width;
+    }
+
+    final originX = _scrubOriginX;
+    final width = _scrubWidth;
+    final dx = (originX != null && width != null && width > 0)
+        ? (globalPosition.dx - originX).clamp(0.0, width)
+        : 0.0;
+
+    if (!_isScrubbing) {
+      setState(() {
+        _isScrubbing = true;
+        _scrubFingerDx = dx;
+      });
+      if (withHoldHaptic) {
+        CimeHaptics.light();
+      }
+    }
+    _scrubToGlobal(globalPosition);
+  }
+
+  void _scrubToGlobal(Offset globalPosition) {
+    final originX = _scrubOriginX;
+    final width = _scrubWidth;
+    if (originX == null || width == null || width <= 0) return;
+
+    final clampedDx = (globalPosition.dx - originX).clamp(0.0, width);
+    if ((clampedDx - _scrubFingerDx).abs() > 0.5) {
+      setState(() => _scrubFingerDx = clampedDx);
+    }
+
+    final ratio = (clampedDx / width).clamp(0.0, 0.9999);
+    final index = (ratio * AppTab.values.length).floor();
+    final targetTab = AppTab.values[index];
+
+    if (targetTab != widget.currentTab) {
+      CimeHaptics.selection();
+      widget.onSelect(targetTab);
+    }
+  }
+
+  void _endScrub() {
+    _scrubOriginX = null;
+    _scrubWidth = null;
+    if (_isScrubbing) {
+      setState(() => _isScrubbing = false);
+    }
+  }
+
+  double _measureLabelWidth(String label, TextScaler textScaler) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    return tp.width.ceilToDouble();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isCompact = widget.isCompact && !_isScrubbing;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final pad = isCompact ? 5.0 : 8.0;
+    final unselectedWidth = isCompact ? 48.0 : 59.0;
+    final itemHeight = isCompact ? 42.0 : 54.0;
+    final selectedIndex = widget.currentTab.index;
+    final selectedWidth = isCompact
+        ? 48.0
+        : 44.0 +
+            23.0 +
+            10.0 +
+            _measureLabelWidth(widget.currentTab.label, textScaler);
+    final totalBarWidth =
+        pad * 2 + selectedWidth + (AppTab.values.length - 1) * unselectedWidth;
+
+    final pillWidth = _isScrubbing ? selectedWidth + 10.0 : selectedWidth;
+    final double pillLeft;
+    if (_isScrubbing) {
+      const minLeft = -5.0;
+      final maxLeft = totalBarWidth - pillWidth + 5.0;
+      pillLeft = (_scrubFingerDx - pillWidth * 0.5).clamp(minLeft, maxLeft);
+    } else {
+      pillLeft = pad + selectedIndex * unselectedWidth;
+    }
+
     return SafeArea(
       top: false,
+      maintainBottomViewPadding: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppDimensions.screenMargin,
@@ -60,39 +172,101 @@ final class PillNavBar extends StatelessWidget {
               curve: _springCurve,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
+                clipBehavior: Clip.none,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    FrostedGlassSurface(
-                      borderRadius:
-                          BorderRadius.circular(AppDimensions.pillRadius),
-                      child: AnimatedContainer(
-                        duration: _duration,
-                        curve: _springCurve,
-                        padding: EdgeInsets.all(isCompact ? 5 : 8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            for (final tab in AppTab.values)
-                              _PillNavItem(
-                                icon: _iconFor(tab),
-                                label: tab.label,
-                                isSelected: tab == currentTab,
-                                isCompact: isCompact,
-                                duration: _duration,
-                                curve: _springCurve,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  onSelect(tab);
-                                },
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onLongPressStart: (details) => _startScrub(
+                        details.globalPosition,
+                        withHoldHaptic: true,
+                      ),
+                      onLongPressMoveUpdate: (details) =>
+                          _scrubToGlobal(details.globalPosition),
+                      onLongPressEnd: (_) => _endScrub(),
+                      onLongPressCancel: _endScrub,
+                      onHorizontalDragStart: (details) => _startScrub(
+                        details.globalPosition,
+                        withHoldHaptic: false,
+                      ),
+                      onHorizontalDragUpdate: (details) =>
+                          _scrubToGlobal(details.globalPosition),
+                      onHorizontalDragEnd: (_) => _endScrub(),
+                      onHorizontalDragCancel: _endScrub,
+                      child: Stack(
+                        key: _pillKey,
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.centerLeft,
+                        children: <Widget>[
+                          // 1. Surface de fond de la barre de nav
+                          Positioned.fill(
+                            child: FrostedGlassSurface(
+                              borderRadius: BorderRadius.circular(
+                                AppDimensions.pillRadius,
                               ),
-                          ],
-                        ),
+                              blueSheen: true,
+                              softSheen: !isDark,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                          // 2. Pilule bleu nuit : déborde et grandit au-delà de la barre au maintien
+                          //    en suivant directement le doigt
+                          AnimatedPositioned(
+                            duration: _isScrubbing
+                                ? const Duration(milliseconds: 65)
+                                : _duration,
+                            curve: _isScrubbing ? Curves.easeOut : _springCurve,
+                            left: pillLeft,
+                            top: _isScrubbing ? -6.0 : pad,
+                            bottom: _isScrubbing ? -6.0 : pad,
+                            width: pillWidth,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 220),
+                              curve: _springCurve,
+                              decoration: DeepBlueRelief.decoration(
+                                borderRadius: BorderRadius.circular(
+                                  AppDimensions.pillRadius,
+                                ),
+                                withShadow: _isScrubbing,
+                                isDark: isDark,
+                              ),
+                            ),
+                          ),
+                          // 3. Onglets par-dessus la pilule glissante
+                          AnimatedPadding(
+                            duration: _duration,
+                            curve: _springCurve,
+                            padding: EdgeInsets.all(pad),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                for (final tab in AppTab.values)
+                                  _PillNavItem(
+                                    icon: _iconFor(tab),
+                                    label: tab.label,
+                                    isSelected: tab == widget.currentTab,
+                                    isCompact: isCompact,
+                                    width: tab == widget.currentTab
+                                        ? selectedWidth
+                                        : unselectedWidth,
+                                    height: itemHeight,
+                                    duration: _duration,
+                                    curve: _springCurve,
+                                    onTap: () {
+                                      CimeHaptics.selection();
+                                      widget.onSelect(tab);
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     PillNavTrailingSlot(
-                      action: trailingAction,
+                      action: widget.trailingAction,
                       isCompact: isCompact,
                       duration: _duration,
                       curve: _springCurve,
@@ -114,6 +288,8 @@ final class _PillNavItem extends StatefulWidget {
     required this.label,
     required this.isSelected,
     required this.isCompact,
+    required this.width,
+    required this.height,
     required this.duration,
     required this.curve,
     required this.onTap,
@@ -123,6 +299,8 @@ final class _PillNavItem extends StatefulWidget {
   final String label;
   final bool isSelected;
   final bool isCompact;
+  final double width;
+  final double height;
   final Duration duration;
   final Curve curve;
   final VoidCallback onTap;
@@ -136,9 +314,13 @@ final class _PillNavItemState extends State<_PillNavItem> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final showLabel = widget.isSelected && !widget.isCompact;
-    final fgColor =
-        widget.isSelected ? AppColors.pureWhite : const Color(0xB30A0D14);
+    final fgColor = widget.isSelected
+        ? AppColors.pureWhite
+        : (isDark
+            ? AppColors.snowWhite.withAlpha(0xB8)
+            : AppColors.inkBlack.withAlpha(0xB3));
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -152,67 +334,44 @@ final class _PillNavItemState extends State<_PillNavItem> {
         scale: _isPressed ? 0.92 : 1.0,
         duration: const Duration(milliseconds: 120),
         curve: Curves.easeOut,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppDimensions.pillRadius),
-          child: SizedBox(
-            height: widget.isCompact ? 42 : 54,
-            child: Stack(
-              alignment: Alignment.center,
+        child: AnimatedContainer(
+          duration: widget.duration,
+          curve: widget.curve,
+          width: widget.width,
+          height: widget.height,
+          alignment: Alignment.center,
+          child: ClipRect(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Positioned.fill(
-                  child: FrostedFillBackground(
-                    isActive: widget.isSelected,
-                    duration: widget.duration,
-                    curve: widget.curve,
-                  ),
-                ),
-                AnimatedPadding(
+                AnimatedScale(
+                  scale: widget.isSelected ? 1.05 : 0.95,
                   duration: widget.duration,
                   curve: widget.curve,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: showLabel ? 22 : (widget.isCompact ? 14 : 18),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      AnimatedScale(
-                        scale: widget.isSelected ? 1.05 : 0.95,
-                        duration: widget.duration,
-                        curve: widget.curve,
-                        child: Icon(
-                          widget.icon,
-                          size: widget.isCompact ? 20 : 23,
-                          color: fgColor,
-                        ),
-                      ),
-                      AnimatedSize(
-                        duration: widget.duration,
-                        curve: widget.curve,
-                        alignment: Alignment.centerLeft,
-                        child: showLabel
-                            ? Padding(
-                                padding: const EdgeInsets.only(left: 10),
-                                child: AnimatedOpacity(
-                                  opacity: showLabel ? 1.0 : 0.0,
-                                  duration: const Duration(milliseconds: 220),
-                                  curve: Curves.easeOut,
-                                  child: Text(
-                                    widget.label,
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -0.1,
-                                      color: AppColors.pureWhite,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
+                  child: Icon(
+                    widget.icon,
+                    size: widget.isCompact ? 20 : 23,
+                    color: fgColor,
                   ),
                 ),
+                if (showLabel)
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 10),
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        softWrap: false,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.1,
+                          color: AppColors.pureWhite,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

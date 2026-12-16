@@ -121,12 +121,13 @@ final class _CachedTileImageProvider
         if (e.statusCode == 400 || e.statusCode == 404) {
           return _decodeBytes(decode, _transparentPng);
         }
-        // Évite d'empoisonner ImageCache sur erreur réseau/timeout : retry auto possible.
+        // Évite d'empoisonner ImageCache sur erreur réseau/timeout : retry auto possible
+        // sans remonter d'exception bruyante dans ImageResourceService.
         PaintingBinding.instance.imageCache.evict(key);
-        rethrow;
+        return _decodeBytes(decode, _transparentPng);
       } catch (_) {
         PaintingBinding.instance.imageCache.evict(key);
-        rethrow;
+        return _decodeBytes(decode, _transparentPng);
       }
     }
 

@@ -81,23 +81,31 @@ final class GeocodingService {
     required double lat,
     required double lng,
     bool offlineOnly = false,
+    Duration timeout = const Duration(milliseconds: 1500),
   }) async {
     if (offlineOnly) return null;
 
-    final municipality = await _queryReverseCity(
+    final first = await _queryReverseCity(
       lat: lat,
       lng: lng,
       type: 'municipality',
+      timeout: timeout,
     );
-    if (municipality != null) return municipality;
+    if (first.city != null || first.networkFailed) return first.city;
 
-    return _queryReverseCity(lat: lat, lng: lng);
+    final fallback = await _queryReverseCity(
+      lat: lat,
+      lng: lng,
+      timeout: timeout,
+    );
+    return fallback.city;
   }
 
-  Future<String?> _queryReverseCity({
+  Future<({String? city, bool networkFailed})> _queryReverseCity({
     required double lat,
     required double lng,
     String? type,
+    required Duration timeout,
   }) async {
     try {
       final params = <String, String>{
@@ -112,28 +120,39 @@ final class GeocodingService {
             uri,
             headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
           )
-          .timeout(const Duration(seconds: 3));
+          .timeout(timeout);
 
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        return (city: null, networkFailed: response.statusCode >= 500);
+      }
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<Object?, Object?>) return null;
+      if (decoded is! Map<Object?, Object?>) {
+        return (city: null, networkFailed: false);
+      }
       final features = decoded['features'];
-      if (features is! List<Object?> || features.isEmpty) return null;
+      if (features is! List<Object?> || features.isEmpty) {
+        return (city: null, networkFailed: false);
+      }
       final first = features.first;
-      if (first is! Map<Object?, Object?>) return null;
+      if (first is! Map<Object?, Object?>) {
+        return (city: null, networkFailed: false);
+      }
       final props = first['properties'];
-      if (props is! Map<Object?, Object?>) return null;
+      if (props is! Map<Object?, Object?>) {
+        return (city: null, networkFailed: false);
+      }
 
       for (final key in const <String>['city', 'municipality', 'name']) {
         final raw = props[key];
         if (raw is String && raw.trim().isNotEmpty) {
-          return raw.trim();
+          return (city: raw.trim(), networkFailed: false);
         }
       }
+      return (city: null, networkFailed: false);
     } catch (_) {
-      // Hors-ligne ou timeout : fallback géré par l'appelant.
+      // Hors-ligne ou timeout : évite une seconde requête réseau bloquante.
+      return (city: null, networkFailed: true);
     }
-    return null;
   }
 
   void dispose() => _client.close();
