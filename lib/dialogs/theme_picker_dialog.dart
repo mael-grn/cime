@@ -4,7 +4,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_wave_toggle_button.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/theme_reveal_overlay.dart';
 
 /// Popup de choix du thème (Clair, Sombre, Suivre le système).
@@ -49,10 +49,10 @@ final class _ThemePickerDialogState extends State<ThemePickerDialog> {
     _selectedMode = widget.themeController.themeMode;
   }
 
-  Future<void> _selectMode(ThemeMode mode) async {
+  void _selectMode(ThemeMode mode) {
     if (mode == _selectedMode) return;
     setState(() => _selectedMode = mode);
-    await ThemeRevealOverlay.changeTheme(context, mode);
+    widget.themeController.setThemeMode(mode);
   }
 
   @override
@@ -87,23 +87,19 @@ final class _ThemePickerDialogState extends State<ThemePickerDialog> {
               ),
               const SizedBox(height: 18),
               for (var i = 0; i < _options.length; i++) ...<Widget>[
-                CimeWaveToggleButton(
-                  isActive: _selectedMode == _options[i].$1,
-                  ignoreTapWhenActive: true,
-                  onTap: () => _selectMode(_options[i].$1),
-                  builder: (context, fgColor) => Row(
+                CimePillButton(
+                  variant: _selectedMode == _options[i].$1
+                      ? CimeButtonVariant.primary
+                      : CimeButtonVariant.secondary,
+                  restBorderRadius:
+                      _selectedMode == _options[i].$1 ? 14.0 : null,
+                  onPressed: () => _selectMode(_options[i].$1),
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(_options[i].$3, size: 19, color: fgColor),
+                      Icon(_options[i].$3, size: 19),
                       const SizedBox(width: 9),
-                      Text(
-                        _options[i].$2,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: fgColor,
-                        ),
-                      ),
+                      Text(_options[i].$2),
                     ],
                   ),
                 ),

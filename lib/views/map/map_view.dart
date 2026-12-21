@@ -13,8 +13,8 @@ import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/out_of_france_dialog.dart';
-import 'package:cime/dialogs/risk_evaluation_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
+import 'package:cime/dialogs/ski_feature_info_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
@@ -22,13 +22,18 @@ import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/services/dem_tile_service.dart';
+import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/map_camera_animator.dart';
+import 'package:cime/utils/ski_hit_test.dart';
+import 'package:cime/views/map/risk_evaluation_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
+import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
 import 'package:cime/widgets/offline_apply_morph_bar.dart';
 import 'package:cime/widgets/offline_tile_grid_overlay.dart';
 import 'package:cime/widgets/saved_point_pin.dart';
+import 'package:cime/widgets/ski_resort_vector_layer.dart';
 import 'package:cime/widgets/snow_point_bubble.dart';
 import 'package:cime/widgets/user_location_marker.dart';
 import 'package:cime/utils/cime_haptics.dart';
@@ -64,6 +69,39 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   bool _isOutOfFranceDialogOpen = false;
   LatLng? _lastSnowBubblePoint;
   String? _inspectedSavedPointName;
+  final SkiResortService _skiResortService = SkiResortService();
+  SkiResortIndex _skiResortIndex =
+      SkiResortService.cachedIndex ?? SkiResortIndex.empty;
+  bool _skiResortsLoading = false;
+  Timer? _skiPreloadTimer;
+  SkiHitResult? _highlightedSkiHit;
+  Offset? _skiPointerDownPos;
+  DateTime? _skiPointerDownAt;
+  bool _skiSheetOpen = false;
+  Timer? _skiHighlightReleaseTimer;
+  final Map<String, _CachedTrackPoints> _trackPointsCache =
+      <String, _CachedTrackPoints>{};
+
+  List<LatLng> _latLngsForTrack(String id, List<ElevationPoint> points) {
+    final last = points.isEmpty ? null : points.last;
+    final cached = _trackPointsCache[id];
+    if (cached != null &&
+        cached.length == points.length &&
+        cached.lastLat == last?.lat &&
+        cached.lastLng == last?.lng) {
+      return cached.latLngs;
+    }
+    final converted = points
+        .map((p) => LatLng(p.lat, p.lng))
+        .toList(growable: false);
+    _trackPointsCache[id] = _CachedTrackPoints(
+      length: points.length,
+      lastLat: last?.lat,
+      lastLng: last?.lng,
+      latLngs: converted,
+    );
+    return converted;
+  }
 
   @override
   void initState() {
@@ -75,6 +113,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _initLocation(flyOnFirstFix: true);
+        if (_skiResortIndex.isEmpty) {
+          _skiPreloadTimer = Timer(
+            const Duration(milliseconds: 450),
+            _ensureSkiResortsLoaded,
+          );
+        }
       }
     });
   }
@@ -150,6 +194,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   void dispose() {
     _navController?.removeListener(_syncSensorPauseState);
     _interactionSettleTimer?.cancel();
+    _skiPreloadTimer?.cancel();
+    _skiHighlightReleaseTimer?.cancel();
     _compassSub?.cancel();
     _gpsSub?.cancel();
     _cameraAnimator.dispose();
@@ -193,6 +239,40 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         -heading,
         duration: const Duration(milliseconds: 180),
       );
+    });
+  }
+
+  Future<void> _ensureSkiResortsLoaded() async {
+    if (!_skiResortIndex.isEmpty || _skiResortsLoading) return;
+    if (mounted) {
+      setState(() => _skiResortsLoading = true);
+    } else {
+      _skiResortsLoading = true;
+    }
+    final loaded = await _skiResortService.loadIndex();
+    if (!mounted) return;
+    setState(() {
+      _skiResortsLoading = false;
+      _skiResortIndex = loaded;
+    });
+  }
+
+  void _openSkiFeatureSheet(AppScope scope, SkiHitResult hit) {
+    if (_skiSheetOpen) return;
+    _skiHighlightReleaseTimer?.cancel();
+    _skiSheetOpen = true;
+    if (_highlightedSkiHit != hit) {
+      setState(() => _highlightedSkiHit = hit);
+    }
+    CimeHaptics.selection();
+    SkiFeatureInfoSheet.show(
+      context,
+      hit: hit,
+      demService: scope.demTileService,
+    ).whenComplete(() {
+      if (!mounted) return;
+      _skiSheetOpen = false;
+      setState(() => _highlightedSkiHit = null);
     });
   }
 
@@ -570,10 +650,87 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
           }
           final bubbleAnchor = _lastSnowBubblePoint;
 
+          if (mapState.skiResortsLayer.isVisible &&
+              _skiResortIndex.isEmpty &&
+              !_skiResortsLoading) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _ensureSkiResortsLoaded();
+            });
+          }
+
           return Stack(
             children: <Widget>[
               RepaintBoundary(
-                child: FlutterMap(
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (event) {
+                    if (_isDownloadMode ||
+                        _skiSheetOpen ||
+                        !mapState.skiResortsLayer.isVisible ||
+                        _skiResortIndex.isEmpty) {
+                      return;
+                    }
+                    _skiHighlightReleaseTimer?.cancel();
+                    _skiPointerDownPos = event.localPosition;
+                    _skiPointerDownAt = DateTime.now();
+                    final cam = _flutterMapController.camera;
+                    final ll = cam.screenOffsetToLatLng(event.localPosition);
+                    final hit = hitTestSkiFeature(
+                      index: _skiResortIndex,
+                      camera: cam,
+                      tapLatLng: ll,
+                    );
+                    if (hit != null) {
+                      setState(() => _highlightedSkiHit = hit);
+                    }
+                  },
+                  onPointerMove: (event) {
+                    final start = _skiPointerDownPos;
+                    if (!_skiSheetOpen &&
+                        _highlightedSkiHit != null &&
+                        start != null &&
+                        (event.localPosition - start).distance > 10.0) {
+                      setState(() => _highlightedSkiHit = null);
+                    }
+                  },
+                  onPointerUp: (event) {
+                    final hit = _highlightedSkiHit;
+                    final start = _skiPointerDownPos;
+                    final downAt = _skiPointerDownAt;
+                    _skiPointerDownPos = null;
+                    _skiPointerDownAt = null;
+                    if (hit == null || _skiSheetOpen) return;
+                    final moved =
+                        start == null ? 999.0 : (event.localPosition - start).distance;
+                    final heldMs = downAt == null
+                        ? 999
+                        : DateTime.now().difference(downAt).inMilliseconds;
+                    if (moved <= 10.0 && heldMs < 380) {
+                      if (_inspectedSavedPointName != null) {
+                        setState(() => _inspectedSavedPointName = null);
+                      }
+                      snowState.clearInspectedPoint();
+                      _openSkiFeatureSheet(scope, hit);
+                    } else {
+                      _skiHighlightReleaseTimer?.cancel();
+                      _skiHighlightReleaseTimer = Timer(
+                        const Duration(milliseconds: 120),
+                        () {
+                          if (mounted && !_skiSheetOpen) {
+                            setState(() => _highlightedSkiHit = null);
+                          }
+                        },
+                      );
+                    }
+                  },
+                  onPointerCancel: (_) {
+                    _skiPointerDownPos = null;
+                    _skiPointerDownAt = null;
+                    if (!_skiSheetOpen && _highlightedSkiHit != null) {
+                      setState(() => _highlightedSkiHit = null);
+                    }
+                  },
+                  child: FlutterMap(
                 mapController: _flutterMapController,
                 options: MapOptions(
                   initialCenter: const LatLng(
@@ -590,11 +747,24 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           _offlineGridController
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
-                      : (_, _) {
+                      : (_, latLng) {
                           if (_inspectedSavedPointName != null) {
                             setState(() => _inspectedSavedPointName = null);
                           }
                           snowState.clearInspectedPoint();
+                          if (!_skiSheetOpen &&
+                              mapState.skiResortsLayer.isVisible &&
+                              !_skiResortIndex.isEmpty) {
+                            final hit = _highlightedSkiHit ??
+                                hitTestSkiFeature(
+                                  index: _skiResortIndex,
+                                  camera: _flutterMapController.camera,
+                                  tapLatLng: latLng,
+                                );
+                            if (hit != null) {
+                              _openSkiFeatureSheet(scope, hit);
+                            }
+                          }
                         },
                   onLongPress: !_isDownloadMode
                       ? (_, latLng) {
@@ -605,7 +775,15 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               _inspectedSavedPointName = null;
                             });
                           }
-                          _cameraAnimator.animateTo(latLng);
+                          final camera = _flutterMapController.camera;
+                          final ptScreen = camera.latLngToScreenOffset(latLng);
+                          final targetCenter = camera.screenOffsetToLatLng(
+                            Offset(
+                              ptScreen.dx,
+                              ptScreen.dy - camera.nonRotatedSize.height * 0.25,
+                            ),
+                          );
+                          _cameraAnimator.animateTo(targetCenter);
                           snowState.inspectPoint(
                             lat: latLng.latitude,
                             lng: latLng.longitude,
@@ -721,14 +899,19 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
                   ),
+                  SkiResortVectorLayer(
+                    visible: !_isDownloadMode &&
+                        mapState.skiResortsLayer.isVisible,
+                    opacity: mapState.skiResortsLayer.opacity,
+                    index: _skiResortIndex,
+                    highlightedHit: _highlightedSkiHit,
+                  ),
                   if (!_isDownloadMode && visibleTracks.isNotEmpty)
                     PolylineLayer(
                       polylines: <Polyline>[
                         for (final track in visibleTracks)
                           Polyline(
-                            points: track.points
-                                .map((p) => LatLng(p.lat, p.lng))
-                                .toList(growable: false),
+                            points: _latLngsForTrack(track.id, track.points),
                             color: track.isActivity
                                 ? AppColors.deepMidnightBlue
                                 : AppColors.electricCobalt,
@@ -812,7 +995,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                     )
                                 : null,
                             onOpenRiskEvaluation: inspectedSnow != null
-                                ? () => RiskEvaluationDialog.show(
+                                ? () => RiskEvaluationPage.push(
                                       context,
                                       estimate: inspectedSnow,
                                     )
@@ -835,8 +1018,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         ),
                       ],
                     ),
-                ],
-              ),
+                  ],
+                ),
+                ),
               ),
               SafeArea(
                 maintainBottomViewPadding: true,
@@ -866,59 +1050,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               ),
                             ),
                           Align(
-                            key: const ValueKey<String>('map_controls_slot'),
-                            alignment: Alignment.topRight,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 68),
-                              child: IgnorePointer(
-                                ignoring: searchActive,
-                                child: AnimatedOpacity(
-                                  opacity: searchActive ? 0.0 : 1.0,
-                                  duration: const Duration(milliseconds: 240),
-                                  curve: AppAnimations.appleCurve,
-                                  child: AnimatedScale(
-                                    scale: searchActive ? 0.88 : 1.0,
-                                    duration: const Duration(milliseconds: 240),
-                                    curve: AppAnimations.appleCurve,
-                                    child: RepaintBoundary(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: <Widget>[
-                                          if (!mapState.northLocked) ...<Widget>[
-                                            MapControlButton(
-                                              icon: Icons.navigation_rounded,
-                                              isActive: _compassFollow,
-                                              blurEnabled: !searchActive,
-                                              onTap: () =>
-                                                  _toggleCompassFollow(context),
-                                            ),
-                                            const SizedBox(height: 10),
-                                          ],
-                                          MapControlButton(
-                                            icon: Icons.my_location_rounded,
-                                            isActive: _followUser,
-                                            blurEnabled: !searchActive,
-                                            onTap: () =>
-                                                _toggleFollowGps(context),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          MapControlButton(
-                                            icon: Icons.download_rounded,
-                                            isActive: _isDownloadMode,
-                                            blurEnabled: !searchActive,
-                                            onTap: _toggleDownloadMode,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Align(
                             key: const ValueKey<String>('map_search_bar_slot'),
-                            alignment: Alignment.topCenter,
+                            alignment: Alignment.topRight,
                             child: MapSearchBar(
                               localTracks: scope.trackController.tracks,
                               isActive: searchActive,
@@ -926,12 +1059,14 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               onPlaceSelected: _flyToPlace,
                             ),
                           ),
-                          if (!searchActive && !_isDownloadMode)
+                          if (!_isDownloadMode)
                             Align(
                               alignment: Alignment.bottomLeft,
                               child: IgnorePointer(
                                 child: Text(
-                                  IgnConfig.attribution,
+                                  mapState.skiResortsLayer.isVisible
+                                      ? '${IgnConfig.attribution} · © OpenStreetMap'
+                                      : IgnConfig.attribution,
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w500,
@@ -940,6 +1075,40 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                 ),
                               ),
                             ),
+                          Align(
+                            key: const ValueKey<String>('map_controls_slot'),
+                            alignment: Alignment.topRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 68),
+                              child: RepaintBoundary(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    if (!mapState.northLocked) ...<Widget>[
+                                      MapControlButton(
+                                        icon: Icons.navigation_rounded,
+                                        isActive: _compassFollow,
+                                        onTap: () =>
+                                            _toggleCompassFollow(context),
+                                      ),
+                                      const SizedBox(height: 10),
+                                    ],
+                                    MapControlButton(
+                                      icon: Icons.my_location_rounded,
+                                      isActive: _followUser,
+                                      onTap: () => _toggleFollowGps(context),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    MapControlButton(
+                                      icon: Icons.download_rounded,
+                                      isActive: _isDownloadMode,
+                                      onTap: _toggleDownloadMode,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                           Align(
                             alignment: Alignment.bottomCenter,
                             child: IgnorePointer(
@@ -970,6 +1139,35 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               ),
                             ),
                           ),
+                          if (mapState.skiResortsLayer.isVisible &&
+                              _skiResortsLoading)
+                            Align(
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Builder(
+                                  builder: (ctx) {
+                                    final dark = Theme.of(ctx).brightness ==
+                                        Brightness.dark;
+                                    return Container(
+                                      width: 40,
+                                      height: 40,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: dark
+                                            ? AppColors.darkPillIdle
+                                            : AppColors.pillIdleLight,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: CimeLoader(
+                                        size: 20,
+                                        color: AppColors.primaryText(dark),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
                         ],
                       );
                     },
@@ -1162,4 +1360,18 @@ final class _AnimatedMapLayerState extends State<_AnimatedMapLayer> {
       child: widget.child,
     );
   }
+}
+
+final class _CachedTrackPoints {
+  const _CachedTrackPoints({
+    required this.length,
+    required this.lastLat,
+    required this.lastLng,
+    required this.latLngs,
+  });
+
+  final int length;
+  final double? lastLat;
+  final double? lastLng;
+  final List<LatLng> latLngs;
 }

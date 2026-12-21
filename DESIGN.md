@@ -12,6 +12,7 @@ Les modèles de langage ont tendance à trop en faire. Tu dois impérativement r
 * **Pas de bordures inutiles :** N'ajoute pas de contours (`Border.all`) autour des cartes ou des conteneurs, sauf pour les boutons secondaires fantômes ou les champs de recherche subtils.
 * **Texte ultra-concis :** Les labels d'action font 1 à 2 mots maximum (ex: `"ADD"`, `"SEND"`, `"CONVERT"`). Pas de phrases complètes dans les cartes.
 * **Espace négatif :** Privilégie des marges généreuses (`20px` à `24px` sur les bords de l'écran) et des espacements aérés entre les blocs.
+* **Jamais de texte coloré :** Tout texte doit rester neutre (noir, blanc ou gris selon le thème clair/sombre). Interdiction formelle d'utiliser du texte coloré, sauf demande explicite de l'utilisateur.
 
 ---
 

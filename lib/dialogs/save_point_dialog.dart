@@ -241,8 +241,8 @@ final class _SavePointDialogState extends State<SavePointDialog> {
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                     color: v.isHardError
-                        ? AppColors.dangerRed
-                        : AppColors.neutralGray,
+                        ? AppColors.primaryText(isDark)
+                        : AppColors.secondaryText(isDark),
                   ),
                 ),
               ],

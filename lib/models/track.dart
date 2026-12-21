@@ -17,6 +17,7 @@ final class Track {
     this.isPoint = false,
     this.duration,
     this.maxSpeedKmh,
+    this.folderName,
   });
 
   final String id;
@@ -32,6 +33,7 @@ final class Track {
   final bool isPoint;
   final Duration? duration;
   final double? maxSpeedKmh;
+  final String? folderName;
 
   Track copyWith({
     String? name,
@@ -45,6 +47,8 @@ final class Track {
     bool? isPoint,
     Duration? duration,
     double? maxSpeedKmh,
+    String? folderName,
+    bool clearFolder = false,
   }) {
     return Track(
       id: id,
@@ -60,6 +64,7 @@ final class Track {
       isPoint: isPoint ?? this.isPoint,
       duration: duration ?? this.duration,
       maxSpeedKmh: maxSpeedKmh ?? this.maxSpeedKmh,
+      folderName: clearFolder ? null : (folderName ?? this.folderName),
     );
   }
 }

@@ -1,0 +1,1 @@
+flutter run -d 3C051FDJH005YX --dart-define-from-file=.env

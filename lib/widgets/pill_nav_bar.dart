@@ -33,8 +33,8 @@ final class PillNavBar extends StatefulWidget {
 }
 
 final class _PillNavBarState extends State<PillNavBar> {
-  static const Curve _springCurve = AppAnimations.appleCurve;
-  static const Duration _duration = Duration(milliseconds: 340);
+  static const Curve _springCurve = AppAnimations.expressiveSpringCurve;
+  static const Duration _duration = AppAnimations.expressiveDefaultDuration;
 
   final GlobalKey _pillKey = GlobalKey();
   bool _isScrubbing = false;
@@ -223,13 +223,13 @@ final class _PillNavBarState extends State<PillNavBar> {
                             bottom: _isScrubbing ? -6.0 : pad,
                             width: pillWidth,
                             child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              curve: _springCurve,
+                              duration: AppAnimations.expressiveFastDuration,
+                              curve: Curves.easeOutCubic,
                               decoration: DeepBlueRelief.decoration(
                                 borderRadius: BorderRadius.circular(
-                                  AppDimensions.pillRadius,
+                                  _isScrubbing ? 18.0 : (itemHeight * 0.5),
                                 ),
-                                withShadow: _isScrubbing,
+                                withShadow: false,
                                 isDark: isDark,
                               ),
                             ),
@@ -318,9 +318,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
     final showLabel = widget.isSelected && !widget.isCompact;
     final fgColor = widget.isSelected
         ? AppColors.pureWhite
-        : (isDark
-            ? AppColors.snowWhite.withAlpha(0xB8)
-            : AppColors.inkBlack.withAlpha(0xB3));
+        : AppColors.primaryText(isDark);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -345,7 +343,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 AnimatedScale(
-                  scale: widget.isSelected ? 1.05 : 0.95,
+                  scale: widget.isSelected ? 1.12 : 0.94,
                   duration: widget.duration,
                   curve: widget.curve,
                   child: Icon(
@@ -365,8 +363,8 @@ final class _PillNavItemState extends State<_PillNavItem> {
                         softWrap: false,
                         style: const TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.1,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
                           color: AppColors.pureWhite,
                         ),
                       ),

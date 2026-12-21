@@ -19,6 +19,7 @@ final class CimeGroupedColumn extends StatefulWidget {
     this.outerRadius = 24.0,
     this.innerRadius = 6.0,
     this.itemPadding = const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+    this.tileColor,
   });
 
   final List<Widget> children;
@@ -26,6 +27,7 @@ final class CimeGroupedColumn extends StatefulWidget {
   final double outerRadius;
   final double innerRadius;
   final EdgeInsetsGeometry itemPadding;
+  final Color? tileColor;
 
   @override
   State<CimeGroupedColumn> createState() => _CimeGroupedColumnState();
@@ -75,6 +77,7 @@ final class _CimeGroupedColumnState extends State<CimeGroupedColumn> {
       outerRadius: widget.outerRadius,
       innerRadius: widget.innerRadius,
       isDark: isDark,
+      tileColor: widget.tileColor,
       paletteVersion: AppColors.paletteVersion,
       noiseShader: _noiseShader,
       child: Column(
@@ -105,6 +108,7 @@ final class _GroupedSurfaceBox extends SingleChildRenderObjectWidget {
     required this.outerRadius,
     required this.innerRadius,
     required this.isDark,
+    required this.tileColor,
     required this.paletteVersion,
     required this.noiseShader,
     required super.child,
@@ -114,6 +118,7 @@ final class _GroupedSurfaceBox extends SingleChildRenderObjectWidget {
   final double outerRadius;
   final double innerRadius;
   final bool isDark;
+  final Color? tileColor;
   final int paletteVersion;
   final ui.ImageShader? noiseShader;
 
@@ -124,6 +129,7 @@ final class _GroupedSurfaceBox extends SingleChildRenderObjectWidget {
       outerRadius: outerRadius,
       innerRadius: innerRadius,
       isDark: isDark,
+      tileColor: tileColor,
       paletteVersion: paletteVersion,
       noiseShader: noiseShader,
     );
@@ -139,6 +145,7 @@ final class _GroupedSurfaceBox extends SingleChildRenderObjectWidget {
       ..outerRadius = outerRadius
       ..innerRadius = innerRadius
       ..isDark = isDark
+      ..tileColor = tileColor
       ..paletteVersion = paletteVersion
       ..noiseShader = noiseShader;
   }
@@ -150,12 +157,14 @@ final class _RenderGroupedSurfaceBox extends RenderProxyBox {
     required double outerRadius,
     required double innerRadius,
     required bool isDark,
+    required Color? tileColor,
     required int paletteVersion,
     required ui.ImageShader? noiseShader,
   })  : _tileCount = tileCount,
         _outerRadius = outerRadius,
         _innerRadius = innerRadius,
         _isDark = isDark,
+        _tileColor = tileColor,
         _paletteVersion = paletteVersion,
         _noiseShader = noiseShader;
 
@@ -184,6 +193,13 @@ final class _RenderGroupedSurfaceBox extends RenderProxyBox {
   set isDark(bool value) {
     if (_isDark == value) return;
     _isDark = value;
+    markNeedsPaint();
+  }
+
+  Color? _tileColor;
+  set tileColor(Color? value) {
+    if (_tileColor == value) return;
+    _tileColor = value;
     markNeedsPaint();
   }
 
@@ -243,116 +259,11 @@ final class _RenderGroupedSurfaceBox extends RenderProxyBox {
     }
 
     final canvas = context.canvas;
-    final groupRect = offset & size;
 
-    // 1. Ombre ambiante douce sous l'ensemble du groupe
-    final shadowPaint = Paint()
-      ..color = _isDark
-          ? Colors.black.withAlpha(0x3C)
-          : AppColors.deepMidnightBlue.withAlpha(0x12)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
-    canvas.drawPath(combinedPath.shift(const Offset(0, 3)), shadowPaint);
-
-    // 2. Fond continu, reflet bleu glacier, volume et grain sur tout le groupe
-    canvas.save();
-    canvas.clipPath(combinedPath);
-
+    // Design 100 % flat : fond uni sans ombre, sans reflet, sans dégradé et sans grain.
     final basePaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: _isDark
-            ? <Color>[AppColors.darkSurfaceTop, AppColors.darkSurface]
-            : <Color>[
-                AppColors.pillIdleLight,
-                AppColors.surfaceElevatedLightMid,
-              ],
-      ).createShader(groupRect);
-    canvas.drawRect(groupRect, basePaint);
-
-    final sheenPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-        stops: const <double>[0.0, 0.5, 1.0],
-        colors: _isDark
-            ? <Color>[
-                AppColors.darkAccentBlue.withAlpha(0x36),
-                AppColors.darkAccentHighlight.withAlpha(0x14),
-                AppColors.darkAccentHighlight.withAlpha(0x03),
-              ]
-            : <Color>[
-                AppColors.glacierBlue.withAlpha(0x22),
-                AppColors.glacierBlue.withAlpha(0x10),
-                AppColors.glacierBlue.withAlpha(0x04),
-              ],
-      ).createShader(groupRect);
-    canvas.drawRect(groupRect, sheenPaint);
-
-    final volumePaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const <double>[0.0, 0.36, 0.72, 1.0],
-        colors: _isDark
-            ? <Color>[
-                AppColors.pureWhite.withAlpha(0x12),
-                AppColors.pureWhite.withAlpha(0x00),
-                Colors.black.withAlpha(0x00),
-                Colors.black.withAlpha(0x1E),
-              ]
-            : <Color>[
-                AppColors.pureWhite.withAlpha(0x28),
-                AppColors.pureWhite.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x12),
-              ],
-      ).createShader(groupRect);
-    canvas.drawRect(groupRect, volumePaint);
-
-    final activeShader = _noiseShader;
-    if (activeShader != null) {
-      final noisePaint = Paint()
-        ..shader = activeShader
-        ..color = _isDark
-            ? AppColors.darkAccentMist.withAlpha(0x08)
-            : AppColors.electricCobalt.withAlpha(0x0A)
-        ..blendMode = BlendMode.srcOver;
-      canvas.drawRect(groupRect, noisePaint);
-    }
-
-    canvas.restore();
-
-    // 3. Fin contour + biseau lumineux sur chaque carte
-    final borderPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..color = _isDark
-          ? AppColors.pureWhite.withAlpha(0x14)
-          : AppColors.deepMidnightBlue.withAlpha(0x14);
-    final bevelPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const <double>[0.0, 0.48, 1.0],
-        colors: _isDark
-            ? <Color>[
-                AppColors.pureWhite.withAlpha(0x20),
-                AppColors.pureWhite.withAlpha(0x00),
-                Colors.black.withAlpha(0x28),
-              ]
-            : <Color>[
-                AppColors.pureWhite.withAlpha(0xAA),
-                AppColors.pureWhite.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x14),
-              ],
-      ).createShader(groupRect);
-    for (final rrect in tileRRects) {
-      canvas.drawRRect(rrect.deflate(0.4), borderPaint);
-      canvas.drawRRect(rrect.deflate(1.0), bevelPaint);
-    }
+      ..color = _tileColor ?? (_isDark ? AppColors.darkSurface : AppColors.pureWhite);
+    canvas.drawPath(combinedPath, basePaint);
 
     super.paint(context, offset);
   }

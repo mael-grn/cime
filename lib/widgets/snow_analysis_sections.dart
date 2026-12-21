@@ -192,10 +192,10 @@ final class _TimelineEventRow extends StatelessWidget {
                 ),
                 const SizedBox(height: _gap),
 
-                // 2. Illustration sans arrière-plan (coins internes 6 px)
+                // 2. Illustration full rounded (style Material 3 Expressive)
                 SnowTimelineIllustration(
                   event: event,
-                  borderRadius: BorderRadius.circular(_innerR),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 const SizedBox(height: _gap),
 

@@ -18,7 +18,7 @@ final class MapControlButton extends StatelessWidget {
   final bool isActive;
   final bool blurEnabled;
 
-  static const double _size = 42.0;
+  static const double _size = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +28,7 @@ final class MapControlButton extends StatelessWidget {
       isActive: isActive,
       pressedScale: 0.91,
       onTap: onTap,
-      builder: (context, fgColor) => Icon(icon, color: fgColor, size: 19),
+      builder: (context, fgColor) => Icon(icon, color: fgColor, size: 23),
     );
   }
 }

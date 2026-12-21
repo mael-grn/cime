@@ -144,8 +144,7 @@ abstract final class AppColors {
   static Color interactiveBlue(bool isDark) =>
       isDark ? darkAccentBlue : electricCobalt;
 
-  static Color accentText(bool isDark) =>
-      isDark ? darkAccentMist : electricCobalt;
+  static Color accentText(bool isDark) => primaryText(isDark);
 
   static LinearGradient get frostedMeshGradient => LinearGradient(
         begin: Alignment.topCenter,

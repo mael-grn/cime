@@ -44,9 +44,9 @@ final class CimeSegmentedControl<T> extends StatefulWidget {
 
 final class _CimeSegmentedControlState<T>
     extends State<CimeSegmentedControl<T>> {
-  static const Duration _settleDuration = Duration(milliseconds: 280);
+  static const Duration _settleDuration = AppAnimations.expressiveDefaultDuration;
   static const Duration _scrubTrackDuration = Duration(milliseconds: 55);
-  static const Curve _curve = AppAnimations.appleCurve;
+  static const Curve _curve = AppAnimations.expressiveSpringCurve;
   static const double _trackPad = 4.0;
 
   bool _isScrubbing = false;
@@ -170,27 +170,30 @@ final class _CimeSegmentedControlState<T>
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: isDark
-                          ? AppColors.darkDivider
-                          : AppColors.inkBlack.withAlpha(0x14),
+                          ? AppColors.darkPillIdle
+                          : AppColors.pillIdleLight,
                       borderRadius: radius,
                     ),
                   ),
                 ),
-                // 2. Curseur pilule en relief : grossit et déborde au maintien
+                // 2. Curseur pilule M3 Expressive : rebondit avec ressort et
+                //    se morphose en squircle lors du glissement
                 AnimatedPositioned(
                   duration:
                       _isScrubbing ? _scrubTrackDuration : _settleDuration,
                   curve: _isScrubbing ? Curves.easeOut : _curve,
                   left: pillLeft,
-                  top: _isScrubbing ? -8.0 : _trackPad,
-                  bottom: _isScrubbing ? -8.0 : _trackPad,
+                  top: _isScrubbing ? -6.0 : _trackPad,
+                  bottom: _isScrubbing ? -6.0 : _trackPad,
                   width: pillWidth,
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 220),
-                    curve: _curve,
+                    duration: AppAnimations.expressiveFastDuration,
+                    curve: Curves.easeOutCubic,
                     decoration: DeepBlueRelief.decoration(
-                      borderRadius: radius,
-                      withShadow: _isScrubbing,
+                      borderRadius: BorderRadius.circular(
+                        _isScrubbing ? 14.0 : (widget.height * 0.5),
+                      ),
+                      withShadow: false,
                       isDark: isDark,
                     ),
                   ),

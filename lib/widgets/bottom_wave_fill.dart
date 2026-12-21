@@ -130,8 +130,7 @@ final class _BottomSoftFillPainter extends CustomPainter {
           );
 
     // 1. Remplissage progressif avec bord supérieur fondu et relief présent dès la 1ère frame
-    final fillPaint = Paint()
-      ..shader = DeepBlueRelief.gradientFor(isDark).createShader(rect);
+    final fillPaint = Paint()..color = DeepBlueRelief.colorFor(isDark);
     if (featherSigma > 0.35) {
       fillPaint.maskFilter = ui.MaskFilter.blur(
         ui.BlurStyle.normal,
@@ -154,29 +153,6 @@ final class _BottomSoftFillPainter extends CustomPainter {
       );
       canvas.restore();
     }
-
-    // 3. Biseau lumineux intérieur progressif (zéro saut à la fin)
-    final bevelAlpha = progress.clamp(0.0, 1.0);
-    final rrect = RRect.fromRectAndRadius(
-      rect.deflate(0.6),
-      Radius.circular(size.height * 0.5),
-    );
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const <double>[0.0, 0.48, 1.0],
-          colors: <Color>[
-            AppColors.pureWhite.withAlpha((0x3C * bevelAlpha).round()),
-            AppColors.pureWhite.withAlpha(0x00),
-            Colors.black.withAlpha((0x2C * bevelAlpha).round()),
-          ],
-        ).createShader(rect),
-    );
   }
 
   @override

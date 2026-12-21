@@ -1,16 +1,17 @@
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/animated_typing_text_field.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/deep_blue_relief.dart';
-import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Champ de saisie global Cîme (full rounded) :
-/// - Reste à sa place dans le formulaire au repos
-/// - Au tap, l'input se déplace directement au-dessus du clavier en version agrandie
-///   avec un ease-out exponentiel GPU pur (`Curves.easeOutExpo`), puis revient à sa place.
+/// Champ de saisie global Cîme (100 % flat + Material 3 Expressive) :
+/// - Reste à sa place dans le formulaire au repos (pilule `56 px`)
+/// - Au tap, l'input se déplace directement au-dessus du clavier en version
+///   agrandie (`64 px`), garde exactement la même couleur de fond et morphose
+///   son `borderRadius` (pilule → squircle) avec ressort M3 Expressive.
 final class CimeAnimatedInput extends StatefulWidget {
   const CimeAnimatedInput({
     super.key,
@@ -36,13 +37,14 @@ final class CimeAnimatedInput extends StatefulWidget {
 }
 
 final class _CimeAnimatedInputState extends State<CimeAnimatedInput> {
+  static const double _idleHeight = 56.0;
+
   final GlobalKey _fieldKey = GlobalKey();
   final GlobalKey<_DirectKeyboardTransitionState> _transitionKey =
       GlobalKey<_DirectKeyboardTransitionState>();
   OverlayEntry? _overlayEntry;
   FocusNode? _overlayFocusNode;
   ScrollController? _overlayScrollController;
-  ui.ImageShader? _noiseShader;
   bool _isFocused = false;
   bool _isClosing = false;
 
@@ -50,16 +52,6 @@ final class _CimeAnimatedInputState extends State<CimeAnimatedInput> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onTextChanged);
-    final cached = NoiseTextureCache.shader;
-    if (cached != null) {
-      _noiseShader = cached;
-    } else {
-      NoiseTextureCache.load().then((_) {
-        if (mounted) {
-          setState(() => _noiseShader = NoiseTextureCache.shader);
-        }
-      });
-    }
   }
 
   @override
@@ -118,7 +110,6 @@ final class _CimeAnimatedInputState extends State<CimeAnimatedInput> {
         return _FloatingKeyboardInput(
           transitionKey: _transitionKey,
           sourceRect: sourceRect,
-          noiseShader: _noiseShader,
           controller: widget.controller,
           focusNode: focusNode,
           scrollController: scrollController,
@@ -197,22 +188,15 @@ final class _CimeAnimatedInputState extends State<CimeAnimatedInput> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+    final secondaryColor = AppColors.secondaryText(isDark);
     final isNumeric = widget.keyboardType ==
         const TextInputType.numberWithOptions(decimal: true, signed: true);
     final text = widget.controller.text;
     final hasText = text.isNotEmpty;
-
-    final fillColors = isDark
-        ? <Color>[
-            AppColors.pureWhite.withAlpha(0x1B),
-            AppColors.pureWhite.withAlpha(0x15),
-            AppColors.pureWhite.withAlpha(0x0F),
-          ]
-        : <Color>[
-            AppColors.inkBlack.withAlpha(0x0E),
-            AppColors.inkBlack.withAlpha(0x13),
-            AppColors.inkBlack.withAlpha(0x19),
-          ];
+    final bgColor = isDark ? AppColors.darkPillIdle : AppColors.pillIdleLight;
+    final borderColor = widget.hasError
+        ? AppColors.dangerRed
+        : textColor.withAlpha(isDark ? 0x28 : 0x1E);
 
     return GestureDetector(
       onTap: _openOverlay,
@@ -221,39 +205,58 @@ final class _CimeAnimatedInputState extends State<CimeAnimatedInput> {
         opacity: _isFocused ? 0.0 : 1.0,
         child: Container(
           key: _fieldKey,
-          height: 48,
+          height: _idleHeight,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const <double>[0.0, 0.5, 1.0],
-              colors: fillColors,
-            ),
-            borderRadius: BorderRadius.circular(999),
+            color: bgColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor, width: 1.2),
           ),
-          child: Text(
-            hasText ? text : widget.hint,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: hasText
-                ? TextStyle(
+          child: hasText
+              ? Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      widget.hint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1.1,
+                        color: secondaryColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
+                        fontFeatures: isNumeric
+                            ? const <FontFeature>[FontFeature.tabularFigures()]
+                            : null,
+                        color: textColor,
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  widget.hint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: isNumeric
-                        ? const <FontFeature>[FontFeature.tabularFigures()]
-                        : null,
-                    color: textColor,
-                  )
-                : TextStyle(
-                    fontSize: 14,
                     fontWeight: FontWeight.w400,
-                    color: isDark
-                        ? AppColors.pureWhite.withAlpha(0x80)
-                        : AppColors.neutralGray,
+                    color: secondaryColor,
                   ),
-          ),
+                ),
         ),
       ),
     );
@@ -264,7 +267,6 @@ final class _FloatingKeyboardInput extends StatelessWidget {
   const _FloatingKeyboardInput({
     required this.transitionKey,
     required this.sourceRect,
-    required this.noiseShader,
     required this.controller,
     required this.focusNode,
     required this.scrollController,
@@ -278,7 +280,6 @@ final class _FloatingKeyboardInput extends StatelessWidget {
 
   final GlobalKey<_DirectKeyboardTransitionState> transitionKey;
   final Rect? sourceRect;
-  final ui.ImageShader? noiseShader;
   final TextEditingController controller;
   final FocusNode focusNode;
   final ScrollController scrollController;
@@ -297,20 +298,6 @@ final class _FloatingKeyboardInput extends StatelessWidget {
         isDark ? AppColors.darkAccentHighlight : AppColors.deepMidnightBlue;
     final isNumeric = keyboardType ==
         const TextInputType.numberWithOptions(decimal: true, signed: true);
-    final fillColors = isDark
-        ? <Color>[
-            AppColors.darkSurfaceElevatedTop,
-            AppColors.darkSurfaceElevatedMid,
-            AppColors.darkSurfaceElevatedBottom,
-          ]
-        : <Color>[
-            AppColors.surfaceElevatedLightTop,
-            AppColors.surfaceElevatedLightMid,
-            AppColors.surfaceElevatedLightBottom,
-          ];
-    final noiseColor = isDark
-        ? AppColors.pureWhite.withAlpha(0x1C)
-        : AppColors.deepMidnightBlue.withAlpha(0x14);
 
     final textField = AnimatedTypingTextField(
       controller: controller,
@@ -321,9 +308,9 @@ final class _FloatingKeyboardInput extends StatelessWidget {
       onSubmitted: (_) => onDismissKeyboard(),
       onChanged: onChanged,
       cursorColor: accent,
-      hintText: hint,
+      hintText: '',
       style: TextStyle(
-        fontSize: 15.5,
+        fontSize: 16,
         fontWeight: FontWeight.w500,
         fontFeatures: isNumeric
             ? const <FontFeature>[FontFeature.tabularFigures()]
@@ -331,7 +318,7 @@ final class _FloatingKeyboardInput extends StatelessWidget {
         color: textColor,
       ),
       hintStyle: TextStyle(
-        fontSize: 14.5,
+        fontSize: 15,
         fontWeight: FontWeight.w400,
         color: isDark
             ? AppColors.pureWhite.withAlpha(0x80)
@@ -345,8 +332,8 @@ final class _FloatingKeyboardInput extends StatelessWidget {
         onDismissKeyboard();
       },
       child: Container(
-        width: 38,
-        height: 38,
+        width: 40,
+        height: 40,
         alignment: Alignment.center,
         decoration: DeepBlueRelief.decoration(
           shape: BoxShape.circle,
@@ -372,9 +359,7 @@ final class _FloatingKeyboardInput extends StatelessWidget {
         _DirectKeyboardTransition(
           key: transitionKey,
           sourceRect: sourceRect,
-          fillColors: fillColors,
-          noiseShader: noiseShader,
-          noiseColor: noiseColor,
+          hint: hint,
           isDark: isDark,
           textField: textField,
           checkButton: checkButton,
@@ -385,15 +370,13 @@ final class _FloatingKeyboardInput extends StatelessWidget {
   }
 }
 
-/// Déplace et redimensionne la pilule sans jamais étirer le texte ni relayout `EditableText`,
-/// avec un vrai ease-out exponentiel (`Curves.easeOutExpo`) et une transition fluide du bouton valider.
+/// Déplace et redimensionne le champ sans étirer le texte, avec morphing
+/// spring Material 3 Expressive du `borderRadius` (pilule ↔ squircle).
 final class _DirectKeyboardTransition extends StatefulWidget {
   const _DirectKeyboardTransition({
     super.key,
     required this.sourceRect,
-    required this.fillColors,
-    required this.noiseShader,
-    required this.noiseColor,
+    required this.hint,
     required this.isDark,
     required this.textField,
     required this.checkButton,
@@ -401,9 +384,7 @@ final class _DirectKeyboardTransition extends StatefulWidget {
   });
 
   final Rect? sourceRect;
-  final List<Color> fillColors;
-  final ui.ImageShader? noiseShader;
-  final Color noiseColor;
+  final String hint;
   final bool isDark;
   final Widget textField;
   final Widget checkButton;
@@ -418,10 +399,13 @@ final class _DirectKeyboardTransitionState
     extends State<_DirectKeyboardTransition>
     with SingleTickerProviderStateMixin {
   static double _knownKeyboardHeight = 0.0;
-  static const double _targetHeight = 58.0;
+  static const double _idleRadius = 16.0;
+  static const double _focusedRadius = 28.0;
+  static const double _targetHeight = 64.0;
 
   late final AnimationController _controller;
   late final Animation<double> _progress;
+  late final Animation<double> _radiusProgress;
   late final Animation<double> _buttonProgress;
   bool _keyboardWasVisible = false;
   bool _dismissNotified = false;
@@ -431,13 +415,18 @@ final class _DirectKeyboardTransitionState
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 480),
-      reverseDuration: const Duration(milliseconds: 360),
+      duration: const Duration(milliseconds: 460),
+      reverseDuration: const Duration(milliseconds: 340),
     );
     _progress = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutExpo,
       reverseCurve: Curves.easeInExpo,
+    );
+    _radiusProgress = CurvedAnimation(
+      parent: _controller,
+      curve: AppAnimations.expressiveSpringCurve,
+      reverseCurve: Curves.easeInCubic,
     );
     _buttonProgress = CurvedAnimation(
       parent: _controller,
@@ -465,23 +454,27 @@ final class _DirectKeyboardTransitionState
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    if (bottomInset > 0) {
+    final minValidKeyboard = screenSize.height * 0.22;
+
+    if (bottomInset >= minValidKeyboard) {
       _keyboardWasVisible = true;
       if (bottomInset > _knownKeyboardHeight) {
         _knownKeyboardHeight = bottomInset;
       }
-    } else if (_keyboardWasVisible && !_dismissNotified) {
+    } else if (bottomInset == 0 && _keyboardWasVisible && !_dismissNotified) {
       _dismissNotified = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onKeyboardClosed();
       });
     }
 
-    final screenSize = MediaQuery.sizeOf(context);
     final fallbackHeight = screenSize.height * 0.34;
     final targetKeyboardHeight =
-        _knownKeyboardHeight > 0 ? _knownKeyboardHeight : fallbackHeight;
+        _knownKeyboardHeight >= minValidKeyboard
+            ? _knownKeyboardHeight
+            : fallbackHeight;
     final targetWidth = (screenSize.width - 32.0).clamp(1.0, double.infinity);
     final targetBottom = targetKeyboardHeight + 12.0;
     final targetRect = Rect.fromLTWH(
@@ -491,9 +484,15 @@ final class _DirectKeyboardTransitionState
       _targetHeight,
     );
     final startRect = widget.sourceRect ?? targetRect;
+    final idleBg =
+        widget.isDark ? AppColors.darkPillIdle : AppColors.pillIdleLight;
+    final focusedBg = widget.isDark
+        ? (Color.lerp(AppColors.darkPillIdle, AppColors.pureWhite, 0.12) ??
+            AppColors.darkPillIdle)
+        : AppColors.pureWhite;
 
     // Largeur fixe du champ texte pour éviter tout relayout d'EditableText et tout étirement.
-    final fixedFieldWidth = (targetWidth - 20.0 - 10.0 - 38.0 - 8.0)
+    final fixedFieldWidth = (targetWidth - 24.0 - 12.0 - 40.0 - 10.0)
         .clamp(80.0, double.infinity);
     final stableField = SizedBox(
       width: fixedFieldWidth,
@@ -505,8 +504,14 @@ final class _DirectKeyboardTransitionState
       child: stableField,
       builder: (context, fieldChild) {
         final t = _progress.value.clamp(0.0, 1.0);
+        final rT = _radiusProgress.value;
         final btnT = _buttonProgress.value.clamp(0.0, 1.0);
         final rect = Rect.lerp(startRect, targetRect, t) ?? targetRect;
+        final radius = (ui.lerpDouble(_idleRadius, _focusedRadius, rT) ??
+                _focusedRadius)
+            .clamp(14.0, 32.0);
+        final borderRadius = BorderRadius.circular(radius);
+        final bgColor = Color.lerp(idleBg, focusedBg, t) ?? focusedBg;
 
         return Positioned(
           left: rect.left,
@@ -517,75 +522,59 @@ final class _DirectKeyboardTransitionState
             child: Material(
               color: Colors.transparent,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: borderRadius,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const <double>[0.0, 0.5, 1.0],
-                      colors: widget.fillColors,
-                    ),
-                    borderRadius: BorderRadius.circular(999),
+                    color: bgColor,
+                    borderRadius: borderRadius,
                   ),
-                  child: CustomPaint(
-                    painter: _FloatingInputNoisePainter(
-                      shader: widget.noiseShader,
-                      color: widget.noiseColor,
-                    ),
-                    child: Stack(
-                      alignment: Alignment.centerLeft,
-                      children: <Widget>[
-                        Positioned(
-                          top: 0,
-                          left: 20,
-                          right: 20,
-                          height: 1.4,
-                          child: IgnorePointer(
-                            child: Opacity(
-                              opacity: t,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: <Color>[
-                                      AppColors.pureWhite.withAlpha(0x00),
-                                      AppColors.pureWhite.withAlpha(
-                                        widget.isDark ? 0x48 : 0xCC,
-                                      ),
-                                      AppColors.pureWhite.withAlpha(0x00),
-                                    ],
-                                  ),
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: <Widget>[
+                      Positioned(
+                        left: 18 + (4 * t),
+                        top: 0,
+                        bottom: 0,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                widget.hint,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.1,
+                                  color: AppColors.secondaryText(widget.isDark),
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 2),
+                              if (fieldChild != null) fieldChild,
+                            ],
                           ),
                         ),
+                      ),
+                      if (btnT > 0.005)
                         Positioned(
-                          left: 18 + (2 * t),
+                          right: 12,
                           top: 0,
                           bottom: 0,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: fieldChild,
-                          ),
-                        ),
-                        if (btnT > 0.005)
-                          Positioned(
-                            right: 10,
-                            top: 0,
-                            bottom: 0,
-                            child: Center(
-                              child: Opacity(
-                                opacity: btnT,
-                                child: Transform.scale(
-                                  scale: 0.6 + (0.4 * btnT),
-                                  child: widget.checkButton,
-                                ),
+                          child: Center(
+                            child: Opacity(
+                              opacity: btnT,
+                              child: Transform.scale(
+                                scale: 0.6 + (0.4 * btnT),
+                                child: widget.checkButton,
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -594,33 +583,5 @@ final class _DirectKeyboardTransitionState
         );
       },
     );
-  }
-}
-
-final class _FloatingInputNoisePainter extends CustomPainter {
-  const _FloatingInputNoisePainter({
-    required this.shader,
-    required this.color,
-  });
-
-  final ui.ImageShader? shader;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final activeShader = shader;
-    if (activeShader == null || size.isEmpty) return;
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = activeShader
-        ..color = color
-        ..blendMode = BlendMode.srcOver,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _FloatingInputNoisePainter oldDelegate) {
-    return oldDelegate.shader != shader || oldDelegate.color != color;
   }
 }

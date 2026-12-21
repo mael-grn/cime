@@ -20,16 +20,17 @@ abstract final class CimeBottomSheet {
     Rect? sourceRect,
     double sourceRadius = 28.0,
     Widget? morphOverlayChild,
+    Duration transitionDuration = const Duration(milliseconds: 560),
+    Duration reverseTransitionDuration = const Duration(milliseconds: 360),
   }) {
-    NoiseTextureCache.load();
     return Navigator.of(context, rootNavigator: true).push<T>(
       PageRouteBuilder<T>(
         opaque: false,
         barrierDismissible: barrierDismissible,
         barrierLabel: 'Fermer',
         barrierColor: Colors.transparent,
-        transitionDuration: const Duration(milliseconds: 520),
-        reverseTransitionDuration: const Duration(milliseconds: 380),
+        transitionDuration: transitionDuration,
+        reverseTransitionDuration: reverseTransitionDuration,
         pageBuilder: (dialogContext, _, _) => builder(dialogContext),
         transitionsBuilder: (dialogContext, animation, _, child) {
           return _AnimatedBottomPopup(
@@ -180,54 +181,13 @@ final class _AnimatedBottomPopupState extends State<_AnimatedBottomPopup>
       required BorderRadius radius,
       Widget? innerChild,
     }) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: isDark
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withAlpha(0x40),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                    spreadRadius: -3,
-                  ),
-                ]
-              : <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.deepMidnightBlue.withAlpha(0x18),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                    spreadRadius: -3,
-                  ),
-                  BoxShadow(
-                    color: AppColors.deepMidnightBlue.withAlpha(0x0D),
-                    blurRadius: 3,
-                    offset: const Offset(0, 1.5),
-                  ),
-                ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[
-                  surfaceTopColor,
-                  surfaceBottomColor,
-                ],
-              ),
-            ),
-            child: CustomPaint(
-              painter: _PopupVolumePainter(
-                shader: NoiseTextureCache.shader,
-                borderRadius: radius,
-                isDark: isDark,
-              ),
-              child: innerChild,
-            ),
+      return ClipRRect(
+        borderRadius: radius,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : AppColors.pureWhite,
           ),
+          child: innerChild,
         ),
       );
     }
@@ -344,17 +304,13 @@ final class _AnimatedBottomPopupState extends State<_AnimatedBottomPopup>
                 offset: Offset(0, _dragOffset),
                 child: FractionalTranslation(
                   translation: Offset(0, (1.0 - t) * 1.15),
-                  child: Transform.scale(
-                    scale: ui.lerpDouble(0.96, 1.0, t) ?? 1.0,
-                    alignment: Alignment.bottomCenter,
-                    child: Opacity(
-                      opacity: sheetOpacity,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: sheetContent,
-                        ),
+                  child: Opacity(
+                    opacity: sheetOpacity,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: sheetContent,
                       ),
                     ),
                   ),
@@ -425,89 +381,7 @@ final class _PopupVolumePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final rect = Offset.zero & size;
-
-    // 1. Reflet bleu glacier officiel venant du bas (electricCobalt -> glacierBlue)
-    final sheenPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.bottomCenter,
-        end: Alignment.topCenter,
-        stops: const <double>[0.0, 0.36, 0.78, 1.0],
-        colors: isDark
-            ? <Color>[
-                AppColors.darkAccentBlue.withAlpha(0x44),
-                AppColors.darkAccentHighlight.withAlpha(0x1A),
-                AppColors.darkAccentHighlight.withAlpha(0x00),
-                AppColors.darkAccentHighlight.withAlpha(0x00),
-              ]
-            : <Color>[
-                AppColors.electricCobalt.withAlpha(0x22),
-                AppColors.glacierBlue.withAlpha(0x18),
-                AppColors.glacierBlue.withAlpha(0x00),
-                AppColors.glacierBlue.withAlpha(0x00),
-              ],
-      ).createShader(rect);
-    canvas.drawRect(rect, sheenPaint);
-
-    // 2. Effet de volume bombé (éclat doux en haut + léger ombrage en bas)
-    final volumePaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const <double>[0.0, 0.32, 0.76, 1.0],
-        colors: isDark
-            ? <Color>[
-                AppColors.pureWhite.withAlpha(0x1A),
-                AppColors.pureWhite.withAlpha(0x00),
-                Colors.black.withAlpha(0x00),
-                Colors.black.withAlpha(0x26),
-              ]
-            : <Color>[
-                AppColors.pureWhite.withAlpha(0x66),
-                AppColors.pureWhite.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x12),
-              ],
-      ).createShader(rect);
-    canvas.drawRect(rect, volumePaint);
-
-    // 3. Grain bruité fin teinté bleu officiel (shader GPU partagé)
-    final activeShader = shader;
-    if (activeShader != null) {
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = activeShader
-          ..color = isDark
-              ? AppColors.darkAccentMist.withAlpha(0x0E)
-              : AppColors.electricCobalt.withAlpha(0x0C)
-          ..blendMode = BlendMode.srcOver,
-      );
-    }
-
-    // 4. Biseau lumineux intérieur (sans bordure bleue)
-    final rrect = borderRadius.toRRect(rect).deflate(0.6);
-    final bevelPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const <double>[0.0, 0.42, 1.0],
-        colors: isDark
-            ? <Color>[
-                AppColors.pureWhite.withAlpha(0x28),
-                AppColors.pureWhite.withAlpha(0x00),
-                Colors.black.withAlpha(0x33),
-              ]
-            : <Color>[
-                AppColors.pureWhite.withAlpha(0xEB),
-                AppColors.pureWhite.withAlpha(0x00),
-                AppColors.deepMidnightBlue.withAlpha(0x18),
-              ],
-      ).createShader(rect);
-    canvas.drawRRect(rrect, bevelPaint);
+    // Design 100 % flat : aucun reflet, dégradé, grain ni biseau.
   }
 
   @override

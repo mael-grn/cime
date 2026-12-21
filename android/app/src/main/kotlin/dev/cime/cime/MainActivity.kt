@@ -3,11 +3,17 @@ package dev.cime.cime
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import kotlin.math.sqrt
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -16,6 +22,12 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var activityChannel: MethodChannel? = null
+    private var gForceListener: SensorEventListener? = null
+    private var gForceFiltered: Double = 1.0
+    private var gForceLastUpdateMs: Long = 0L
+    private var gForceLastAmplitude: Int = 0
+    private var gForceDeadzone: Double = 1.25
+    private var gForceMax: Double = 2.5
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,11 +70,25 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(messenger, "dev.cime.cime/haptics")
             .setMethodCallHandler { call, result ->
-                if (call.method == "progressiveTick") {
-                    val ratio = (call.argument<Double>("ratio") ?: 0.5).coerceIn(0.0, 1.0)
-                    result.success(playProgressiveTick(ratio))
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "progressiveTick" -> {
+                        val ratio = (call.argument<Double>("ratio") ?: 0.5).coerceIn(0.0, 1.0)
+                        result.success(playProgressiveTick(ratio))
+                    }
+                    "speedPulse" -> {
+                        val level = (call.argument<Int>("level") ?: 1).coerceIn(1, 2)
+                        result.success(playSpeedPulse(level))
+                    }
+                    "startGForceHaptics" -> {
+                        val maxG = (call.argument<Double>("maxG") ?: 2.5).coerceIn(1.5, 5.0)
+                        val deadzoneG = (call.argument<Double>("deadzoneG") ?: 1.25).coerceIn(1.05, 1.8)
+                        result.success(startGForceHaptics(maxG, deadzoneG))
+                    }
+                    "stopGForceHaptics" -> {
+                        stopGForceHaptics()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
                 }
             }
 
@@ -75,6 +101,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopGForceHaptics()
         ActivityTrackingService.onTogglePauseListener = null
         activityChannel = null
         super.onDestroy()
@@ -199,5 +226,112 @@ class MainActivity : FlutterActivity() {
         }
 
         return false
+    }
+
+    private fun playSpeedPulse(level: Int): Boolean {
+        val vibrator = getSystemVibrator() ?: return false
+        if (!vibrator.hasVibrator()) return false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val timings: LongArray
+            val amplitudes: IntArray
+            when (level) {
+                1 -> {
+                    // Palier 1 : double pulsation franche et texturée
+                    timings = longArrayOf(0, 75, 35, 50)
+                    amplitudes = intArrayOf(0, 175, 0, 120)
+                }
+                else -> {
+                    // Palier fort : vibration beaucoup plus longue et puissante avec texture
+                    timings = longArrayOf(0, 260, 45, 220)
+                    amplitudes = intArrayOf(0, 255, 0, 235)
+                }
+            }
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(timings, amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            vibrator.vibrate(effect)
+            return true
+        }
+
+        return false
+    }
+
+    private fun startGForceHaptics(maxG: Double, deadzoneG: Double): Boolean {
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return false
+        val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return false
+        val vibrator = getSystemVibrator() ?: return false
+        if (!vibrator.hasVibrator()) return false
+
+        gForceMax = maxG
+        gForceDeadzone = deadzoneG
+        if (gForceListener != null) return true
+
+        gForceFiltered = 1.0
+        gForceLastUpdateMs = 0L
+        gForceLastAmplitude = 0
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val ax = event.values[0].toDouble()
+                val ay = event.values[1].toDouble()
+                val az = event.values[2].toDouble()
+                val rawG = sqrt(ax * ax + ay * ay + az * az) / 9.80665
+                // Filtre passe-bas (~180 ms) pour ignorer les chocs brefs et garder les vrais appuis
+                gForceFiltered = gForceFiltered * 0.82 + rawG * 0.18
+
+                val now = SystemClock.elapsedRealtime()
+                if (now - gForceLastUpdateMs < 90L) return
+
+                if (gForceFiltered <= gForceDeadzone) {
+                    if (gForceLastAmplitude != 0) {
+                        gForceLastAmplitude = 0
+                        gForceLastUpdateMs = now
+                        vibrator.cancel()
+                    }
+                    return
+                }
+
+                val span = (gForceMax - gForceDeadzone).coerceAtLeast(0.25)
+                val ratio = ((gForceFiltered - gForceDeadzone) / span).coerceIn(0.0, 1.0)
+                val targetAmp = (28 + (ratio * 227).toInt()).coerceIn(28, 255)
+
+                // Ne réémet que si l'amplitude varie sensiblement -> vraie vibration continue sans à-coups
+                if (gForceLastAmplitude != 0 && kotlin.math.abs(targetAmp - gForceLastAmplitude) < 14) {
+                    return
+                }
+
+                gForceLastUpdateMs = now
+                gForceLastAmplitude = targetAmp
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
+                    val effect = VibrationEffect.createWaveform(
+                        longArrayOf(0L, 1000L),
+                        intArrayOf(0, targetAmp),
+                        0,
+                    )
+                    vibrator.vibrate(effect)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val effect = VibrationEffect.createWaveform(longArrayOf(0L, 1000L), 0)
+                    vibrator.vibrate(effect)
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        gForceListener = listener
+        sensorManager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_GAME)
+        return true
+    }
+
+    private fun stopGForceHaptics() {
+        val listener = gForceListener ?: return
+        gForceListener = null
+        gForceLastAmplitude = 0
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        sensorManager?.unregisterListener(listener)
+        getSystemVibrator()?.cancel()
     }
 }

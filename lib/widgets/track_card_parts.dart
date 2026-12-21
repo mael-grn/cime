@@ -300,33 +300,7 @@ final class _TrackCardActionsRowState extends State<TrackCardActionsRow> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 borderRadius: pillRadius,
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: <double>[0.0, 0.48, 1.0],
-                  colors: <Color>[
-                    AppColors.dangerRedTop,
-                    AppColors.dangerRed,
-                    AppColors.dangerRedBottom,
-                  ],
-                ),
-                border: Border.all(
-                  color: AppColors.pureWhite.withAlpha(0x2A),
-                  width: 0.9,
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: AppColors.dangerShadow.withAlpha(0x2B),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                    spreadRadius: -2,
-                  ),
-                  BoxShadow(
-                    color: AppColors.dangerShadow.withAlpha(0x16),
-                    blurRadius: 2,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
+                color: AppColors.dangerRed,
               ),
               child: const Icon(
                 Icons.delete_outline_rounded,

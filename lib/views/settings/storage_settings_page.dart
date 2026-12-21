@@ -39,7 +39,9 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
     final cache = AppScope.of(context).tileCacheService;
     try {
       final stats = await cache.getStorageStats();
-      if (mounted) setState(() => _stats = stats);
+      if (mounted) {
+        setState(() => _stats = stats);
+      }
     } catch (_) {
       if (mounted) {
         setState(

@@ -6,17 +6,25 @@ import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Action sélectionnée depuis le bouton `+` de l'onglet Traces.
-enum TracksAddAction { startActivity, addPoint, importGpx }
+enum TracksAddAction { startActivity, addPoint, importGpx, createFolder }
 
 /// Popup unifiée ouverte depuis le bouton `+` de l'onglet Traces pour choisir
 /// entre lancer une activité, ajouter un point ou importer un GPX.
 final class TracksAddDialog extends StatelessWidget {
-  const TracksAddDialog({super.key});
+  const TracksAddDialog({
+    super.key,
+    this.allowCreateFolder = true,
+  });
 
-  static Future<TracksAddAction?> show(BuildContext context) {
+  final bool allowCreateFolder;
+
+  static Future<TracksAddAction?> show(
+    BuildContext context, {
+    bool allowCreateFolder = true,
+  }) {
     return CimeBottomSheet.show<TracksAddAction>(
       context,
-      builder: (_) => const TracksAddDialog(),
+      builder: (_) => TracksAddDialog(allowCreateFolder: allowCreateFolder),
     );
   }
 
@@ -92,6 +100,24 @@ final class TracksAddDialog extends StatelessWidget {
                   ],
                 ),
               ),
+              if (allowCreateFolder) ...<Widget>[
+                const SizedBox(height: 10),
+                CimePillButton(
+                  variant: CimeButtonVariant.secondary,
+                  onPressed: () {
+                    CimeHaptics.selection();
+                    Navigator.of(context).pop(TracksAddAction.createFolder);
+                  },
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.create_new_folder_outlined, size: 20),
+                      SizedBox(width: 10),
+                      Text('Créer un dossier'),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),

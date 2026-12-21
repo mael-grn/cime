@@ -1,37 +1,36 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/cime_section_card.dart';
+import 'package:cime/widgets/cime_selectable_card.dart';
 import 'package:cime/widgets/track_map_preview.dart';
-import 'package:cime/utils/cime_haptics.dart';
 
 /// Tuile de l'onglet Traces avec hauteur fixe :
 /// - Aperçu cartographique Plan IGN + tracé prenant 1/3 de la largeur à gauche
 /// - Toutes les données (titre, date, métriques / coordonnées) alignées à droite.
-final class TrackSummaryCard extends StatefulWidget {
+final class TrackSummaryCard extends StatelessWidget {
   const TrackSummaryCard({
     super.key,
     required this.track,
     required this.onTap,
+    this.isSelected = false,
+    this.onLongPress,
+    this.borderRadius,
   });
 
   final Track track;
   final VoidCallback onTap;
+  final bool isSelected;
+  final VoidCallback? onLongPress;
+  final BorderRadius? borderRadius;
 
   static const double cardHeight = 122.0;
 
   @override
-  State<TrackSummaryCard> createState() => _TrackSummaryCardState();
-}
-
-final class _TrackSummaryCardState extends State<TrackSummaryCard> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final track = widget.track;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryText = AppColors.primaryText(isDark);
     final secondaryText = AppColors.secondaryText(isDark);
@@ -41,38 +40,34 @@ final class _TrackSummaryCardState extends State<TrackSummaryCard> {
         ? GeoUtils.formatDuration(track.duration ?? Duration.zero)
         : null;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapCancel: () => setState(() => _isPressed = false),
-      onTapUp: (_) {
-        setState(() => _isPressed = false);
-        CimeHaptics.selection();
-        widget.onTap();
-      },
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedScale(
-        scale: _isPressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 140),
-        curve: AppAnimations.appleCurve,
-        child: CimeSectionCard(
+    return CimeSelectableCard(
+      isSelected: isSelected,
+      customBorderRadius: borderRadius,
+      onTap: onTap,
+      onLongPress: onLongPress ?? () {},
+      child: CimeSectionCard(
+          customBorderRadius: borderRadius,
           padding: const EdgeInsets.all(14),
           child: SizedBox(
             height: TrackSummaryCard.cardHeight - 28,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Expanded(
-                  flex: 1,
-                  child: TrackMapPreview(
-                    track: track,
-                    borderRadius: 14,
-                    aspectRatio: null,
-                    compact: true,
+                AspectRatio(
+                  aspectRatio: 1.0,
+                  child: _SelectableTrackPreview(
+                    isSelected: isSelected,
+                    child: TrackMapPreview(
+                      track: track,
+                      borderRadius: 14,
+                      aspectRatio: null,
+                      compact: true,
+                      clipCompact: false,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  flex: 1,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 2,
@@ -131,7 +126,6 @@ final class _TrackSummaryCardState extends State<TrackSummaryCard> {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -145,29 +139,15 @@ final class TrackTypeTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final neutralFg = AppColors.primaryText(isDark);
+    final neutralBg = isDark
+        ? AppColors.pureWhite.withAlpha(0x16)
+        : AppColors.iconContainerLight;
     final (String label, Color bg, Color fg) = track.isPoint
-        ? (
-            'Point',
-            isDark
-                ? AppColors.darkAccentBlue.withAlpha(0x4D)
-                : AppColors.iceMistBlue,
-            isDark ? AppColors.darkAccentMist : AppColors.deepMidnightBlue,
-          )
+        ? ('Point', neutralBg, neutralFg)
         : track.isActivity
-            ? (
-                'Activité',
-                isDark
-                    ? AppColors.darkAccentBlue.withAlpha(0x55)
-                    : AppColors.electricCobalt.withAlpha(0x1E),
-                AppColors.accentText(isDark),
-              )
-            : (
-                'Tracé',
-                isDark
-                    ? AppColors.snowWhite.withAlpha(0x26)
-                    : AppColors.deepMidnightBlue.withAlpha(0x14),
-                isDark ? AppColors.snowWhite : AppColors.deepMidnightBlue,
-              );
+            ? ('Activité', neutralBg, neutralFg)
+            : ('Tracé', neutralBg, neutralFg);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
@@ -200,8 +180,7 @@ final class _SummaryMetricsLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final metricColor =
-        isDark ? AppColors.iceMistBlue : AppColors.deepMidnightBlue;
+    final metricColor = AppColors.primaryText(isDark);
     final metricStyle = TextStyle(
       fontSize: 13.5,
       fontWeight: FontWeight.w600,
@@ -254,4 +233,96 @@ final class _SummaryMetricsLine extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Morphose la silhouette de l'aperçu cartographique sur place (sans décalage)
+/// de la forme 8 lobes vers la forme suivante M3 Expressive (6 lobes doux),
+/// avec fondu vert et apparition fluide du check centré.
+final class _SelectableTrackPreview extends StatelessWidget {
+  const _SelectableTrackPreview({
+    required this.isSelected,
+    required this.child,
+  });
+
+  final bool isSelected;
+  final Widget child;
+
+  static const Color _selectedGreen = Color(0xFF2E9E5B);
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: isSelected ? 1.0 : 0.0),
+      duration: AppAnimations.expressiveDefaultDuration,
+      curve: Curves.easeOutCubic,
+      builder: (context, t, mapChild) {
+        final clamped = t.clamp(0.0, 1.0);
+        final checkT = ((clamped - 0.15) / 0.85).clamp(0.0, 1.0);
+
+        return ClipPath(
+          clipper: _SelectedShapeClipper(morphT: clamped),
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              if (mapChild != null) mapChild,
+              if (clamped > 0.005)
+                ColoredBox(
+                  color: _selectedGreen.withAlpha((clamped * 255).round()),
+                ),
+              if (checkT > 0.005)
+                Center(
+                  child: Opacity(
+                    opacity: checkT,
+                    child: Transform.scale(
+                      scale: 0.55 + 0.45 * checkT,
+                      child: const Icon(
+                        Icons.check_rounded,
+                        size: 36,
+                        color: AppColors.pureWhite,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+final class _SelectedShapeClipper extends CustomClipper<Path> {
+  const _SelectedShapeClipper({required this.morphT});
+
+  final double morphT;
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    final baseR = size.shortestSide * 0.5;
+    const int samples = 96;
+    final path = Path();
+
+    for (int i = 0; i <= samples; i++) {
+      final theta = (i / samples) * math.pi * 2;
+      // Forme de base (8 lobes) -> forme suivante avec plus d'angles (12 lobes)
+      final rFrom = 0.905 + 0.09 * math.cos(8.0 * theta);
+      final rTo = 0.91 + 0.085 * math.cos(12.0 * theta);
+      final r = baseR * (rFrom + (rTo - rFrom) * morphT);
+      final x = center.dx + r * math.cos(theta);
+      final y = center.dy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_SelectedShapeClipper oldClipper) =>
+      oldClipper.morphT != morphT;
 }

@@ -388,6 +388,7 @@ final class _ActivityRecordingPillState extends State<ActivityRecordingPill>
                             child: CimePillButton(
                               variant: CimeButtonVariant.secondary,
                               height: pauseHeight,
+                              restBorderRadius: isPaused ? 14.0 : null,
                               showNoise: false,
                               onPressed: _togglePause,
                               child: Row(

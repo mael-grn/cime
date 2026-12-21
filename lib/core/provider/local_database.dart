@@ -7,7 +7,7 @@ final class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const String _dbName = 'cime_offline.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 9;
 
   Database? _database;
   Future<Database>? _opening;
@@ -137,6 +137,9 @@ final class LocalDatabase {
     }
     if (oldVersion < 7) {
       await _createMeteoFranceTables(db);
+    }
+    if (oldVersion < 9) {
+      await db.execute('DROP TABLE IF EXISTS ski_resort_cache');
     }
   }
 

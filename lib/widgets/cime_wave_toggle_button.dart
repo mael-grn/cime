@@ -36,119 +36,94 @@ final class CimeWaveToggleButton extends StatefulWidget {
 }
 
 final class _CimeWaveToggleButtonState extends State<CimeWaveToggleButton> {
-  static const Duration _fillDuration = Duration(milliseconds: 520);
-  static const Duration _contentDuration = Duration(milliseconds: 300);
-  static const Curve _curve = AppAnimations.appleCurve;
+  static const Duration _fillDuration = AppAnimations.expressiveDefaultDuration;
+  static const Duration _contentDuration = AppAnimations.expressiveFastDuration;
+  static const Curve _curve = AppAnimations.expressiveSpringCurve;
+
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isActive = widget.isActive;
     final disableTap = widget.ignoreTapWhenActive && isActive;
-    final pillRadius = BorderRadius.circular(AppDimensions.pillRadius);
+    final targetRadius = (_pressed || isActive) ? 14.0 : (widget.height * 0.5);
     final idleFg = AppColors.primaryText(isDark);
 
-    return CimePressable(
-      onTap: disableTap
-          ? null
-          : () {
-              CimeHaptics.selection();
-              widget.onTap();
-            },
-      child: AnimatedContainer(
-          duration: _fillDuration,
-          curve: _curve,
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            borderRadius: pillRadius,
-            boxShadow: isActive
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: AppColors.obsidianBlack.withAlpha(0x28),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                      spreadRadius: -2,
-                    ),
-                    BoxShadow(
-                      color: AppColors.obsidianBlack.withAlpha(0x14),
-                      blurRadius: 2,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : <BoxShadow>[
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withAlpha(0x45)
-                          : AppColors.deepMidnightBlue.withAlpha(0x16),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                      spreadRadius: -2,
-                    ),
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withAlpha(0x24)
-                          : AppColors.deepMidnightBlue.withAlpha(0x0C),
-                      blurRadius: 2,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-          ),
-          child: ClipRRect(
-            borderRadius: pillRadius,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: pillRadius,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const <double>[0.0, 0.5, 1.0],
-                  colors: isDark
-                      ? <Color>[
-                          AppColors.darkSurfaceElevatedTop,
-                          AppColors.darkSurfaceElevatedMid,
-                          AppColors.darkSurfaceElevatedBottom,
-                        ]
-                      : <Color>[
-                          AppColors.surfaceElevatedLightTop,
-                          AppColors.surfaceElevatedLightMid,
-                          AppColors.surfaceElevatedLightBottom,
-                        ],
-                ),
-                border: Border.all(
-                  color: isActive
-                      ? AppColors.pureWhite.withAlpha(0x26)
-                      : (isDark
-                          ? AppColors.pureWhite.withAlpha(0x24)
-                          : AppColors.deepMidnightBlue.withAlpha(0x22)),
-                  width: 0.9,
-                ),
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Positioned.fill(
-                    child: BottomWaveFill(
-                      isActive: isActive,
-                      duration: _fillDuration,
-                      curve: _curve,
-                    ),
-                  ),
-                  TweenAnimationBuilder<Color?>(
-                    tween: ColorTween(
-                      end: isActive ? AppColors.pureWhite : idleFg,
-                    ),
-                    duration: _contentDuration,
-                    curve: _curve,
-                    builder: (context, fgColor, _) {
-                      return widget.builder(context, fgColor ?? idleFg);
+    return Listener(
+      onPointerDown: disableTap ? null : (_) => setState(() => _pressed = true),
+      onPointerUp: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      onPointerCancel: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: _pressed
+            ? const Duration(milliseconds: 130)
+            : AppAnimations.expressiveDefaultDuration,
+        curve: _pressed
+            ? Curves.easeOutCubic
+            : AppAnimations.expressiveSpringCurve,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: targetRadius),
+          duration: _pressed
+              ? const Duration(milliseconds: 150)
+              : const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          builder: (context, radiusValue, _) {
+            final clampedRadius = radiusValue.clamp(10.0, widget.height * 0.5);
+            final borderRadius = BorderRadius.circular(clampedRadius);
+            return CimePressable(
+              overlayBorderRadius: borderRadius,
+              onTap: disableTap
+                  ? null
+                  : () {
+                      CimeHaptics.selection();
+                      widget.onTap();
                     },
+              child: SizedBox(
+                width: widget.width,
+                height: widget.height,
+                child: ClipRRect(
+                  borderRadius: borderRadius,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: borderRadius,
+                      color: isDark
+                          ? AppColors.darkSurface
+                          : AppColors.pureWhite,
+                    ),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: BottomWaveFill(
+                            isActive: isActive,
+                            duration: _fillDuration,
+                            curve: AppAnimations.appleCurve,
+                          ),
+                        ),
+                        TweenAnimationBuilder<Color?>(
+                          tween: ColorTween(
+                            end: isActive ? AppColors.pureWhite : idleFg,
+                          ),
+                          duration: _contentDuration,
+                          curve: AppAnimations.appleCurve,
+                          builder: (context, fgColor, _) {
+                            return widget.builder(context, fgColor ?? idleFg);
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
+      ),
     );
   }
 }

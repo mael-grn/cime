@@ -24,6 +24,12 @@ final class SettingsController extends ChangeNotifier {
   CoordinateFormat _coordinateFormat = CoordinateFormat.decimalDegrees;
   bool _hapticsEnabled = true;
   bool _autoPauseEnabled = true;
+  bool _speedHapticsEnabled = true;
+  bool _gForceHapticsEnabled = false;
+  double _gForceMaxG = 2.5;
+  int _speedHapticLowKmh = 15;
+  int _speedHapticMidKmh = 35;
+  int _speedHapticHighKmh = 55;
   LayerType _defaultBaseLayer = LayerType.planIgn;
   double _defaultSlopesOpacity = 0.55;
   bool _northLockByDefault = false;
@@ -37,6 +43,12 @@ final class SettingsController extends ChangeNotifier {
   CoordinateFormat get coordinateFormat => _coordinateFormat;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get autoPauseEnabled => _autoPauseEnabled;
+  bool get speedHapticsEnabled => _speedHapticsEnabled;
+  bool get gForceHapticsEnabled => _gForceHapticsEnabled;
+  double get gForceMaxG => _gForceMaxG;
+  int get speedHapticLowKmh => _speedHapticLowKmh;
+  int get speedHapticMidKmh => _speedHapticMidKmh;
+  int get speedHapticHighKmh => _speedHapticHighKmh;
   LayerType get defaultBaseLayer => _defaultBaseLayer;
   double get defaultSlopesOpacity => _defaultSlopesOpacity;
   bool get northLockByDefault => _northLockByDefault;
@@ -73,6 +85,19 @@ final class SettingsController extends ChangeNotifier {
       );
       _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
       _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
+      _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
+      _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
+      if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
+      _gForceMaxG =
+          (double.tryParse(map['gForceMaxG'] ?? '') ?? 2.5).clamp(1.5, 4.0);
+      _speedHapticLowKmh =
+          (int.tryParse(map['speedHapticLowKmh'] ?? '') ?? 15).clamp(5, 45);
+      _speedHapticMidKmh =
+          (int.tryParse(map['speedHapticMidKmh'] ?? '') ?? 35)
+              .clamp(_speedHapticLowKmh + 5, 75);
+      _speedHapticHighKmh =
+          (int.tryParse(map['speedHapticHighKmh'] ?? '') ?? 55)
+              .clamp(_speedHapticMidKmh + 5, 110);
       final parsedLayer = _enumByName(
         LayerType.values,
         map['defaultBaseLayer'],
@@ -142,6 +167,55 @@ final class SettingsController extends ChangeNotifier {
     if (_autoPauseEnabled == value) return;
     _autoPauseEnabled = value;
     _persist('autoPauseEnabled', value.toString());
+    notifyListeners();
+  }
+
+  void setSpeedHapticsEnabled(bool value) {
+    if (_speedHapticsEnabled == value) return;
+    _speedHapticsEnabled = value;
+    _persist('speedHapticsEnabled', value.toString());
+    if (value && _gForceHapticsEnabled) {
+      _gForceHapticsEnabled = false;
+      _persist('gForceHapticsEnabled', 'false');
+    }
+    notifyListeners();
+  }
+
+  void setGForceHapticsEnabled(bool value) {
+    if (_gForceHapticsEnabled == value) return;
+    _gForceHapticsEnabled = value;
+    _persist('gForceHapticsEnabled', value.toString());
+    if (value && _speedHapticsEnabled) {
+      _speedHapticsEnabled = false;
+      _persist('speedHapticsEnabled', 'false');
+    }
+    notifyListeners();
+  }
+
+  void setGForceMaxG(double value) {
+    final clamped = (value * 10).round() / 10.0;
+    final next = clamped.clamp(1.5, 4.0);
+    if ((next - _gForceMaxG).abs() < 0.01) return;
+    _gForceMaxG = next;
+    _persist('gForceMaxG', next.toStringAsFixed(1));
+    notifyListeners();
+  }
+
+  void setSpeedHapticThresholds({int? low, int? mid, int? high}) {
+    final nextLow = (low ?? _speedHapticLowKmh).clamp(5, 45);
+    final nextHigh = (high ?? _speedHapticHighKmh).clamp(nextLow + 5, 110);
+    final nextMid = (mid ?? _speedHapticMidKmh).clamp(nextLow, nextHigh);
+    if (nextLow == _speedHapticLowKmh &&
+        nextMid == _speedHapticMidKmh &&
+        nextHigh == _speedHapticHighKmh) {
+      return;
+    }
+    _speedHapticLowKmh = nextLow;
+    _speedHapticMidKmh = nextMid;
+    _speedHapticHighKmh = nextHigh;
+    _persist('speedHapticLowKmh', nextLow.toString());
+    _persist('speedHapticMidKmh', nextMid.toString());
+    _persist('speedHapticHighKmh', nextHigh.toString());
     notifyListeners();
   }
 

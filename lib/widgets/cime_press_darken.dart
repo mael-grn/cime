@@ -30,17 +30,21 @@ final class CimePressDarken extends StatelessWidget {
 
 /// Enveloppe tactile générique qui assombrit instantanément son enfant dès l'appui
 /// (même très bref, grâce à un maintien minimal de 70 ms) sans aucune transition.
+/// Si [overlayBorderRadius] est fourni, applique un voile léger sans `saveLayer`
+/// (évite tout flicker sur les cartes contenant des aperçus cartographiques).
 final class CimePressable extends StatefulWidget {
   const CimePressable({
     super.key,
     required this.onTap,
     required this.child,
     this.behavior = HitTestBehavior.opaque,
+    this.overlayBorderRadius,
   });
 
   final VoidCallback? onTap;
   final Widget child;
   final HitTestBehavior behavior;
+  final BorderRadius? overlayBorderRadius;
 
   @override
   State<CimePressable> createState() => _CimePressableState();
@@ -51,26 +55,36 @@ final class _CimePressableState extends State<CimePressable> {
 
   bool _pressed = false;
   DateTime? _pressedAt;
+  Offset? _downPosition;
   Timer? _releaseTimer;
 
-  void _handleDown() {
+  void _handleDown(Offset position) {
     _releaseTimer?.cancel();
+    _downPosition = position;
     _pressedAt = DateTime.now();
     if (!_pressed) {
       setState(() => _pressed = true);
     }
   }
 
-  void _handleRelease({required bool invokeTap}) {
+  void _handleMove(Offset position) {
+    final start = _downPosition;
+    if (start != null && (position - start).distance > 10.0) {
+      _downPosition = null;
+      _releaseTimer?.cancel();
+      if (_pressed) {
+        setState(() => _pressed = false);
+      }
+    }
+  }
+
+  void _handleRelease() {
+    _downPosition = null;
     final pressedAt = _pressedAt;
     final elapsed = pressedAt != null
         ? DateTime.now().difference(pressedAt)
         : _minVisiblePress;
     final remaining = _minVisiblePress - elapsed;
-
-    if (invokeTap) {
-      widget.onTap?.call();
-    }
 
     if (remaining > Duration.zero) {
       _releaseTimer?.cancel();
@@ -93,14 +107,41 @@ final class _CimePressableState extends State<CimePressable> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onTap != null;
-    return GestureDetector(
+    final activePressed = _pressed && enabled;
+    final radius = widget.overlayBorderRadius;
+
+    final Widget content = radius != null
+        ? Stack(
+            children: <Widget>[
+              widget.child,
+              if (activePressed)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0x28000000),
+                        borderRadius: radius,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          )
+        : CimePressDarken(
+            isPressed: activePressed,
+            child: widget.child,
+          );
+
+    return Listener(
       behavior: widget.behavior,
-      onTapDown: enabled ? (_) => _handleDown() : null,
-      onTapCancel: enabled ? () => _handleRelease(invokeTap: false) : null,
-      onTapUp: enabled ? (_) => _handleRelease(invokeTap: true) : null,
-      child: CimePressDarken(
-        isPressed: _pressed && enabled,
-        child: widget.child,
+      onPointerDown: enabled ? (e) => _handleDown(e.position) : null,
+      onPointerMove: enabled ? (e) => _handleMove(e.position) : null,
+      onPointerUp: enabled ? (_) => _handleRelease() : null,
+      onPointerCancel: enabled ? (_) => _handleRelease() : null,
+      child: GestureDetector(
+        behavior: widget.behavior,
+        onTap: widget.onTap,
+        child: content,
       ),
     );
   }

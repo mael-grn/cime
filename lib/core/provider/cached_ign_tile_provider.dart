@@ -100,13 +100,15 @@ final class _CachedTileImageProvider
     // 3. Réseau HTTP/2 LIFO annulable uniquement si absente localement.
     if (bytes == null) {
       try {
-        final url = IgnConfig.buildWmtsUrl(
-          layer: layer.id,
-          format: layer.format,
-          z: z,
-          x: x,
-          y: y,
-        );
+        final url = layer == LayerType.skiResorts
+            ? IgnConfig.buildOpenSnowMapUrl(z: z, x: x, y: y)
+            : IgnConfig.buildWmtsUrl(
+                layer: layer.id,
+                format: layer.format,
+                z: z,
+                x: x,
+                y: y,
+              );
         bytes = await httpClient.fetchTileBytes(
           url,
           cancelLoading: cancelLoading,

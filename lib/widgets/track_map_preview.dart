@@ -1,5 +1,6 @@
+import 'dart:math' as math;
 import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/config/ign_config.dart';
@@ -18,6 +19,8 @@ final class TrackMapPreview extends StatefulWidget {
     this.borderRadius = 20.0,
     this.aspectRatio = 1.0,
     this.compact = false,
+    this.clipCompact = true,
+    this.interactive = false,
   });
 
   final Track track;
@@ -28,6 +31,12 @@ final class TrackMapPreview extends StatefulWidget {
 
   /// Mode vignette compacte (pour les cartes de liste) : marges réduites et tracé proéminent.
   final bool compact;
+
+  /// Si `false`, laisse le parent gérer le découpage (ex. morphing de sélection).
+  final bool clipCompact;
+
+  /// Autorise le déplacement et le zoom directement dans l'aperçu.
+  final bool interactive;
 
   @override
   State<TrackMapPreview> createState() => _TrackMapPreviewState();
@@ -50,7 +59,11 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
   }
 
   MapOptions _buildMapOptions(List<LatLng> points) {
-    const interaction = InteractionOptions(flags: InteractiveFlag.none);
+    final interaction = InteractionOptions(
+      flags: widget.interactive
+          ? (InteractiveFlag.all & ~InteractiveFlag.rotate)
+          : InteractiveFlag.none,
+    );
 
     if (points.length >= 2) {
       final bounds = LatLngBounds.fromPoints(points);
@@ -97,14 +110,10 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
         .toList(growable: false);
     final provider = _tileProvider;
 
-    final content = RepaintBoundary(
-      child: IgnorePointer(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(widget.borderRadius),
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: AppColors.iceMistBlue),
-            child: Stack(
-              children: <Widget>[
+    final mapBody = DecoratedBox(
+      decoration: BoxDecoration(color: AppColors.iceMistBlue),
+      child: Stack(
+        children: <Widget>[
                 if (provider != null)
                   FlutterMap(
                     options: _buildMapOptions(points),
@@ -170,41 +179,85 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
                     ],
                   ),
                 // Attribution obligatoire IGN Géoplateforme
-                Positioned(
-                  right: widget.compact ? 5 : 8,
-                  bottom: widget.compact ? 5 : 8,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: widget.compact ? 5 : 7,
-                      vertical: widget.compact ? 2 : 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.snowWhite.withAlpha(215),
-                      borderRadius: BorderRadius.circular(
-                        widget.compact ? 6 : 8,
+                if (!widget.compact)
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
                       ),
-                    ),
-                    child: Text(
-                      '© IGN',
-                      style: TextStyle(
-                        fontSize: widget.compact ? 7.5 : 9,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.deepMidnightBlue,
+                      decoration: BoxDecoration(
+                        color: AppColors.snowWhite.withAlpha(215),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        '© IGN',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.inkBlack,
+                        ),
                       ),
                     ),
                   ),
-                ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
+          );
+
+    final inner = RepaintBoundary(child: mapBody);
+    final clipped = widget.compact
+        ? (widget.clipCompact
+            ? ClipPath(
+                clipper: _M3ExpressiveMapClipper(),
+                child: inner,
+              )
+            : inner)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(widget.borderRadius),
+            clipBehavior: Clip.antiAliasWithSaveLayer,
+            child: inner,
+          );
+
+    final content = widget.interactive ? clipped : IgnorePointer(child: clipped);
 
     final ratio = widget.aspectRatio;
     if (ratio == null) return content;
     return AspectRatio(aspectRatio: ratio, child: content);
   }
+}
+
+/// Silhouette organique Material 3 Expressive (cookie/trèfle doux) pour les
+/// aperçus cartographiques IGN de la liste du Carnet.
+final class _M3ExpressiveMapClipper extends CustomClipper<Path> {
+  const _M3ExpressiveMapClipper();
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    final baseR = size.shortestSide * 0.5;
+    const int samples = 96;
+    final path = Path();
+
+    for (int i = 0; i <= samples; i++) {
+      final theta = (i / samples) * math.pi * 2;
+      // Forme cookie/nuage M3 Expressive pure (rayon max 0.995 : jamais coupée par le cadre)
+      final r = baseR * (0.905 + 0.09 * math.cos(8.0 * theta));
+      final x = center.dx + r * math.cos(theta);
+      final y = center.dy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_M3ExpressiveMapClipper oldClipper) => true;
 }
 
 final class _TrackDot extends StatelessWidget {

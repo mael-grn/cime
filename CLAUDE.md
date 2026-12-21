@@ -90,4 +90,9 @@ Le code source dans `lib/` et les tests dans `test/` doivent respecter scrupuleu
   - L'interface sur la carte doit privilégier le contraste élevé, des zones tactiles larges (utilisables avec des gants ou par faible luminosité) et une gestion propre des gestes (rotation, verrouillage nord, centrage GPS).
 - **Clause de Sécurité** :
   - Les cartes de pentes et traces hivernales sont des aides à la décision, jamais une garantie de sécurité. L'application doit inclure un avertissement explicite rappelant la nécessité de consulter le BERA, de disposer du matériel de sécurité adapté (DVA, pelle, sonde) et d'évaluer les conditions sur le terrain.
+
+---
+
+## 5. Règles UI Strictes
+- **Jamais de texte coloré** : Tout texte doit rester neutre (noir/blanc/gris selon le thème clair/sombre). **Interdiction absolue d'utiliser du texte coloré**, sauf demande explicite de l'utilisateur.
 ```

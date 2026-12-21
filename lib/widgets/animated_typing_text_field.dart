@@ -13,6 +13,7 @@ final class AnimatedTypingTextField extends StatefulWidget {
     required this.hintText,
     required this.hintStyle,
     this.showCursor,
+    this.autofocus = false,
     this.keyboardType,
     this.textInputAction,
     this.onTap,
@@ -29,6 +30,7 @@ final class AnimatedTypingTextField extends StatefulWidget {
   final String hintText;
   final TextStyle hintStyle;
   final bool? showCursor;
+  final bool autofocus;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final VoidCallback? onTap;
@@ -277,6 +279,7 @@ final class _AnimatedTypingTextFieldState extends State<AnimatedTypingTextField>
               focusNode: widget.focusNode,
               scrollController: _scrollController,
               showCursor: widget.showCursor,
+              autofocus: widget.autofocus,
               keyboardType: widget.keyboardType,
               textInputAction: widget.textInputAction,
               onTap: widget.onTap,

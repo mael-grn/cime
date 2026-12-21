@@ -1,36 +1,35 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_typography.dart';
-import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/utils/avalanche_risk_utils.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_info_panel.dart';
+import 'package:cime/widgets/cime_grouped_column.dart';
+import 'package:cime/widgets/cime_sub_page.dart';
 
-/// Popup de détail de l'évaluation du risque : données BERA en haut,
-/// puis données calculées du point sélectionné en dessous.
-final class RiskEvaluationDialog extends StatelessWidget {
-  const RiskEvaluationDialog({
+/// Sous-page dédiée à l'évaluation du risque avalanche :
+/// données BERA en haut, puis données calculées du point sélectionné en dessous.
+final class RiskEvaluationPage extends StatelessWidget {
+  const RiskEvaluationPage({
     super.key,
     required this.estimate,
   });
 
   final SnowPointEstimate estimate;
 
-  static Future<void> show(
+  static Future<void> push(
     BuildContext context, {
     required SnowPointEstimate estimate,
   }) {
-    return CimeBottomSheet.show<void>(
+    return CimeSubPage.push<void>(
       context,
-      builder: (_) => RiskEvaluationDialog(estimate: estimate),
+      builder: (_) => RiskEvaluationPage(estimate: estimate),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryText = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+    final primaryText = AppColors.primaryText(isDark);
     final secondaryText = AppColors.secondaryText(isDark);
     final bera = estimate.bera;
     final hasBera = bera != null && bera.riskMax > 0;
@@ -62,113 +61,89 @@ final class RiskEvaluationDialog extends StatelessWidget {
             : bera.riskLabel)
         : null;
 
-    return Stack(
+    return CimeSubPage(
+      title: 'Évaluation du risque',
       children: <Widget>[
-        SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(right: 46),
-                child: Text(
-                  'Évaluation du risque',
-                  style: AppTypography.sectionTitle.copyWith(
-                    color: primaryText,
-                  ),
-                ),
+        _SectionLabel(
+          title: hasBera ? 'BERA · ${bera.massifName}' : 'BERA',
+          color: secondaryText,
+        ),
+        const SizedBox(height: 10),
+        CimeGroupedColumn(
+          itemPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          children: <Widget>[
+            _DetailRow(
+              label: 'Indice BERA',
+              value: beraNoteText,
+              sublabel: beraNoteSub,
+              dotColor: hasBera ? _colorForBera(beraHighRisk) : null,
+              primaryText: primaryText,
+              secondaryText: secondaryText,
+            ),
+            if (hasBera && bera.dangerousAspects.isNotEmpty)
+              _DetailRow(
+                label: 'Pentes concernées',
+                value: bera.dangerousAspects.join(', '),
+                primaryText: primaryText,
+                secondaryText: secondaryText,
               ),
-              const SizedBox(height: 18),
-              CimeInfoPanel(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _SectionLabel(
-                      title: hasBera ? 'BERA · ${bera.massifName}' : 'BERA',
-                      color: secondaryText,
-                    ),
-                    const SizedBox(height: 12),
-                    _DetailRow(
-                      label: 'Indice BERA',
-                      value: beraNoteText,
-                      sublabel: beraNoteSub,
-                      dotColor: hasBera ? _colorForBera(beraHighRisk) : null,
-                      primaryText: primaryText,
-                      secondaryText: secondaryText,
-                    ),
-                    if (hasBera && bera.dangerousAspects.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 12),
-                      _DetailRow(
-                        label: 'Pentes concernées',
-                        value: bera.dangerousAspects.join(', '),
-                        primaryText: primaryText,
-                        secondaryText: secondaryText,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              _SectionLabel(
-                title: 'Point sélectionné',
+          ],
+        ),
+        const SizedBox(height: 22),
+        _SectionLabel(
+          title: 'Point sélectionné',
+          color: secondaryText,
+        ),
+        const SizedBox(height: 10),
+        CimeGroupedColumn(
+          itemPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          children: <Widget>[
+            _DetailRow(
+              label: 'Risque estimé',
+              value: _labelForLevel(level),
+              dotColor: _colorForLevel(level),
+              primaryText: primaryText,
+              secondaryText: secondaryText,
+            ),
+            _DetailRow(
+              label: 'Altitude',
+              value: '${estimate.elevationM.round()} m',
+              primaryText: primaryText,
+              secondaryText: secondaryText,
+            ),
+            _DetailRow(
+              label: 'Degré de pente',
+              value: '${estimate.slopeDeg.round()}°',
+              sublabel: _slopeHint(estimate.slopeDeg),
+              primaryText: primaryText,
+              secondaryText: secondaryText,
+            ),
+            _DetailRow(
+              label: 'Exposition',
+              value: estimate.aspectCardinal,
+              sublabel: hasBera && bera.dangerousAspects.isNotEmpty
+                  ? (isAspectDangerous
+                      ? 'Versant défavorable'
+                      : 'Hors secteurs critiques')
+                  : null,
+              primaryText: primaryText,
+              secondaryText: secondaryText,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        CimeGroupedColumn(
+          itemPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          children: <Widget>[
+            Text(
+              'Aide à la décision uniquement. Consultez le BERA complet, évaluez le terrain et emportez DVA, pelle et sonde.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
                 color: secondaryText,
               ),
-              const SizedBox(height: 10),
-              _DetailRow(
-                label: 'Risque estimé',
-                value: _labelForLevel(level),
-                dotColor: _colorForLevel(level),
-                primaryText: primaryText,
-                secondaryText: secondaryText,
-              ),
-              const SizedBox(height: 12),
-              _DetailRow(
-                label: 'Altitude',
-                value: '${estimate.elevationM.round()} m',
-                primaryText: primaryText,
-                secondaryText: secondaryText,
-              ),
-              const SizedBox(height: 12),
-              _DetailRow(
-                label: 'Degré de pente',
-                value: '${estimate.slopeDeg.round()}°',
-                sublabel: _slopeHint(estimate.slopeDeg),
-                primaryText: primaryText,
-                secondaryText: secondaryText,
-              ),
-              const SizedBox(height: 12),
-              _DetailRow(
-                label: 'Exposition',
-                value: estimate.aspectCardinal,
-                sublabel: hasBera && bera.dangerousAspects.isNotEmpty
-                    ? (isAspectDangerous
-                        ? 'Versant défavorable'
-                        : 'Hors secteurs critiques')
-                    : null,
-                primaryText: primaryText,
-                secondaryText: secondaryText,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                'Aide à la décision uniquement. Consultez le BERA complet, évaluez le terrain et emportez DVA, pelle et sonde.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.35,
-                  color: secondaryText,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Positioned(
-          top: CimeCloseButton.cornerInset,
-          right: CimeCloseButton.cornerInset,
-          child: CimeCloseButton(
-            onTap: () => Navigator.of(context).maybePop(),
-          ),
+            ),
+          ],
         ),
       ],
     );
@@ -222,13 +197,16 @@ final class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title.toUpperCase(),
-      style: TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        letterSpacing: 0.6,
-        color: color,
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
+          color: color,
+        ),
       ),
     );
   }

@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
+import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/background_activity_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
+import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 
 /// Contrôleur des itinéraires, import/export GPX et enregistrement d'activité live
@@ -30,12 +32,21 @@ final class TrackController extends ChangeNotifier {
   String _lastNotifMetricsKey = '';
 
   final List<Track> _tracks;
+  final List<CarnetFolder> _folders = <CarnetFolder>[];
+  String? _currentFolderId;
   final List<ElevationPoint> _recordingPoints = <ElevationPoint>[];
   StreamSubscription<ElevationPoint>? _gpsSub;
   Timer? _elapsedTimer;
+  Timer? _speedHapticTimer;
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
   bool _autoPauseEnabled = true;
+  bool _speedHapticsEnabled = true;
+  bool _gForceHapticsEnabled = false;
+  double _gForceMaxG = 2.5;
+  int _speedHapticLowKmh = 15;
+  int _speedHapticMidKmh = 35;
+  int _speedHapticHighKmh = 55;
   bool _isRecording = false;
   bool _isPaused = false;
   DateTime? _segmentStartedAt;
@@ -45,12 +56,30 @@ final class TrackController extends ChangeNotifier {
   double _recordingGainMeters = 0.0;
   double _recordingLossMeters = 0.0;
   double _recordingMaxSpeedKmh = 0.0;
+  double _currentSpeedKmh = 0.0;
 
   List<Track> get tracks => List<Track>.unmodifiable(_tracks);
+  List<CarnetFolder> get folders => List<CarnetFolder>.unmodifiable(_folders);
+  String? get currentFolderId => _currentFolderId;
+
+  void openFolder(String folderId) {
+    if (_currentFolderId == folderId) return;
+    _currentFolderId = folderId;
+    notifyListeners();
+  }
+
+  bool popFolder() {
+    if (_currentFolderId == null) return false;
+    _currentFolderId = null;
+    notifyListeners();
+    return true;
+  }
   bool get isRecording => _isRecording;
   bool get isPaused => _isPaused;
   GpsAccuracyMode get accuracyMode => _accuracyMode;
   bool get autoPauseEnabled => _autoPauseEnabled;
+  bool get speedHapticsEnabled => _speedHapticsEnabled;
+  double get currentSpeedKmh => _currentSpeedKmh;
   List<ElevationPoint> get recordingPoints =>
       List<ElevationPoint>.unmodifiable(_recordingPoints);
 
@@ -77,9 +106,89 @@ final class TrackController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setSpeedHapticsEnabled(bool value) {
+    if (_speedHapticsEnabled == value) return;
+    _speedHapticsEnabled = value;
+    if (value) _gForceHapticsEnabled = false;
+    _syncSpeedHaptics();
+    notifyListeners();
+  }
+
+  void setGForceHapticsEnabled(bool value) {
+    if (_gForceHapticsEnabled == value) return;
+    _gForceHapticsEnabled = value;
+    if (value) _speedHapticsEnabled = false;
+    _syncSpeedHaptics();
+    notifyListeners();
+  }
+
+  void setGForceMaxG(double value) {
+    _gForceMaxG = value.clamp(1.5, 4.0);
+    if (_isRecording && !_isPaused && _gForceHapticsEnabled) {
+      CimeHaptics.startGForceHaptics(maxG: _gForceMaxG);
+    }
+  }
+
+  void setSpeedHapticThresholds({
+    required int low,
+    required int mid,
+    required int high,
+  }) {
+    _speedHapticLowKmh = low;
+    _speedHapticMidKmh = mid;
+    _speedHapticHighKmh = high;
+  }
+
+  void _syncSpeedHaptics() {
+    _speedHapticTimer?.cancel();
+    _speedHapticTimer = null;
+    if (_isRecording && !_isPaused && _gForceHapticsEnabled) {
+      CimeHaptics.startGForceHaptics(maxG: _gForceMaxG);
+    } else {
+      CimeHaptics.stopGForceHaptics();
+      if (_isRecording && !_isPaused && _speedHapticsEnabled) {
+        _scheduleNextSpeedPulse();
+      }
+    }
+  }
+
+  void _scheduleNextSpeedPulse() {
+    _speedHapticTimer?.cancel();
+    if (!_isRecording || _isPaused || !_speedHapticsEnabled) return;
+
+    final low = _speedHapticLowKmh.toDouble();
+    final high = _speedHapticHighKmh.toDouble();
+    final speed = _currentSpeedKmh;
+    final int delayMs;
+    if (speed < low) {
+      delayMs = 1500;
+    } else if (speed < high) {
+      final span = (high - low).clamp(1.0, 100.0);
+      final t = ((speed - low) / span).clamp(0.0, 1.0);
+      delayMs = (950 - t * 350).round();
+    } else {
+      final t = ((speed - high) / 35.0).clamp(0.0, 1.0);
+      delayMs = (850 - t * 200).round().clamp(650, 850);
+    }
+
+    _speedHapticTimer = Timer(Duration(milliseconds: delayMs), () {
+      if (!_isRecording || _isPaused || !_speedHapticsEnabled) return;
+      final liveSpeed = _currentSpeedKmh;
+      if (liveSpeed >= high) {
+        CimeHaptics.speedPulse(2);
+      } else if (liveSpeed >= low) {
+        CimeHaptics.speedPulse(1);
+      }
+      _scheduleNextSpeedPulse();
+    });
+  }
+
   Future<Track> importGpxXml(String xmlContent) async {
     final id = 'trk_${DateTime.now().millisecondsSinceEpoch}';
-    final track = await _gpxService.parseGpx(xmlContent, id: id);
+    final parsed = await _gpxService.parseGpx(xmlContent, id: id);
+    final track = currentFolderId != null
+        ? parsed.copyWith(folderName: currentFolderId)
+        : parsed;
     _tracks.insert(0, track);
     notifyListeners();
     return track;
@@ -89,6 +198,66 @@ final class TrackController extends ChangeNotifier {
 
   void removeTrack(String id) {
     _tracks.removeWhere((t) => t.id == id);
+    notifyListeners();
+  }
+
+  void renameTrack(String id, String rawName) {
+    final name = rawName.trim();
+    if (name.isEmpty) return;
+    final idx = _tracks.indexWhere((t) => t.id == id);
+    if (idx == -1) return;
+    _tracks[idx] = _tracks[idx].copyWith(name: name, massif: name);
+    notifyListeners();
+  }
+
+  void removeTracks(Iterable<String> ids) {
+    final idSet = ids.toSet();
+    if (idSet.isEmpty) return;
+    _tracks.removeWhere((t) => idSet.contains(t.id));
+    notifyListeners();
+  }
+
+  void removeFolders(Iterable<String> folderIds) {
+    final toRemove = folderIds.toSet();
+    if (toRemove.isEmpty) return;
+    _folders.removeWhere((f) => toRemove.contains(f.id));
+    if (_currentFolderId != null && toRemove.contains(_currentFolderId)) {
+      _currentFolderId = null;
+    }
+    _tracks.removeWhere(
+      (t) => t.folderName != null && toRemove.contains(t.folderName),
+    );
+    notifyListeners();
+  }
+
+  CarnetFolder? createFolder(String rawName) {
+    final name = rawName.trim();
+    if (name.isEmpty) return null;
+    final folder = CarnetFolder(
+      id: 'fld_${DateTime.now().microsecondsSinceEpoch}',
+      name: name,
+    );
+    _folders.add(folder);
+    notifyListeners();
+    return folder;
+  }
+
+  /// Déplace des éléments (traces, activités, points) vers [targetFolderId] (`null` = racine).
+  /// Les dossiers ne peuvent jamais être imbriqués dans d'autres dossiers.
+  void moveTracksToFolder({
+    required Iterable<String> trackIds,
+    required String? targetFolderId,
+  }) {
+    final trackSet = trackIds.toSet();
+    if (trackSet.isEmpty) return;
+
+    for (var i = 0; i < _tracks.length; i++) {
+      if (trackSet.contains(_tracks[i].id)) {
+        _tracks[i] = targetFolderId == null
+            ? _tracks[i].copyWith(clearFolder: true)
+            : _tracks[i].copyWith(folderName: targetFolderId);
+      }
+    }
     notifyListeners();
   }
 
@@ -108,6 +277,7 @@ final class TrackController extends ChangeNotifier {
     _lastNotifMetricsKey = '';
     _isPaused = false;
     _isRecording = true;
+    _syncSpeedHaptics();
     notifyListeners();
 
     unawaited(
@@ -171,6 +341,7 @@ final class TrackController extends ChangeNotifier {
       _isPaused = true;
     }
     notifyListeners();
+    _syncSpeedHaptics();
     _syncBackgroundNotification(force: true);
   }
 
@@ -241,20 +412,27 @@ final class TrackController extends ChangeNotifier {
         }
       }
 
-      if (computedSpeedKmh != null &&
-          computedSpeedKmh <= 160.0 &&
-          computedSpeedKmh > _recordingMaxSpeedKmh) {
-        _recordingMaxSpeedKmh = computedSpeedKmh;
+      if (computedSpeedKmh != null && computedSpeedKmh <= 160.0) {
+        _currentSpeedKmh = computedSpeedKmh;
+        if (computedSpeedKmh > _recordingMaxSpeedKmh) {
+          _recordingMaxSpeedKmh = computedSpeedKmh;
+        }
       }
     }
 
     _recordingPoints.add(point);
+    if (_speedHapticTimer == null && _speedHapticsEnabled) {
+      _syncSpeedHaptics();
+    }
     notifyListeners();
     _syncBackgroundNotification();
   }
 
   void addTrack(Track track) {
-    _tracks.insert(0, track);
+    final resolved = (track.folderName == null && currentFolderId != null)
+        ? track.copyWith(folderName: currentFolderId)
+        : track;
+    _tracks.insert(0, resolved);
     notifyListeners();
   }
 
@@ -273,6 +451,7 @@ final class TrackController extends ChangeNotifier {
       points: <ElevationPoint>[ElevationPoint(lat: lat, lng: lng)],
       createdAt: DateTime.now(),
       isPoint: true,
+      folderName: currentFolderId,
     );
     _tracks.insert(0, pointTrack);
     notifyListeners();
@@ -309,6 +488,10 @@ final class TrackController extends ChangeNotifier {
 
     _elapsedTimer?.cancel();
     _elapsedTimer = null;
+    _speedHapticTimer?.cancel();
+    _speedHapticTimer = null;
+    CimeHaptics.stopGForceHaptics();
+    _currentSpeedKmh = 0.0;
     _gpsSub?.cancel();
     _gpsSub = null;
     _isRecording = false;
@@ -349,6 +532,8 @@ final class TrackController extends ChangeNotifier {
   @override
   void dispose() {
     _elapsedTimer?.cancel();
+    _speedHapticTimer?.cancel();
+    CimeHaptics.stopGForceHaptics();
     _gpsSub?.cancel();
     _backgroundActivityService.setTogglePauseHandler(null);
     unawaited(_backgroundActivityService.stop());

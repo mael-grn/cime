@@ -11,16 +11,18 @@ final class CimeSectionCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.borderRadius = 24.0,
+    this.customBorderRadius,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double borderRadius;
+  final BorderRadius? customBorderRadius;
 
   @override
   Widget build(BuildContext context) {
     return FrostedGlassSurface(
-      borderRadius: BorderRadius.circular(borderRadius),
+      borderRadius: customBorderRadius ?? BorderRadius.circular(borderRadius),
       padding: padding,
       blueSheen: true,
       softSheen: true,

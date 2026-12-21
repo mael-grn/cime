@@ -5,9 +5,16 @@ import 'package:cime/core/theme/app_typography.dart';
 
 /// Thème global 100 % Flat (zéro élévation, zéro ombre portée).
 abstract final class AppTheme {
+  static const PageTransitionsTheme _pageTransitions = PageTransitionsTheme(
+    builders: <TargetPlatform, PageTransitionsBuilder>{
+      TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+    },
+  );
+
   static ThemeData get light => ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
+        pageTransitionsTheme: _pageTransitions,
         fontFamily: AppTypography.fontFamily,
         scaffoldBackgroundColor: AppColors.obsidianBlack,
         colorScheme: ColorScheme.light(
@@ -58,6 +65,7 @@ abstract final class AppTheme {
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
+        pageTransitionsTheme: _pageTransitions,
         fontFamily: AppTypography.fontFamily,
         scaffoldBackgroundColor: AppColors.darkBackground,
         colorScheme: ColorScheme.dark(

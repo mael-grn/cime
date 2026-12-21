@@ -110,7 +110,15 @@ final class _CimeAppState extends State<CimeApp> {
       gpsService: _gpsService,
     )
       ..setAccuracyMode(_settingsController.savedAccuracyMode)
-      ..setAutoPauseEnabled(_settingsController.autoPauseEnabled);
+      ..setAutoPauseEnabled(_settingsController.autoPauseEnabled)
+      ..setSpeedHapticsEnabled(_settingsController.speedHapticsEnabled)
+      ..setGForceHapticsEnabled(_settingsController.gForceHapticsEnabled)
+      ..setGForceMaxG(_settingsController.gForceMaxG)
+      ..setSpeedHapticThresholds(
+        low: _settingsController.speedHapticLowKmh,
+        mid: _settingsController.speedHapticMidKmh,
+        high: _settingsController.speedHapticHighKmh,
+      );
     _offlineController = OfflineController(cacheService: _tileCacheService);
     _snowController = SnowController(
       weatherService: _openMeteoService,
@@ -136,6 +144,18 @@ final class _CimeAppState extends State<CimeApp> {
     _themeController.setColorPalette(_settingsController.savedColorPalette);
     _trackController.setAccuracyMode(_settingsController.savedAccuracyMode);
     _trackController.setAutoPauseEnabled(_settingsController.autoPauseEnabled);
+    _trackController.setSpeedHapticsEnabled(
+      _settingsController.speedHapticsEnabled,
+    );
+    _trackController.setGForceHapticsEnabled(
+      _settingsController.gForceHapticsEnabled,
+    );
+    _trackController.setGForceMaxG(_settingsController.gForceMaxG);
+    _trackController.setSpeedHapticThresholds(
+      low: _settingsController.speedHapticLowKmh,
+      mid: _settingsController.speedHapticMidKmh,
+      high: _settingsController.speedHapticHighKmh,
+    );
     _mapController.setBaseLayer(_settingsController.defaultBaseLayer);
     _mapController.setSlopesOpacity(_settingsController.defaultSlopesOpacity);
     _mapController.setNorthLocked(_settingsController.northLockByDefault);

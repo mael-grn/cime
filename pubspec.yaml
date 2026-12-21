@@ -34,6 +34,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/snow/
+    - assets/data/ski_resorts.json.gz
   fonts:
     - family: Poppins
       fonts:

@@ -7,33 +7,35 @@ abstract final class AppTypography {
 
   static const TextStyle heroNumber = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 38,
-    fontWeight: FontWeight.w500,
-    letterSpacing: -1.0,
+    fontSize: 40,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.4,
     color: AppColors.pureWhite,
-    height: 1.1,
+    height: 1.05,
   );
 
   static const TextStyle screenTitle = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 28,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.5,
-    height: 1.15,
+    fontSize: 30,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.8,
+    height: 1.12,
     color: AppColors.pureWhite,
   );
 
   static const TextStyle sectionTitle = TextStyle(
     fontFamily: fontFamily,
-    fontSize: 18,
-    fontWeight: FontWeight.w600,
+    fontSize: 19,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.3,
     color: AppColors.inkBlack,
   );
 
   static const TextStyle listTitle = TextStyle(
     fontFamily: fontFamily,
     fontSize: 15,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.1,
     color: AppColors.inkBlack,
   );
 
@@ -62,7 +64,8 @@ abstract final class AppTypography {
   static const TextStyle pillButton = TextStyle(
     fontFamily: fontFamily,
     fontSize: 15,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.1,
     color: AppColors.inkBlack,
   );
 }

@@ -163,9 +163,37 @@ final class LayersPopupContent extends StatelessWidget {
                 onChanged: (_) => mapController.toggleWinterRoutes(),
               ),
               const SizedBox(height: 18),
+              _LayerToggleRow(
+                label: 'Stations & pistes',
+                value: mapController.skiResortsLayer.isVisible,
+                onChanged: (_) => mapController.toggleSkiResorts(),
+              ),
+              AnimatedSize(
+                duration: _animDuration,
+                curve: _animCurve,
+                alignment: Alignment.topCenter,
+                child: mapController.skiResortsLayer.isVisible
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: ModernOpacitySlider(
+                              value: mapController.skiResortsLayer.opacity,
+                              onChanged: mapController.setSkiResortsOpacity,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 18),
               Center(
                 child: Text(
-                  IgnConfig.attribution,
+                  mapController.skiResortsLayer.isVisible
+                      ? '${IgnConfig.attribution} · © OpenStreetMap'
+                      : IgnConfig.attribution,
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,

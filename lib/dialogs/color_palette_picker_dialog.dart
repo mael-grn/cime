@@ -8,7 +8,7 @@ import 'package:cime/enums/app_color_palette.dart';
 import 'package:cime/services/dynamic_color_service.dart';
 import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_material_you_icon.dart';
-import 'package:cime/widgets/cime_wave_toggle_button.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/theme_reveal_overlay.dart';
 
 /// Popup de choix de la palette d'accentuation (Glacier, Granit, Sauge,
@@ -53,10 +53,10 @@ final class _ColorPalettePickerDialogState
     });
   }
 
-  Future<void> _selectPalette(AppColorPalette palette) async {
+  void _selectPalette(AppColorPalette palette) {
     if (palette == _selectedPalette) return;
     setState(() => _selectedPalette = palette);
-    await ThemeRevealOverlay.changeColorPalette(context, palette);
+    widget.themeController.setColorPalette(palette);
   }
 
   @override
@@ -153,20 +153,22 @@ final class _PaletteOptionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final swatch = AppColorPalettes.of(palette).previewColor(isDark);
+    final borderColor = isActive
+        ? AppColors.pureWhite.withAlpha(0xCC)
+        : AppColors.primaryText(isDark).withAlpha(0x38);
 
-    return CimeWaveToggleButton(
-      isActive: isActive,
-      ignoreTapWhenActive: true,
-      onTap: onTap,
-      builder: (context, fgColor) => Row(
+    return CimePillButton(
+      variant:
+          isActive ? CimeButtonVariant.primary : CimeButtonVariant.secondary,
+      restBorderRadius: isActive ? 14.0 : null,
+      onPressed: onTap,
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           if (palette == AppColorPalette.materialYou)
             CimeMaterialYouIcon(
               size: 19,
-              borderColor: isActive
-                  ? AppColors.pureWhite.withAlpha(0xCC)
-                  : fgColor.withAlpha(0x38),
+              borderColor: borderColor,
             )
           else
             Container(
@@ -176,22 +178,13 @@ final class _PaletteOptionButton extends StatelessWidget {
                 color: swatch,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isActive
-                      ? AppColors.pureWhite.withAlpha(0xCC)
-                      : fgColor.withAlpha(0x38),
+                  color: borderColor,
                   width: 1.5,
                 ),
               ),
             ),
           const SizedBox(width: 10),
-          Text(
-            palette.label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: fgColor,
-            ),
-          ),
+          Text(palette.label),
         ],
       ),
     );

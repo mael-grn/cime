@@ -1,0 +1,337 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:cime/models/ski_feature.dart';
+
+/// Index spatial en mémoire (`0.1° × 0.1°`) des pistes et remontées embarquées.
+/// Requête viewport < 0,1 ms sans réseau.
+final class SkiResortIndex {
+  const SkiResortIndex({
+    required Map<int, List<SkiPiste>> pistesByCell,
+    required Map<int, List<SkiLift>> liftsByCell,
+  })  : _pistesByCell = pistesByCell,
+        _liftsByCell = liftsByCell;
+
+  static const double cellSizeDeg = 0.1;
+
+  static const SkiResortIndex empty = SkiResortIndex(
+    pistesByCell: <int, List<SkiPiste>>{},
+    liftsByCell: <int, List<SkiLift>>{},
+  );
+
+  final Map<int, List<SkiPiste>> _pistesByCell;
+  final Map<int, List<SkiLift>> _liftsByCell;
+
+  bool get isEmpty => _pistesByCell.isEmpty && _liftsByCell.isEmpty;
+
+  static int cellKey(int latIdx, int lonIdx) => (latIdx << 16) ^ (lonIdx & 0xFFFF);
+
+  /// Retourne uniquement les pistes et remontées visibles dans l'emprise.
+  SkiResortData queryBounds({
+    required double south,
+    required double west,
+    required double north,
+    required double east,
+  }) {
+    if (isEmpty) return SkiResortData.empty;
+
+    final sIdx = (south / cellSizeDeg).floor();
+    final wIdx = (west / cellSizeDeg).floor();
+    final nIdx = (north / cellSizeDeg).floor();
+    final eIdx = (east / cellSizeDeg).floor();
+
+    final seenPistes = <int>{};
+    final pistes = <SkiPiste>[];
+    final seenLifts = <int>{};
+    final lifts = <SkiLift>[];
+
+    for (var latI = sIdx; latI <= nIdx; latI++) {
+      for (var lonI = wIdx; lonI <= eIdx; lonI++) {
+        final key = cellKey(latI, lonI);
+        final cellPistes = _pistesByCell[key];
+        if (cellPistes != null) {
+          for (final p in cellPistes) {
+            if (seenPistes.add(p.id)) pistes.add(p);
+          }
+        }
+        final cellLifts = _liftsByCell[key];
+        if (cellLifts != null) {
+          for (final l in cellLifts) {
+            if (seenLifts.add(l.id)) lifts.add(l);
+          }
+        }
+      }
+    }
+
+    return SkiResortData(pistes: pistes, lifts: lifts);
+  }
+}
+
+/// Charge une seule fois l'asset hors-ligne `assets/data/ski_resorts.json.gz`
+/// (décompression gzip native + décodage delta 1e-6° ≈ 11 cm dans un Isolate).
+final class SkiResortService {
+  static const String assetPath = 'assets/data/ski_resorts.json.gz';
+
+  static Future<SkiResortIndex>? _sharedLoad;
+  static SkiResortIndex? _cachedIndex;
+
+  static SkiResortIndex? get cachedIndex => _cachedIndex;
+
+  Future<SkiResortIndex> loadIndex() {
+    final existing = _cachedIndex;
+    if (existing != null) return Future<SkiResortIndex>.value(existing);
+    return _sharedLoad ??= _loadInternal();
+  }
+
+  Future<SkiResortIndex> _loadInternal() async {
+    try {
+      final data = await rootBundle.load(assetPath);
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      final index = await compute(_decodeAndIndexAsset, bytes);
+      _cachedIndex = index;
+      return index;
+    } catch (err) {
+      debugPrint('[SkiResortService] Impossible de charger $assetPath: $err');
+      _sharedLoad = null;
+      return SkiResortIndex.empty;
+    }
+  }
+}
+
+const List<SkiPisteDifficulty> _diffByCode = <SkiPisteDifficulty>[
+  SkiPisteDifficulty.novice,
+  SkiPisteDifficulty.easy,
+  SkiPisteDifficulty.intermediate,
+  SkiPisteDifficulty.advanced,
+  SkiPisteDifficulty.freeride,
+  SkiPisteDifficulty.unknown,
+];
+
+const List<SkiLiftType> _liftByCode = <SkiLiftType>[
+  SkiLiftType.cableCar,
+  SkiLiftType.gondola,
+  SkiLiftType.chairLift,
+  SkiLiftType.dragLift,
+  SkiLiftType.other,
+];
+
+const double _minPisteLengthMeters = 150.0;
+const double _minAreaPerimeterMeters = 260.0;
+
+SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
+  final rawBytes = gzip.decode(gzBytes);
+  final decoded = jsonDecode(utf8.decode(rawBytes));
+  if (decoded is! Map<String, Object?>) return SkiResortIndex.empty;
+
+  final pistesByCell = <int, List<SkiPiste>>{};
+  final liftsByCell = <int, List<SkiLift>>{};
+
+  final rawPistes = decoded['p'];
+  final rawOpenPistes = <SkiPiste>[];
+  final areaPistes = <SkiPiste>[];
+
+  if (rawPistes is List<Object?>) {
+    for (final entry in rawPistes) {
+      if (entry is! List<Object?> || entry.length < 8) continue;
+      final id = entry[0];
+      final diffCode = entry[1];
+      final name = entry[2];
+      final ref = entry[3];
+      if (id is! int || diffCode is! int || name is! String || ref is! String) {
+        continue;
+      }
+      final points = _decodeDeltaCoords(entry, 4);
+      if (points.length < 2) continue;
+
+      final difficulty = (diffCode >= 0 && diffCode < _diffByCode.length)
+          ? _diffByCode[diffCode]
+          : SkiPisteDifficulty.unknown;
+      final isClosed = points.length >= 4 &&
+          points.first.latitude == points.last.latitude &&
+          points.first.longitude == points.last.longitude;
+
+      if (isClosed) {
+        final perim = SkiPiste.computeLengthMeters(points);
+        if (perim >= _minAreaPerimeterMeters) {
+          areaPistes.add(
+            SkiPiste(
+              id: id,
+              name: name,
+              difficulty: difficulty,
+              points: points,
+              ref: ref,
+              isArea: true,
+              lengthMeters: perim,
+            ),
+          );
+        }
+      } else {
+        rawOpenPistes.add(
+          SkiPiste(
+            id: id,
+            name: name,
+            difficulty: difficulty,
+            points: points,
+            ref: ref,
+          ),
+        );
+      }
+    }
+  }
+
+  // 1. Indexe les polygones de surface damée (`area=yes`) significatifs
+  for (final a in areaPistes) {
+    for (final cell in _touchedCells(a.points)) {
+      (pistesByCell[cell] ??= <SkiPiste>[]).add(a);
+    }
+  }
+
+  // 2. Recolle les tronçons consécutifs d'une même piste et filtre < 150 m.
+  final stitchedOpen = _stitchAndFilterOpenPistes(rawOpenPistes);
+  for (final p in stitchedOpen) {
+    for (final cell in _touchedCells(p.points)) {
+      (pistesByCell[cell] ??= <SkiPiste>[]).add(p);
+    }
+  }
+
+  final rawLifts = decoded['l'];
+  if (rawLifts is List<Object?>) {
+    for (final entry in rawLifts) {
+      if (entry is! List<Object?> || entry.length < 7) continue;
+      final id = entry[0];
+      final typeCode = entry[1];
+      final name = entry[2];
+      if (id is! int || typeCode is! int || name is! String) continue;
+      final points = _decodeDeltaCoords(entry, 3);
+      if (points.length < 2) continue;
+
+      final type = (typeCode >= 0 && typeCode < _liftByCode.length)
+          ? _liftByCode[typeCode]
+          : SkiLiftType.other;
+      final lift = SkiLift(
+        id: id,
+        name: name,
+        type: type,
+        points: points,
+      );
+      for (final cell in _touchedCells(points)) {
+        (liftsByCell[cell] ??= <SkiLift>[]).add(lift);
+      }
+    }
+  }
+
+  return SkiResortIndex(
+    pistesByCell: pistesByCell,
+    liftsByCell: liftsByCell,
+  );
+}
+
+List<SkiPiste> _stitchAndFilterOpenPistes(List<SkiPiste> raw) {
+  if (raw.isEmpty) return const <SkiPiste>[];
+
+  int endpointKey(SkiPisteDifficulty d, LatLng pt) {
+    final latI = (pt.latitude * 100000.0).round();
+    final lonI = (pt.longitude * 100000.0).round();
+    return ((d.index & 0x7) << 48) ^ ((latI & 0xFFFFFF) << 24) ^ (lonI & 0xFFFFFF);
+  }
+
+  final byEndpoint = <int, List<int>>{};
+  for (var i = 0; i < raw.length; i++) {
+    final p = raw[i];
+    final kStart = endpointKey(p.difficulty, p.points.first);
+    final kEnd = endpointKey(p.difficulty, p.points.last);
+    (byEndpoint[kStart] ??= <int>[]).add(i);
+    if (kEnd != kStart) {
+      (byEndpoint[kEnd] ??= <int>[]).add(i);
+    }
+  }
+
+  final used = List<bool>.filled(raw.length, false);
+  final result = <SkiPiste>[];
+
+  for (var i = 0; i < raw.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    final seed = raw[i];
+    final chain = List<LatLng>.of(seed.points);
+
+    while (true) {
+      final k = endpointKey(seed.difficulty, chain.last);
+      final adj = byEndpoint[k];
+      if (adj == null || adj.length != 2) break;
+      final nextIdx = adj[0] == i && adj[1] != i
+          ? adj[1]
+          : (used[adj[0]] ? adj[1] : adj[0]);
+      if (used[nextIdx]) break;
+      used[nextIdx] = true;
+      final nextPts = raw[nextIdx].points;
+      if (endpointKey(seed.difficulty, nextPts.first) == k) {
+        chain.addAll(nextPts.skip(1));
+      } else {
+        chain.addAll(nextPts.reversed.skip(1));
+      }
+    }
+
+    while (true) {
+      final k = endpointKey(seed.difficulty, chain.first);
+      final adj = byEndpoint[k];
+      if (adj == null || adj.length != 2) break;
+      final prevIdx = used[adj[0]] ? adj[1] : adj[0];
+      if (used[prevIdx]) break;
+      used[prevIdx] = true;
+      final prevPts = raw[prevIdx].points;
+      if (endpointKey(seed.difficulty, prevPts.last) == k) {
+        chain.insertAll(0, prevPts.take(prevPts.length - 1));
+      } else {
+        chain.insertAll(0, prevPts.reversed.take(prevPts.length - 1));
+      }
+    }
+
+    final lenM = SkiPiste.computeLengthMeters(chain);
+    final candidate = SkiPiste(
+      id: seed.id,
+      name: seed.name,
+      difficulty: seed.difficulty,
+      points: chain,
+      ref: seed.ref,
+      lengthMeters: lenM,
+    );
+    if (candidate.meetsMinLength(_minPisteLengthMeters)) {
+      result.add(candidate);
+    }
+  }
+
+  return result;
+}
+
+List<LatLng> _decodeDeltaCoords(List<Object?> entry, int startIdx) {
+  final pairCount = (entry.length - startIdx) ~/ 2;
+  if (pairCount < 2) return const <LatLng>[];
+  final points = <LatLng>[];
+  var latE6 = 0;
+  var lonE6 = 0;
+  for (var i = 0; i < pairCount; i++) {
+    final dLat = entry[startIdx + i * 2];
+    final dLon = entry[startIdx + i * 2 + 1];
+    if (dLat is! int || dLon is! int) continue;
+    latE6 = i == 0 ? dLat : latE6 + dLat;
+    lonE6 = i == 0 ? dLon : lonE6 + dLon;
+    points.add(LatLng(latE6 * 1e-6, lonE6 * 1e-6));
+  }
+  return points;
+}
+
+Set<int> _touchedCells(List<LatLng> points) {
+  final cells = <int>{};
+  for (final pt in points) {
+    final latI = (pt.latitude / SkiResortIndex.cellSizeDeg).floor();
+    final lonI = (pt.longitude / SkiResortIndex.cellSizeDeg).floor();
+    cells.add(SkiResortIndex.cellKey(latI, lonI));
+  }
+  return cells;
+}

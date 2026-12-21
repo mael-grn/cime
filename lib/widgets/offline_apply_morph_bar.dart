@@ -255,18 +255,9 @@ final class _OfflineApplyMorphBarState extends State<OfflineApplyMorphBar>
                                           decoration: BoxDecoration(
                                             borderRadius:
                                                 BorderRadius.circular(999),
-                                            gradient: LinearGradient(
-                                              colors: isDark
-                                                  ? <Color>[
-                                                      AppColors.darkAccentBlue,
-                                                      AppColors
-                                                          .darkAccentHighlight,
-                                                    ]
-                                                  : <Color>[
-                                                      AppColors.deepMidnightBlue,
-                                                      AppColors.electricCobalt,
-                                                    ],
-                                            ),
+                                            color: isDark
+                                                ? AppColors.darkAccentBlue
+                                                : AppColors.deepMidnightBlue,
                                           ),
                                         ),
                                       );

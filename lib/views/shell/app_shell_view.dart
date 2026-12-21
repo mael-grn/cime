@@ -6,14 +6,17 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
+import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
+import 'package:cime/widgets/cime_dock_swap_transition.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
@@ -97,7 +100,12 @@ final class _AppShellViewState extends State<AppShellView> {
   }
 
   Future<void> _openTracksAddPopup(BuildContext context) async {
-    final action = await TracksAddDialog.show(context);
+    final allowFolder =
+        AppScope.of(context).trackController.currentFolderId == null;
+    final action = await TracksAddDialog.show(
+      context,
+      allowCreateFolder: allowFolder,
+    );
     if (!context.mounted || action == null) return;
     switch (action) {
       case TracksAddAction.startActivity:
@@ -106,6 +114,16 @@ final class _AppShellViewState extends State<AppShellView> {
         await _savePoint(context);
       case TracksAddAction.importGpx:
         await _importGpx(context);
+      case TracksAddAction.createFolder:
+        final result = await FolderPickerDialog.show(
+          context,
+          folders: const <CarnetFolder>[],
+          isCreateOnly: true,
+        );
+        final name = result?.newFolderName;
+        if (name != null && context.mounted) {
+          AppScope.of(context).trackController.createFolder(name);
+        }
     }
   }
 
@@ -168,7 +186,7 @@ final class _AppShellViewState extends State<AppShellView> {
             } else {
               trailingAction = null;
             }
-            final hideNavBar = nav.isSearchActive;
+            final hideNavBar = nav.isSelectionMode;
             final activityExpanded =
                 trackController.isRecording && _isActivityExpanded;
             final activityBottomPadding = isOnMap
@@ -234,26 +252,13 @@ final class _AppShellViewState extends State<AppShellView> {
                   ),
                   Align(
                     alignment: Alignment.bottomCenter,
-                    child: IgnorePointer(
-                      ignoring: hideNavBar,
-                      child: AnimatedOpacity(
-                        opacity: hideNavBar ? 0.0 : 1.0,
-                        duration: _transitionDuration,
-                        curve: _transitionCurve,
-                        child: AnimatedSlide(
-                          offset: nav.isSearchActive
-                              ? const Offset(0, 0.35)
-                              : Offset.zero,
-                          duration: _transitionDuration,
-                          curve: _transitionCurve,
-                          child: RepaintBoundary(
-                            child: PillNavBar(
-                              currentTab: nav.currentTab,
-                              isCompact: isOnMap && nav.isMapInteracting,
-                              onSelect: nav.selectTab,
-                              trailingAction: trailingAction,
-                            ),
-                          ),
+                    child: CimeDockSwapTransition(
+                      visible: !hideNavBar,
+                      child: RepaintBoundary(
+                        child: PillNavBar(
+                          currentTab: nav.currentTab,
+                          onSelect: nav.selectTab,
+                          trailingAction: trailingAction,
                         ),
                       ),
                     ),
@@ -352,7 +357,7 @@ final class _DirectionalSlideSlotState extends State<_DirectionalSlideSlot> {
           ignoring: !isActive,
           child: AnimatedSlide(
             offset: targetOffset,
-            duration: widget.duration,
+            duration: isHidden ? Duration.zero : widget.duration,
             curve: widget.curve,
             onEnd: () {
               if (!mounted) return;

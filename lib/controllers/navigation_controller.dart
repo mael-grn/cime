@@ -18,6 +18,7 @@ final class NavigationController extends ChangeNotifier {
   bool _isMapInteracting = false;
   bool _isSearchActive = false;
   bool _isDownloadMode = false;
+  bool _isSelectionMode = false;
 
   AppTab get currentTab => _currentTab;
   int get currentIndex => _currentTab.index;
@@ -25,6 +26,7 @@ final class NavigationController extends ChangeNotifier {
   bool get isMapInteracting => _isMapInteracting;
   bool get isSearchActive => _isSearchActive;
   bool get isDownloadMode => _isDownloadMode;
+  bool get isSelectionMode => _isSelectionMode;
 
   void selectTab(AppTab tab) {
     if (_currentTab == tab) return;
@@ -33,6 +35,9 @@ final class NavigationController extends ChangeNotifier {
     if (tab != AppTab.map) {
       _isMapInteracting = false;
       _isSearchActive = false;
+    }
+    if (tab != AppTab.tracks) {
+      _isSelectionMode = false;
     }
     notifyListeners();
   }
@@ -52,6 +57,12 @@ final class NavigationController extends ChangeNotifier {
   void setDownloadMode(bool active) {
     if (_isDownloadMode == active) return;
     _isDownloadMode = active;
+    notifyListeners();
+  }
+
+  void setSelectionMode(bool active) {
+    if (_isSelectionMode == active) return;
+    _isSelectionMode = active;
     notifyListeners();
   }
 }

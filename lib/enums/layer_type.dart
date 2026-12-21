@@ -25,6 +25,12 @@ enum LayerType {
     label: 'Traces ski',
     format: 'image/png',
     isOverlay: true,
+  ),
+  skiResorts(
+    id: IgnConfig.openSnowMapLayer,
+    label: 'Stations & pistes',
+    format: 'image/png',
+    isOverlay: true,
   );
 
   const LayerType({

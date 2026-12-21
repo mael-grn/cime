@@ -6,11 +6,11 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/deep_blue_relief.dart';
 
-/// Slider officiel Cîme :
-/// - Trait guide moyennement épais (`10 px`) indiquant toute la course disponible
-/// - Barre de progression « Pilule Relief XL » (`36 px`, `DeepBlueRelief`)
-/// - Au glissement, le rond blanc (`14 × 14 px`) se soulève au-dessus du doigt
-///   et se morphose en grande pilule horizontale (`72 × 48 px`) affichant le %.
+/// Slider classique Material 3 Expressive (100 % flat, piste statique) :
+/// - Piste active et piste inactive épaisses et arrondies, séparées du curseur
+///   par un espace net de chaque côté
+/// - Curseur vertical en pilule élancée qui s'affine et s'étire au glissement
+/// - Bulle de valeur plate qui jaillit au-dessus du doigt avec ressort M3E
 final class ModernOpacitySlider extends StatefulWidget {
   const ModernOpacitySlider({
     super.key,
@@ -32,12 +32,8 @@ final class ModernOpacitySlider extends StatefulWidget {
 }
 
 final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
-  static const Duration _morphDuration = Duration(milliseconds: 240);
-  static const Curve _curve = AppAnimations.appleCurve;
-  static const double _barHeight = 36.0;
-  static const double _guideHeight = 10.0;
-  static const double _minBarWidth = 36.0;
   static const int _hapticSteps = 48;
+  static const double _handlePad = 10.0;
 
   bool _isDragging = false;
   int _lastHapticStep = -1;
@@ -50,8 +46,8 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
     double width, {
     required bool progressiveHaptics,
   }) {
-    if (width <= 0) return;
-    final ratio = (localX / width).clamp(0.0, 1.0);
+    final usable = (width - _handlePad * 2).clamp(1.0, width);
+    final ratio = ((localX - _handlePad) / usable).clamp(0.0, 1.0);
     final step = (ratio * _hapticSteps).round();
     if (progressiveHaptics && step != _lastHapticStep) {
       _lastHapticStep = step;
@@ -68,9 +64,10 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
     final clampedValue = widget.value.clamp(widget.min, widget.max);
     final labelText = widget.labelBuilder?.call(clampedValue) ??
         '${(clampedValue * 100).round()} %';
+    final activeColor = DeepBlueRelief.colorFor(isDark);
+    final inactiveColor =
+        isDark ? AppColors.darkPillIdle : AppColors.pillIdleLight;
     final pillRadius = BorderRadius.circular(AppDimensions.pillRadius);
-    final guideColor =
-        isDark ? AppColors.darkDivider : AppColors.inkBlack.withAlpha(0x1A);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -79,7 +76,9 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: (details) {
-            final ratio = (details.localPosition.dx / trackWidth).clamp(0.0, 1.0);
+            final usable = (trackWidth - _handlePad * 2).clamp(1.0, trackWidth);
+            final ratio = ((details.localPosition.dx - _handlePad) / usable)
+                .clamp(0.0, 1.0);
             CimeHaptics.sliderTick(ratio);
             _updateFromLocalX(
               details.localPosition.dx,
@@ -88,7 +87,9 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
             );
           },
           onHorizontalDragStart: (details) {
-            final ratio = (details.localPosition.dx / trackWidth).clamp(0.0, 1.0);
+            final usable = (trackWidth - _handlePad * 2).clamp(1.0, trackWidth);
+            final ratio = ((details.localPosition.dx - _handlePad) / usable)
+                .clamp(0.0, 1.0);
             _lastHapticStep = (ratio * _hapticSteps).round();
             CimeHaptics.sliderTick(ratio);
             setState(() => _isDragging = true);
@@ -119,110 +120,79 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
               tween: Tween<double>(end: normalized),
               duration: _isDragging
                   ? Duration.zero
-                  : const Duration(milliseconds: 220),
-              curve: _curve,
+                  : AppAnimations.expressiveFastDuration,
+              curve: Curves.easeOutCubic,
               builder: (context, animatedRatio, _) {
                 return TweenAnimationBuilder<double>(
                   tween: Tween<double>(end: _isDragging ? 1.0 : 0.0),
-                  duration: _morphDuration,
-                  curve: _curve,
+                  duration: AppAnimations.expressiveFastDuration,
+                  curve: AppAnimations.expressiveSpringCurve,
                   builder: (context, dragT, _) {
-                    final fillWidth = (_minBarWidth +
-                            animatedRatio *
-                                (trackWidth - _minBarWidth)
-                                    .clamp(0.0, trackWidth))
-                        .clamp(_minBarWidth, trackWidth);
-
-                    final handleW = ui.lerpDouble(14.0, 72.0, dragT) ?? 14.0;
-                    final handleH = ui.lerpDouble(14.0, 48.0, dragT) ?? 14.0;
-                    final liftY = ui.lerpDouble(0.0, -48.0, dragT) ?? 0.0;
-                    final inset = ui.lerpDouble(18.0, 18.0, dragT) ?? 18.0;
-                    final handleCenterX = (fillWidth - inset)
-                        .clamp(handleW * 0.5, trackWidth - handleW * 0.5);
-                    final handleLeft = handleCenterX - handleW * 0.5;
-                    final shadowAlpha = (0x30 * dragT).round();
-                    final borderAlpha = (0x45 * dragT).round();
-                    final labelOpacity = ((dragT - 0.35) / 0.65).clamp(0.0, 1.0);
+                    final usable =
+                        (trackWidth - _handlePad * 2).clamp(1.0, trackWidth);
+                    final handleX = _handlePad + animatedRatio * usable;
+                    final clampedDrag = dragT.clamp(0.0, 1.0);
+                    final bubbleScale =
+                        ui.lerpDouble(0.55, 1.0, dragT)?.clamp(0.0, 1.2) ??
+                            0.55;
+                    final bubbleY =
+                        ui.lerpDouble(-18.0, -44.0, dragT) ?? -18.0;
+                    const bubbleW = 64.0;
+                    final bubbleLeft = (handleX - bubbleW * 0.5).clamp(
+                      0.0,
+                      (trackWidth - bubbleW).clamp(0.0, trackWidth),
+                    );
 
                     return Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.centerLeft,
                       children: <Widget>[
-                        // 1. Trait guide moyennement épais indiquant toute la course
-                        Container(
-                          width: trackWidth,
-                          height: _guideHeight,
-                          decoration: BoxDecoration(
-                            color: guideColor,
-                            borderRadius: pillRadius,
+                        CustomPaint(
+                          size: Size(trackWidth, 48),
+                          painter: _M3ExpressiveSliderPainter(
+                            ratio: animatedRatio,
+                            handlePad: _handlePad,
+                            dragT: clampedDrag,
+                            activeColor: activeColor,
+                            inactiveColor: inactiveColor,
                           ),
                         ),
-                        // 2. Barre de progression Pilule Relief XL
-                        Container(
-                          width: fillWidth,
-                          height: _barHeight,
-                          decoration: DeepBlueRelief.decoration(
-                            borderRadius: pillRadius,
-                            withShadow: false,
-                            isDark: isDark,
-                          ),
-                        ),
-                        // 3. Rond blanc qui se soulève au-dessus du doigt et se
-                        //    morphose en grande pilule affichant le pourcentage
-                        Positioned(
-                          left: handleLeft,
-                          child: Transform.translate(
-                            offset: Offset(0, liftY),
-                            child: Container(
-                              width: handleW,
-                              height: handleH,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.pureWhite.withAlpha(
-                                  ui.lerpDouble(238, 255, dragT)?.round() ??
-                                      240,
-                                ),
-                                borderRadius: pillRadius,
-                                border: borderAlpha > 0
-                                    ? Border.all(
-                                        color: AppColors.primaryAccent(isDark)
-                                            .withAlpha(borderAlpha),
-                                        width: 1.3,
-                                      )
-                                    : null,
-                                boxShadow: shadowAlpha > 0
-                                    ? <BoxShadow>[
-                                        BoxShadow(
-                                          color: Colors.black
-                                              .withAlpha(shadowAlpha),
-                                          blurRadius: 12 * dragT,
-                                          offset: Offset(0, 4 * dragT),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: labelOpacity > 0.01
-                                  ? IgnorePointer(
-                                      child: Opacity(
-                                        opacity: labelOpacity,
-                                        child: Text(
-                                          labelText,
-                                          maxLines: 1,
-                                          style: const TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: <FontFeature>[
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                            color: AppColors.inkBlack,
-                                          ),
+                        if (clampedDrag > 0.02)
+                          Positioned(
+                            left: bubbleLeft,
+                            child: Transform.translate(
+                              offset: Offset(0, bubbleY),
+                              child: Transform.scale(
+                                scale: bubbleScale,
+                                child: Opacity(
+                                  opacity: clampedDrag,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      width: bubbleW,
+                                      height: 34,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: activeColor,
+                                        borderRadius: pillRadius,
+                                      ),
+                                      child: Text(
+                                        labelText,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: <FontFeature>[
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                          color: AppColors.pureWhite,
                                         ),
                                       ),
-                                    )
-                                  : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     );
                   },
@@ -234,4 +204,105 @@ final class _ModernOpacitySliderState extends State<ModernOpacitySlider> {
       },
     );
   }
+}
+
+final class _M3ExpressiveSliderPainter extends CustomPainter {
+  const _M3ExpressiveSliderPainter({
+    required this.ratio,
+    required this.handlePad,
+    required this.dragT,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final double ratio;
+  final double handlePad;
+  final double dragT;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cy = size.height * 0.5;
+    final usable = (size.width - handlePad * 2).clamp(1.0, size.width);
+    final handleX = handlePad + ratio * usable;
+
+    const double gap = 7.0;
+    const double trackHeight = 14.0;
+    const Radius outerRadius = Radius.circular(trackHeight * 0.5);
+    const Radius innerRadius = Radius.circular(3.0);
+
+    // 1. Piste inactive plate (à droite du curseur)
+    final inactiveStart = handleX + gap;
+    final inactiveEnd = size.width - handlePad + 4.0;
+    if (inactiveEnd > inactiveStart + 2.0) {
+      final inactiveRect = RRect.fromRectAndCorners(
+        Rect.fromLTRB(
+          inactiveStart,
+          cy - trackHeight * 0.5,
+          inactiveEnd,
+          cy + trackHeight * 0.5,
+        ),
+        topLeft: innerRadius,
+        bottomLeft: innerRadius,
+        topRight: outerRadius,
+        bottomRight: outerRadius,
+      );
+      canvas.drawRRect(
+        inactiveRect,
+        Paint()
+          ..color = inactiveColor
+          ..style = PaintingStyle.fill,
+      );
+    }
+
+    // 2. Piste active plate (à gauche du curseur)
+    final activeStart = handlePad - 4.0;
+    final activeEnd = handleX - gap;
+    if (activeEnd > activeStart + 2.0) {
+      final activeRect = RRect.fromRectAndCorners(
+        Rect.fromLTRB(
+          activeStart,
+          cy - trackHeight * 0.5,
+          activeEnd,
+          cy + trackHeight * 0.5,
+        ),
+        topLeft: outerRadius,
+        bottomLeft: outerRadius,
+        topRight: innerRadius,
+        bottomRight: innerRadius,
+      );
+      canvas.drawRRect(
+        activeRect,
+        Paint()
+          ..color = activeColor
+          ..style = PaintingStyle.fill,
+      );
+    }
+
+    // 3. Curseur vertical en pilule M3 Expressive
+    final handleW = ui.lerpDouble(5.0, 3.5, dragT) ?? 5.0;
+    final handleH = ui.lerpDouble(30.0, 36.0, dragT) ?? 30.0;
+    final handleRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(handleX, cy),
+        width: handleW,
+        height: handleH,
+      ),
+      Radius.circular(handleW * 0.5),
+    );
+    canvas.drawRRect(
+      handleRect,
+      Paint()
+        ..color = activeColor
+        ..style = PaintingStyle.fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_M3ExpressiveSliderPainter oldDelegate) =>
+      oldDelegate.ratio != ratio ||
+      oldDelegate.dragT != dragT ||
+      oldDelegate.activeColor != activeColor ||
+      oldDelegate.inactiveColor != inactiveColor;
 }

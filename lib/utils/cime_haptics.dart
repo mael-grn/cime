@@ -58,6 +58,45 @@ abstract final class CimeHaptics {
         });
   }
 
+  /// Vibration forte et texturée pour le retour de vitesse en descente
+  /// (`level` : 1 = léger, 2 = moyen, 3 = fort) via `VibrationEffect.createWaveform`.
+  static void speedPulse(int level) {
+    if (!enabled) return;
+    final clamped = level.clamp(1, 3);
+    _channel
+        .invokeMethod<bool>('speedPulse', <String, int>{'level': clamped})
+        .then((handled) {
+          if (handled != true && enabled) {
+            HapticFeedback.vibrate();
+          }
+        })
+        .catchError((Object _) {
+          if (enabled) HapticFeedback.vibrate();
+        });
+  }
+
+  /// Démarre la vibration continue fluide proportionnelle aux G encaissés
+  /// (avec zone morte logique `deadzoneG` pour éviter toute vibration au repos).
+  static void startGForceHaptics({
+    required double maxG,
+    double deadzoneG = 1.25,
+  }) {
+    if (!enabled) return;
+    _channel
+        .invokeMethod<bool>('startGForceHaptics', <String, double>{
+          'maxG': maxG,
+          'deadzoneG': deadzoneG,
+        })
+        .catchError((Object _) => false);
+  }
+
+  /// Arrête immédiatement le suivi accéléromètre et la vibration continue G.
+  static void stopGForceHaptics() {
+    _channel
+        .invokeMethod<bool>('stopGForceHaptics')
+        .catchError((Object _) => false);
+  }
+
   static void _fallbackSliderTick(double ratio) {
     if (ratio < 0.30) {
       HapticFeedback.selectionClick();

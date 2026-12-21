@@ -117,27 +117,7 @@ final class _ModernToggleState extends State<ModernToggle> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? <Color>[
-                        AppColors.darkSurfaceElevatedTop,
-                        AppColors.darkSurfaceElevatedBottom,
-                      ]
-                    : <Color>[
-                        AppColors.surfaceElevatedLightTop,
-                        AppColors.surfaceElevatedLightBottom,
-                      ],
-              ),
-              border: Border.all(
-                color: value
-                    ? AppColors.pureWhite.withAlpha(0x26)
-                    : (isDark
-                        ? AppColors.pureWhite.withAlpha(0x24)
-                        : AppColors.deepMidnightBlue.withAlpha(0x22)),
-                width: 0.9,
-              ),
+              color: isDark ? AppColors.darkToggleTrack : AppColors.toggleTrackLight,
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -199,13 +179,6 @@ final class _ModernToggleState extends State<ModernToggle> {
                       decoration: BoxDecoration(
                         color: AppColors.pureWhite,
                         borderRadius: radius,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: Colors.black.withAlpha(0x24),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
                       ),
                     ),
                   ),

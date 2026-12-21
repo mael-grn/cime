@@ -26,6 +26,11 @@ final class MapStateController extends ChangeNotifier {
     isVisible: false,
     opacity: 0.9,
   );
+  MapLayerConfig _skiResortsLayer = const MapLayerConfig(
+    type: LayerType.skiResorts,
+    isVisible: false,
+    opacity: 0.9,
+  );
 
   bool _northLocked;
   double _cameraLat = IgnConfig.defaultLat;
@@ -39,6 +44,7 @@ final class MapStateController extends ChangeNotifier {
   LayerType get baseLayer => _baseLayer;
   MapLayerConfig get slopesLayer => _slopesLayer;
   MapLayerConfig get winterRoutesLayer => _winterRoutesLayer;
+  MapLayerConfig get skiResortsLayer => _skiResortsLayer;
   bool get northLocked => _northLocked;
   double get cameraLat => _cameraLat;
   double get cameraLng => _cameraLng;
@@ -71,6 +77,30 @@ final class MapStateController extends ChangeNotifier {
     if (removed) notifyListeners();
   }
 
+  void showTracks(Iterable<Track> tracks) {
+    var changed = false;
+    for (final track in tracks) {
+      if (_visibleTrackIds.add(track.id)) {
+        changed = true;
+      }
+      _activeTrack = track;
+    }
+    if (changed) notifyListeners();
+  }
+
+  void hideTracks(Iterable<String> trackIds) {
+    var changed = false;
+    for (final id in trackIds) {
+      if (_visibleTrackIds.remove(id)) {
+        changed = true;
+      }
+      if (_activeTrack?.id == id) {
+        _activeTrack = null;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
   void setBaseLayer(LayerType layer) {
     if (layer.isOverlay || _baseLayer == layer) return;
     _baseLayer = layer;
@@ -90,6 +120,20 @@ final class MapStateController extends ChangeNotifier {
   void toggleWinterRoutes() {
     _winterRoutesLayer = _winterRoutesLayer.copyWith(
       isVisible: !_winterRoutesLayer.isVisible,
+    );
+    notifyListeners();
+  }
+
+  void toggleSkiResorts() {
+    _skiResortsLayer = _skiResortsLayer.copyWith(
+      isVisible: !_skiResortsLayer.isVisible,
+    );
+    notifyListeners();
+  }
+
+  void setSkiResortsOpacity(double opacity) {
+    _skiResortsLayer = _skiResortsLayer.copyWith(
+      opacity: opacity.clamp(0.15, 1.0),
     );
     notifyListeners();
   }

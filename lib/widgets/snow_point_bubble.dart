@@ -320,8 +320,7 @@ final class _BubbleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryText = isDark ? AppColors.snowWhite : AppColors.inkBlack;
-    final accentText =
-        isDark ? AppColors.darkAccentMist : AppColors.deepMidnightBlue;
+    final accentText = primaryText;
     final mutedText = isDark
         ? AppColors.snowWhite.withAlpha(0x99)
         : AppColors.inkBlack.withAlpha(0x99);
@@ -479,26 +478,9 @@ final class _BubbleCard extends StatelessWidget {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(999),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: isDark
-                                        ? <Color>[
-                                            AppColors.darkSurfaceElevatedTop,
-                                            AppColors.darkSurfaceElevatedBottom,
-                                          ]
-                                        : <Color>[
-                                            AppColors.surfaceElevatedLightTop,
-                                            AppColors.surfaceElevatedLightBottom,
-                                          ],
-                                  ),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? AppColors.pureWhite.withAlpha(0x28)
-                                        : AppColors.deepMidnightBlue
-                                            .withAlpha(0x22),
-                                    width: 0.9,
-                                  ),
+                                  color: isDark
+                                      ? AppColors.pureWhite.withAlpha(0x14)
+                                      : AppColors.iconContainerLight,
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -535,26 +517,9 @@ final class _BubbleCard extends StatelessWidget {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(999),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: isDark
-                                        ? <Color>[
-                                            AppColors.darkSurfaceElevatedTop,
-                                            AppColors.darkSurfaceElevatedBottom,
-                                          ]
-                                        : <Color>[
-                                            AppColors.surfaceElevatedLightTop,
-                                            AppColors.surfaceElevatedLightBottom,
-                                          ],
-                                  ),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? AppColors.pureWhite.withAlpha(0x28)
-                                        : AppColors.deepMidnightBlue
-                                            .withAlpha(0x22),
-                                    width: 0.9,
-                                  ),
+                                  color: isDark
+                                      ? AppColors.pureWhite.withAlpha(0x14)
+                                      : AppColors.iconContainerLight,
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -692,50 +657,10 @@ final class _BubbleGlassPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final rect = Offset.zero & size;
     final path = clipper.getClip(size);
-
-    // 1. Dégradé opaque (blanc glacier en clair, bleu nuit profond en sombre).
     final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: isDark
-            ? <Color>[
-                AppColors.darkSurfaceTop,
-                AppColors.darkSurfaceBottom,
-              ]
-            : <Color>[
-                AppColors.pureWhite,
-                AppColors.surfaceSoftBottom,
-              ],
-      ).createShader(rect);
+      ..color = isDark ? AppColors.darkSurface : AppColors.pureWhite;
     canvas.drawPath(path, fillPaint);
-
-    // 2. Texture de bruit pixel par pixel répétée en GPU (shader partagé).
-    final sharedShader = NoiseTextureCache.shader;
-    if (sharedShader != null) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..shader = sharedShader
-          ..color = isDark
-              ? AppColors.darkAccentMist.withAlpha(0x0E)
-              : AppColors.pureWhite.withAlpha(0x08)
-          ..blendMode = BlendMode.srcOver,
-      );
-    }
-
-    // 3. Liseré spéculaire subtil 0.9 px autour de la bulle et de la pointe.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9
-        ..color = isDark
-            ? AppColors.pureWhite.withAlpha(0x2A)
-            : AppColors.surfaceBorderLight,
-    );
   }
 
   @override
