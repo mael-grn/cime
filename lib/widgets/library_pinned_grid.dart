@@ -334,38 +334,31 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
               color: folderBg,
               border: Border.all(color: folderBorder, width: 1.0),
             ),
-            child: Stack(
-              fit: StackFit.expand,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                // Grande icône dossier directement intégrée dans la forme (aucun sous-conteneur)
-                Align(
-                  alignment: const Alignment(0, -0.34),
+                // Grande icône dossier directement intégrée, très proche du titre.
+                Transform.translate(
+                  offset: const Offset(0, 6),
                   child: Icon(
                     Icons.folder_rounded,
                     size: 78,
                     color: primaryText.withAlpha(widget.isDark ? 0xD8 : 0xE2),
                   ),
                 ),
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  bottom: 16,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                          color: primaryText,
-                        ),
-                      ),
-                    ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: primaryText,
+                    ),
                   ),
                 ),
               ],
