@@ -36,6 +36,7 @@ import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/elevated_track_overlay.dart';
+import 'package:cime/widgets/frosted_glass_surface.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
 import 'package:cime/widgets/offline_apply_morph_bar.dart';
@@ -69,6 +70,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   StreamSubscription<ElevationPoint>? _gpsSub;
   StreamSubscription<double>? _compassSub;
   NavigationController? _navController;
+  String? _lastActiveOfflineRegionId;
   Timer? _interactionSettleTimer;
   int _lastHandledFocusSeq = 0;
   bool _followUser = false;
@@ -145,6 +147,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         layer: layer,
         cacheService: scope.tileCacheService,
         httpClient: scope.httpTileClient,
+        strictDownloadedOnly: () =>
+            scope.navigationController.activeOfflineRegion != null,
       ),
     );
   }
@@ -188,6 +192,24 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   void _syncSensorPauseState() {
     final nav = _navController;
     final isOnMap = nav?.currentTab == AppTab.map;
+    final activeOffline = nav?.activeOfflineRegion;
+    if (activeOffline != null && _lastActiveOfflineRegionId != activeOffline.id) {
+      _lastActiveOfflineRegionId = activeOffline.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _flutterMapController.fitCamera(
+          CameraFit.bounds(
+            bounds: LatLngBounds(
+              LatLng(activeOffline.minLat, activeOffline.minLng),
+              LatLng(activeOffline.maxLat, activeOffline.maxLng),
+            ),
+            padding: const EdgeInsets.all(48),
+          ),
+        );
+      });
+    } else if (activeOffline == null) {
+      _lastActiveOfflineRegionId = null;
+    }
     final navDownload = nav?.isDownloadMode ?? false;
     if (navDownload != _isDownloadMode && mounted) {
       setState(() => _isDownloadMode = navDownload);
@@ -1362,6 +1384,81 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               ),
                             ),
                           ),
+                          if (scope.navigationController.activeOfflineRegion !=
+                              null)
+                            Align(
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Builder(
+                                  builder: (ctx) {
+                                    final region = scope.navigationController
+                                        .activeOfflineRegion;
+                                    if (region == null) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    final dark = Theme.of(ctx).brightness ==
+                                        Brightness.dark;
+                                    final textColor =
+                                        AppColors.primaryText(dark);
+                                    return FrostedGlassSurface(
+                                      borderRadius: BorderRadius.circular(999),
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        8,
+                                        8,
+                                        8,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Icon(
+                                            Icons.offline_pin_rounded,
+                                            size: 16,
+                                            color: textColor,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'Hors-ligne · ${region.name}',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: textColor,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          GestureDetector(
+                                            onTap: () {
+                                              CimeHaptics.selection();
+                                              scope.navigationController
+                                                  .exitOfflineRegion();
+                                            },
+                                            child: Container(
+                                              width: 24,
+                                              height: 24,
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                color: dark
+                                                    ? AppColors.pureWhite
+                                                        .withAlpha(0x20)
+                                                    : AppColors.inkBlack
+                                                        .withAlpha(0x12),
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: Icon(
+                                                Icons.close_rounded,
+                                                size: 14,
+                                                color: textColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
                           if (mapState.skiResortsLayer.isVisible &&
                               _skiResortsLoading)
                             Align(

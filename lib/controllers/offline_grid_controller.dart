@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:cime/controllers/offline_controller.dart';
-import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/config/meteo_france_config.dart';
 import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/enums/layer_type.dart';
@@ -32,16 +30,7 @@ enum GridSectorState {
 /// Contrôleur de sélection par grille de tuiles sur la carte IGN,
 /// avec suivi par Mo et progression individuelle par case.
 final class OfflineGridController extends ChangeNotifier {
-  OfflineGridController() {
-    // Zone initiale pré-téléchargée autour de Chamonix (bloc contigu en L de 3 tuiles)
-    final center = GridSector.fromLatLng(
-      const LatLng(IgnConfig.defaultLat, IgnConfig.defaultLng),
-    );
-    for (final s in <GridSector>[center, center.east, center.north]) {
-      _downloaded.add(s);
-      _sectorBytes[s] = estimatedSectorBytes;
-    }
-  }
+  OfflineGridController();
 
   /// Poids moyen estimé d'un secteur z13 téléchargé aux zooms 12..16
   /// (Plan IGN + Pentes 30°–45° + Traces hivernales, ~5,5 Mo).

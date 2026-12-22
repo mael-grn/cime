@@ -12,6 +12,7 @@ import 'package:cime/models/carnet_node.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/carnet_folder_card.dart';
+import 'package:cime/widgets/carnet_offline_zones_strip.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
 import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
 import 'package:cime/widgets/track_summary_card.dart';
@@ -463,13 +464,33 @@ final class _TracksViewState extends State<TracksView> {
                           scrollCacheExtent:
                               const ScrollCacheExtent.pixels(600),
                           slivers: <Widget>[
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                0,
-                                topPadding,
-                                0,
-                                bottomPadding,
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: topPadding),
+                                child: ListenableBuilder(
+                                  listenable: scope.offlineController,
+                                  builder: (context, _) {
+                                    final regions =
+                                        scope.offlineController.regions;
+                                    if (regions.isEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 12),
+                                      child: CarnetOfflineZonesStrip(
+                                        regions: regions,
+                                        onOpenRegion: (region) {
+                                          scope.navigationController
+                                              .enterOfflineRegion(region);
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
+                            ),
+                            SliverPadding(
+                              padding: EdgeInsets.only(bottom: bottomPadding),
                               sliver: SliverList.builder(
                         itemCount: visibleNodes.length,
                         itemBuilder: (context, index) {

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:cime/models/offline_region.dart';
 
 /// Onglets principaux de la barre de navigation pilule (Carte en premier).
 enum AppTab {
@@ -19,6 +20,7 @@ final class NavigationController extends ChangeNotifier {
   bool _isSearchActive = false;
   bool _isDownloadMode = false;
   bool _downloadIncludeTomorrow = false;
+  OfflineRegion? _activeOfflineRegion;
   bool _isSelectionMode = false;
   bool _instantTabSwitch = false;
 
@@ -29,6 +31,7 @@ final class NavigationController extends ChangeNotifier {
   bool get isSearchActive => _isSearchActive;
   bool get isDownloadMode => _isDownloadMode;
   bool get downloadIncludeTomorrow => _downloadIncludeTomorrow;
+  OfflineRegion? get activeOfflineRegion => _activeOfflineRegion;
   bool get isSelectionMode => _isSelectionMode;
   bool get instantTabSwitch => _instantTabSwitch;
 
@@ -68,6 +71,19 @@ final class NavigationController extends ChangeNotifier {
     if (active) {
       _downloadIncludeTomorrow = includeTomorrow;
     }
+    notifyListeners();
+  }
+
+  void enterOfflineRegion(OfflineRegion region) {
+    _activeOfflineRegion = region;
+    _isDownloadMode = false;
+    selectTab(AppTab.map);
+    notifyListeners();
+  }
+
+  void exitOfflineRegion() {
+    if (_activeOfflineRegion == null) return;
+    _activeOfflineRegion = null;
     notifyListeners();
   }
 

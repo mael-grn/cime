@@ -120,6 +120,7 @@ final class _CimeAppState extends State<CimeApp> {
         high: _settingsController.speedHapticHighKmh,
       );
     _offlineController = OfflineController(cacheService: _tileCacheService);
+    _offlineController.refresh();
     _snowController = SnowController(
       weatherService: _openMeteoService,
       demService: _demTileService,

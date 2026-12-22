@@ -42,11 +42,16 @@ final class CachedIgnTileProvider extends TileProvider {
     required this.layer,
     required this.cacheService,
     required this.httpClient,
+    this.strictDownloadedOnly,
   });
 
   final LayerType layer;
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
+
+  /// Quand `true`, ignore totalement la RAM, le cache temporaire et le réseau :
+  /// n'affiche strictement que les tuiles téléchargées (`is_downloaded = 1`).
+  final bool Function()? strictDownloadedOnly;
 
   @override
   bool get supportsCancelLoading => true;
@@ -65,6 +70,7 @@ final class CachedIgnTileProvider extends TileProvider {
       cacheService: cacheService,
       httpClient: httpClient,
       cancelLoading: cancelLoading,
+      strictDownloadedOnly: strictDownloadedOnly?.call() ?? false,
     );
   }
 }
@@ -79,6 +85,7 @@ final class _CachedTileImageProvider
     required this.cacheService,
     required this.httpClient,
     required this.cancelLoading,
+    required this.strictDownloadedOnly,
   });
 
   final LayerType layer;
@@ -88,6 +95,7 @@ final class _CachedTileImageProvider
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
   final Future<void> cancelLoading;
+  final bool strictDownloadedOnly;
 
   static final Uint8List _transparentPng = Uint8List.fromList(const <int>[
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -118,6 +126,14 @@ final class _CachedTileImageProvider
     _CachedTileImageProvider key,
     ImageDecoderCallback decode,
   ) async {
+    // Mode hors-ligne strict : n'affiche QUE les tuiles explicitement téléchargées
+    // (`is_downloaded = 1`), ignore RAM, cache temporaire et réseau.
+    if (strictDownloadedOnly) {
+      final downloaded =
+          await cacheService.getDownloadedTile(layer.id, z, x, y);
+      return _decodeBytes(decode, downloaded ?? _transparentPng);
+    }
+
     // 1. L1 RAM synchrone
     Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
     var isCancelled = false;
@@ -190,9 +206,10 @@ final class _CachedTileImageProvider
         other.layer == layer &&
         other.z == z &&
         other.x == x &&
-        other.y == y;
+        other.y == y &&
+        other.strictDownloadedOnly == strictDownloadedOnly;
   }
 
   @override
-  int get hashCode => Object.hash(layer, z, x, y);
+  int get hashCode => Object.hash(layer, z, x, y, strictDownloadedOnly);
 }
