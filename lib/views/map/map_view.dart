@@ -12,6 +12,7 @@ import 'package:cime/core/provider/snow_overlay_tile_provider.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/cancel_download_dialog.dart';
 import 'package:cime/dialogs/delete_track_dialog.dart';
 import 'package:cime/dialogs/out_of_france_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
@@ -236,13 +237,17 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  void _exitDownloadMode() {
+  Future<void> _exitDownloadMode() async {
     CimeHaptics.selection();
-    setState(() => _isDownloadMode = false);
-    AppScope.of(context).navigationController.setDownloadMode(false);
-    if (!_offlineGridController.isApplying) {
+    if (_offlineGridController.isApplying) {
+      final confirmed = await CancelDownloadDialog.show(context);
+      if (!confirmed || !mounted) return;
+      _offlineGridController.cancelDownload();
+    } else {
       _offlineGridController.clearPending();
     }
+    setState(() => _isDownloadMode = false);
+    AppScope.of(context).navigationController.setDownloadMode(false);
   }
 
   void _toggleCompassFollow(BuildContext context) {

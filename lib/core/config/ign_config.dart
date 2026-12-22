@@ -58,7 +58,7 @@ abstract final class IgnConfig {
         lng <= franceMaxLng;
   }
 
-  static const int maxConcurrentDownloads = 4;
+  static const int maxConcurrentDownloads = 8;
   static const Duration tileRequestTimeout = Duration(seconds: 8);
   static const int maxCacheSizeBytes = 500 * 1024 * 1024; // 500 Mo
 

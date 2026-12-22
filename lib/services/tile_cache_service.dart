@@ -281,11 +281,12 @@ final class TileCacheService {
     required int maxZoom,
     required List<LayerType> layers,
     bool includeDem = false,
+    bool Function()? isCancelled,
     DownloadProgressCallback? onProgress,
     void Function(int completed, int total, int downloadedBytes)? onByteProgress,
     void Function(int networkRequests, int cacheHits)? onRequestStats,
   }) async {
-    final coords = GeoUtils.tilesInBounds(
+    final baseCoords = GeoUtils.tilesInBounds(
       minLat: minLat,
       maxLat: maxLat,
       minLng: minLng,
@@ -293,6 +294,19 @@ final class TileCacheService {
       minZoom: minZoom,
       maxZoom: maxZoom,
     );
+    // Les calques vectoriels/overlay (pentes, traces, pistes) sont pleinement lisibles
+    // jusqu'à z=15 : les plafonner divise par ~4 leur nombre de requêtes (192 tuiles économisées / zone).
+    final overlayMaxZoom = maxZoom > 15 ? 15 : maxZoom;
+    final overlayCoords = overlayMaxZoom < maxZoom
+        ? GeoUtils.tilesInBounds(
+            minLat: minLat,
+            maxLat: maxLat,
+            minLng: minLng,
+            maxLng: maxLng,
+            minZoom: minZoom,
+            maxZoom: overlayMaxZoom,
+          )
+        : baseCoords;
 
     final demCoords = includeDem
         ? GeoUtils.tilesInBounds(
@@ -307,7 +321,10 @@ final class TileCacheService {
 
     final jobs = <(String layerId, String url, TileCoord coord)>[
       for (final layer in layers)
-        for (final coord in coords)
+        for (final coord in (layer == LayerType.planIgn ||
+                layer == LayerType.ortho)
+            ? baseCoords
+            : overlayCoords)
           (
             layer.id,
             layer == LayerType.skiResorts
@@ -338,16 +355,23 @@ final class TileCacheService {
     var networkRequests = 0;
     var cacheHits = 0;
     final total = jobs.length;
+    var nextIndex = 0;
 
-    const batchSize = IgnConfig.maxConcurrentDownloads;
-    for (var i = 0; i < jobs.length; i += batchSize) {
-      final end = (i + batchSize).clamp(0, jobs.length);
-      final batch = jobs.sublist(i, end);
+    // Pool glissant de workers (plus d'attente en fin de vague sur la tuile la plus lente).
+    final workerCount =
+        jobs.length < IgnConfig.maxConcurrentDownloads
+            ? jobs.length
+            : IgnConfig.maxConcurrentDownloads;
 
-      final results = await Future.wait(
-        batch.map((job) => _downloadSingleTile(job.$1, job.$2, job.$3)),
-      );
-      for (final res in results) {
+    Future<void> worker() async {
+      while (true) {
+        if (isCancelled?.call() == true) return;
+        final idx = nextIndex;
+        if (idx >= jobs.length) return;
+        nextIndex++;
+        final job = jobs[idx];
+        final res = await _downloadSingleTile(job.$1, job.$2, job.$3);
+        if (isCancelled?.call() == true) return;
         totalBytes += res.bytes;
         if (res.fromNetwork) {
           networkRequests++;
@@ -359,6 +383,10 @@ final class TileCacheService {
         onByteProgress?.call(completed, total, totalBytes);
       }
     }
+
+    await Future.wait(
+      List<Future<void>>.generate(workerCount, (_) => worker()),
+    );
 
     onRequestStats?.call(networkRequests, cacheHits);
     await flushPendingWrites();
@@ -377,12 +405,14 @@ final class TileCacheService {
       createdAt: DateTime.now(),
     );
 
-    final db = await _db.database;
-    await db.insert(
-      'offline_regions',
-      region.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    if (isCancelled?.call() != true) {
+      final db = await _db.database;
+      await db.insert(
+        'offline_regions',
+        region.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
     return region;
   }
 

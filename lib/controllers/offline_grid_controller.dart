@@ -56,6 +56,8 @@ final class OfflineGridController extends ChangeNotifier {
   final Map<GridSector, double> _sectorFillProgress = <GridSector, double>{};
 
   bool _isApplying = false;
+  bool _cancelRequested = false;
+  double _monotonicProgress = 0.0;
   int _downloadedBytes = 0;
   int _targetDownloadBytes = 0;
 
@@ -80,10 +82,23 @@ final class OfflineGridController extends ChangeNotifier {
   double get downloadedMb => _downloadedBytes / _bytesPerMb;
   double get totalDownloadMb => _targetDownloadBytes / _bytesPerMb;
 
-  /// Progression globale par Mo (`0.0` → `1.0`).
+  /// Progression globale strictement monotone (`0.0` → `1.0`), basée sur
+  /// les tuiles téléchargées + phases météo/BERA/table 4D (ne recule jamais).
   double get byteProgress {
-    if (_targetDownloadBytes <= 0) return _isApplying ? 1.0 : 0.0;
+    if (_isApplying) return _monotonicProgress.clamp(0.0, 1.0);
+    if (_targetDownloadBytes <= 0) return 0.0;
     return (_downloadedBytes / _targetDownloadBytes).clamp(0.0, 1.0);
+  }
+
+  /// Annule immédiatement le téléchargement en cours et ferme la notification.
+  void cancelDownload() {
+    if (!_isApplying) return;
+    _cancelRequested = true;
+    _sectorFillProgress.clear();
+    _isApplying = false;
+    _monotonicProgress = 0.0;
+    DownloadNotificationService.cancel();
+    notifyListeners();
   }
 
   /// Progression individuelle de remplissage (`0.0` → `1.0`) d'une case en cours
@@ -153,6 +168,8 @@ final class OfflineGridController extends ChangeNotifier {
     final store4D = table4DStore ?? SnowTable4DStore();
 
     _isApplying = true;
+    _cancelRequested = false;
+    _monotonicProgress = 0.0;
     _downloadedBytes = 0;
     _targetDownloadBytes = toAdd.length * estimatedSectorBytes;
     _sectorFillProgress.clear();
@@ -200,6 +217,7 @@ final class OfflineGridController extends ChangeNotifier {
 
       var completedSectorsBytes = 0;
       for (var i = 0; i < toAdd.length; i++) {
+        if (_cancelRequested) return;
         final sector = toAdd[i];
         final remainingSectorsAfter = toAdd.length - i - 1;
         final b = sector.bounds;
@@ -214,30 +232,30 @@ final class OfflineGridController extends ChangeNotifier {
           maxZoom: 16,
           layers: offlineLayers,
           includeDem: true,
+          isCancelled: () => _cancelRequested,
           onRequestStats: (netReqs, hits) {
             tileNetworkRequests += netReqs;
             tileCacheHits += hits;
           },
           onByteProgress: (completed, total, sectorBytesSoFar) {
+            if (_cancelRequested) return;
             final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
             _sectorFillProgress[sector] = ratio;
 
             final actualSoFar = completedSectorsBytes + sectorBytesSoFar;
             _downloadedBytes = actualSoFar;
+            // Garde un total strictement croissant pour éviter tout saut visuel en arrière.
+            _targetDownloadBytes = math.max(_targetDownloadBytes, actualSoFar);
 
-            final estimatedCurrentSectorTotal = ratio > 0.1
-                ? (sectorBytesSoFar / ratio).round()
-                : estimatedSectorBytes;
-            _targetDownloadBytes = math.max(
-              actualSoFar,
-              completedSectorsBytes +
-                  estimatedCurrentSectorTotal +
-                  remainingSectorsAfter * estimatedSectorBytes,
-            );
+            // Progression strictement monotone basée sur le nombre de tuiles (0..82 %).
+            final tileProgress = (((i + ratio) / toAdd.length) * 0.82)
+                .clamp(0.0, 0.82);
+            if (tileProgress > _monotonicProgress) {
+              _monotonicProgress = tileProgress;
+            }
             notifyListeners();
 
-            // Les tuiles représentent ~80 % de la barre globale.
-            final overallPct = (((i + ratio) / toAdd.length) * 80.0).round();
+            final overallPct = (_monotonicProgress * 100.0).round();
             if (overallPct >= lastNotifPct + 4) {
               lastNotifPct = overallPct;
               DownloadNotificationService.showProgress(
@@ -250,12 +268,14 @@ final class OfflineGridController extends ChangeNotifier {
           },
         );
 
+        if (_cancelRequested) return;
+
         final finalSectorBytes =
             region.sizeBytes > 0 ? region.sizeBytes : estimatedSectorBytes;
         completedSectorsBytes += finalSectorBytes;
         _downloadedBytes = completedSectorsBytes;
         _targetDownloadBytes = math.max(
-          _downloadedBytes,
+          _targetDownloadBytes,
           completedSectorsBytes + remainingSectorsAfter * estimatedSectorBytes,
         );
 
@@ -267,7 +287,7 @@ final class OfflineGridController extends ChangeNotifier {
         notifyListeners();
       }
 
-      if (toAdd.isNotEmpty) {
+      if (toAdd.isNotEmpty && !_cancelRequested) {
         // Déduplication stricte des secteurs météo (25×25 km) et massifs BERA.
         final uniqueSectors =
             <String, ({String key, double lat, double lng})>{};
@@ -291,12 +311,16 @@ final class OfflineGridController extends ChangeNotifier {
 
         // BERA (1 requête max par massif)
         if (MeteoFranceConfig.hasDpbraKey && uniqueMassifs.isNotEmpty) {
+          if (_cancelRequested) return;
+          _monotonicProgress = math.max(_monotonicProgress, 0.85);
+          notifyListeners();
           await DownloadNotificationService.showProgress(
             title: 'Téléchargement hors-ligne ($dayLabel)',
             subtitle: 'Récupération du bulletin BERA…',
-            progress: 84,
+            progress: 85,
           );
           for (final entry in uniqueMassifs.values) {
+            if (_cancelRequested) return;
             await mf.fetchBera(lat: entry.lat, lng: entry.lng);
             beraRequests++;
           }
@@ -306,10 +330,14 @@ final class OfflineGridController extends ChangeNotifier {
         final totalSecs = uniqueSectors.length;
         var secDone = 0;
         for (final sec in uniqueSectors.values) {
+          if (_cancelRequested) return;
+          final pct = 86 + ((secDone / totalSecs) * 12).round();
+          _monotonicProgress = math.max(_monotonicProgress, pct / 100.0);
+          notifyListeners();
           await DownloadNotificationService.showProgress(
             title: 'Téléchargement hors-ligne ($dayLabel)',
             subtitle: 'Météo & table 4D (${secDone + 1}/$totalSecs)…',
-            progress: 86 + ((secDone / totalSecs) * 12).round(),
+            progress: pct,
           );
 
           final hours = await weather.fetchSeasonHours(
@@ -326,6 +354,7 @@ final class OfflineGridController extends ChangeNotifier {
             nivoseRequests = uniqueNivoseStations.length;
           }
 
+          if (_cancelRequested) return;
           final table4D = await compute(
             SnowAlgorithm.simulate4D,
             SnowTable4DInput(
@@ -337,9 +366,13 @@ final class OfflineGridController extends ChangeNotifier {
               config: algorithmConfig,
             ),
           );
+          if (_cancelRequested) return;
           await store4D.save(table4D);
           secDone++;
         }
+
+        if (_cancelRequested) return;
+        _monotonicProgress = 1.0;
 
         final totalRequests =
             tileNetworkRequests + meteoRequests + beraRequests + nivoseRequests;
