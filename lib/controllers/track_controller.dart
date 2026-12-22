@@ -100,7 +100,7 @@ final class TrackController extends ChangeNotifier {
     final validRootIds = <String>{
       for (final f in _folders) f.id,
       for (final t in _tracks)
-        if (t.folderId == null) t.id,
+        if (t.folderName == null) t.id,
     };
     final before = _pinnedIds.length;
     _pinnedIds.removeWhere((id) => !validRootIds.contains(id));
