@@ -7,7 +7,7 @@ final class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const String _dbName = 'cime_offline.db';
-  static const int _dbVersion = 9;
+  static const int _dbVersion = 10;
 
   Database? _database;
   Future<Database>? _opening;
@@ -98,6 +98,7 @@ final class LocalDatabase {
     await _createSettingsTable(db);
     await _createSnowAnchorsTable(db);
     await _createMeteoFranceTables(db);
+    await _createSnowTables4D(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -141,6 +142,21 @@ final class LocalDatabase {
     if (oldVersion < 9) {
       await db.execute('DROP TABLE IF EXISTS ski_resort_cache');
     }
+    if (oldVersion < 10) {
+      await _createSnowTables4D(db);
+    }
+  }
+
+  Future<void> _createSnowTables4D(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS snow_tables_4d (
+        sector_key TEXT PRIMARY KEY,
+        start_day_ms INTEGER NOT NULL,
+        include_tomorrow INTEGER NOT NULL DEFAULT 0,
+        computed_at_ms INTEGER NOT NULL,
+        data BLOB NOT NULL
+      )
+    ''');
   }
 
   Future<void> _createMeteoFranceTables(Database db) async {

@@ -185,7 +185,25 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   /// l'utilisateur navigue sur un autre onglet (l'enregistrement d'activité
   /// dans `TrackController` reste indépendant et actif).
   void _syncSensorPauseState() {
-    final isOnMap = _navController?.currentTab == AppTab.map;
+    final nav = _navController;
+    final isOnMap = nav?.currentTab == AppTab.map;
+    final navDownload = nav?.isDownloadMode ?? false;
+    if (navDownload != _isDownloadMode && mounted) {
+      setState(() => _isDownloadMode = navDownload);
+      if (navDownload) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final cam = _flutterMapController.camera;
+          if (cam.zoom > 12.2) {
+            _cameraAnimator.animateTo(cam.center, zoom: 11.5);
+          } else if (cam.zoom < 10.2) {
+            _cameraAnimator.animateTo(cam.center, zoom: 11.2);
+          }
+        });
+      } else if (!_offlineGridController.isApplying) {
+        _offlineGridController.clearPending();
+      }
+    }
     final gps = _gpsSub;
     if (gps != null) {
       if (isOnMap && gps.isPaused) {
@@ -218,19 +236,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  void _toggleDownloadMode() {
+  void _exitDownloadMode() {
     CimeHaptics.selection();
-    final entering = !_isDownloadMode;
-    setState(() => _isDownloadMode = entering);
-    AppScope.of(context).navigationController.setDownloadMode(entering);
-    if (entering) {
-      final cam = _flutterMapController.camera;
-      if (cam.zoom > 12.2) {
-        _cameraAnimator.animateTo(cam.center, zoom: 11.5);
-      } else if (cam.zoom < 10.2) {
-        _cameraAnimator.animateTo(cam.center, zoom: 11.2);
-      }
-    } else if (!_offlineGridController.isApplying) {
+    setState(() => _isDownloadMode = false);
+    AppScope.of(context).navigationController.setDownloadMode(false);
+    if (!_offlineGridController.isApplying) {
       _offlineGridController.clearPending();
     }
   }
@@ -1298,12 +1308,14 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                       isActive: _followUser,
                                       onTap: () => _toggleFollowGps(context),
                                     ),
-                                    const SizedBox(height: 10),
-                                    MapControlButton(
-                                      icon: Icons.download_rounded,
-                                      isActive: _isDownloadMode,
-                                      onTap: _toggleDownloadMode,
-                                    ),
+                                    if (_isDownloadMode) ...<Widget>[
+                                      const SizedBox(height: 10),
+                                      MapControlButton(
+                                        icon: Icons.close_rounded,
+                                        isActive: false,
+                                        onTap: _exitDownloadMode,
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -1330,8 +1342,14 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                         _isDownloadMode && !searchActive,
                                     onApply: () {
                                       CimeHaptics.medium();
+                                      final includeTomorrow = scope
+                                          .navigationController
+                                          .downloadIncludeTomorrow;
                                       _offlineGridController.applyChanges(
                                         scope.offlineController,
+                                        algorithmConfig:
+                                            scope.snowController.algorithmConfig,
+                                        includeTomorrow: includeTomorrow,
                                       );
                                     },
                                   ),

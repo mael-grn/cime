@@ -3,8 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:cime/controllers/offline_controller.dart';
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/config/meteo_france_config.dart';
+import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
+import 'package:cime/models/snow_algorithm_config.dart';
+import 'package:cime/services/download_notification_service.dart';
+import 'package:cime/services/meteo_france_service.dart';
+import 'package:cime/services/open_meteo_service.dart';
+import 'package:cime/services/snow_algorithm.dart';
+import 'package:cime/services/snow_table_4d_store.dart';
 
 /// État d'une tuile de la grille de téléchargement hors-ligne.
 enum GridSectorState {
@@ -125,12 +133,24 @@ final class OfflineGridController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applique suppressions et téléchargements avec suivi par Mo et par case.
-  Future<void> applyChanges(OfflineController offlineController) async {
+  /// Applique suppressions et téléchargements complets (IGN + satellite + tous les
+  /// calques + relief DEM + météo Open-Meteo + BERA + Nivôse + table 4D 48 h)
+  /// avec notification Android persistante et décompte exact des requêtes.
+  Future<void> applyChanges(
+    OfflineController offlineController, {
+    OpenMeteoService? weatherService,
+    MeteoFranceService? meteoFranceService,
+    SnowTable4DStore? table4DStore,
+    SnowAlgorithmConfig algorithmConfig = SnowAlgorithmConfig.defaults,
+    bool includeTomorrow = false,
+  }) async {
     if (_isApplying || !hasPendingChanges) return;
 
     final toRemove = _pendingRemove.toList(growable: false);
     final toAdd = _pendingAdd.toList(growable: false);
+    final weather = weatherService ?? OpenMeteoService();
+    final mf = meteoFranceService ?? MeteoFranceService();
+    final store4D = table4DStore ?? SnowTable4DStore();
 
     _isApplying = true;
     _downloadedBytes = 0;
@@ -140,6 +160,15 @@ final class OfflineGridController extends ChangeNotifier {
       _sectorFillProgress[s] = 0.0;
     }
     notifyListeners();
+
+    var tileNetworkRequests = 0;
+    var tileCacheHits = 0;
+    var meteoRequests = 0;
+    var beraRequests = 0;
+    var nivoseRequests = 0;
+    var lastNotifPct = -1;
+
+    final dayLabel = includeTomorrow ? "Aujourd'hui + Demain" : "Aujourd'hui";
 
     try {
       for (final sector in toRemove) {
@@ -152,6 +181,22 @@ final class OfflineGridController extends ChangeNotifier {
         _sectorBytes.remove(sector);
         notifyListeners();
       }
+
+      if (toAdd.isNotEmpty) {
+        await DownloadNotificationService.showProgress(
+          title: 'Téléchargement hors-ligne ($dayLabel)',
+          subtitle: 'Préparation de ${toAdd.length} zone(s)…',
+          progress: 0,
+        );
+      }
+
+      const offlineLayers = <LayerType>[
+        LayerType.planIgn,
+        LayerType.ortho,
+        LayerType.slopes,
+        LayerType.winterRoutes,
+        LayerType.skiResorts,
+      ];
 
       var completedSectorsBytes = 0;
       for (var i = 0; i < toAdd.length; i++) {
@@ -167,20 +212,19 @@ final class OfflineGridController extends ChangeNotifier {
           maxLng: b.maxLng,
           minZoom: 12,
           maxZoom: 16,
-          layers: const <LayerType>[
-            LayerType.planIgn,
-            LayerType.slopes,
-            LayerType.winterRoutes,
-          ],
+          layers: offlineLayers,
+          includeDem: true,
+          onRequestStats: (netReqs, hits) {
+            tileNetworkRequests += netReqs;
+            tileCacheHits += hits;
+          },
           onByteProgress: (completed, total, sectorBytesSoFar) {
             final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
             _sectorFillProgress[sector] = ratio;
 
-            // Met à jour les octets téléchargés en temps réel par Mo
             final actualSoFar = completedSectorsBytes + sectorBytesSoFar;
             _downloadedBytes = actualSoFar;
 
-            // Affine l'estimation du total si la taille réelle diffère
             final estimatedCurrentSectorTotal = ratio > 0.1
                 ? (sectorBytesSoFar / ratio).round()
                 : estimatedSectorBytes;
@@ -191,6 +235,18 @@ final class OfflineGridController extends ChangeNotifier {
                   remainingSectorsAfter * estimatedSectorBytes,
             );
             notifyListeners();
+
+            // Les tuiles représentent ~80 % de la barre globale.
+            final overallPct = (((i + ratio) / toAdd.length) * 80.0).round();
+            if (overallPct >= lastNotifPct + 4) {
+              lastNotifPct = overallPct;
+              DownloadNotificationService.showProgress(
+                title: 'Téléchargement hors-ligne ($dayLabel)',
+                subtitle:
+                    'Cartes & calques · zone ${i + 1}/${toAdd.length} ($overallPct %)',
+                progress: overallPct,
+              );
+            }
           },
         );
 
@@ -211,10 +267,100 @@ final class OfflineGridController extends ChangeNotifier {
         notifyListeners();
       }
 
+      if (toAdd.isNotEmpty) {
+        // Déduplication stricte des secteurs météo (25×25 km) et massifs BERA.
+        final uniqueSectors =
+            <String, ({String key, double lat, double lng})>{};
+        final uniqueMassifs = <int, ({double lat, double lng})>{};
+        final uniqueNivoseStations = <String>{};
+
+        for (final s in toAdd) {
+          final b = s.bounds;
+          final cLat = (b.minLat + b.maxLat) * 0.5;
+          final cLng = (b.minLng + b.maxLng) * 0.5;
+          final sec = OpenMeteoConfig.sectorFor(cLat, cLng);
+          uniqueSectors[sec.key] = sec;
+          final massif = MeteoFranceConfig.nearestMassif(cLat, cLng);
+          if (massif != null) {
+            uniqueMassifs.putIfAbsent(massif.id, () => (lat: cLat, lng: cLng));
+          }
+          for (final st in MeteoFranceConfig.nearestNivoses(cLat, cLng)) {
+            uniqueNivoseStations.add(st.id);
+          }
+        }
+
+        // BERA (1 requête max par massif)
+        if (MeteoFranceConfig.hasDpbraKey && uniqueMassifs.isNotEmpty) {
+          await DownloadNotificationService.showProgress(
+            title: 'Téléchargement hors-ligne ($dayLabel)',
+            subtitle: 'Récupération du bulletin BERA…',
+            progress: 84,
+          );
+          for (final entry in uniqueMassifs.values) {
+            await mf.fetchBera(lat: entry.lat, lng: entry.lng);
+            beraRequests++;
+          }
+        }
+
+        // Météo + Nivôse + Table 4D compacte (1 fois par secteur 25×25 km)
+        final totalSecs = uniqueSectors.length;
+        var secDone = 0;
+        for (final sec in uniqueSectors.values) {
+          await DownloadNotificationService.showProgress(
+            title: 'Téléchargement hors-ligne ($dayLabel)',
+            subtitle: 'Météo & table 4D (${secDone + 1}/$totalSecs)…',
+            progress: 86 + ((secDone / totalSecs) * 12).round(),
+          );
+
+          final hours = await weather.fetchSeasonHours(
+            lat: sec.lat,
+            lng: sec.lng,
+          );
+          meteoRequests += 2; // max 1 archive + 1 forecast (skip auto si cache frais)
+          await weather.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
+          meteoRequests += 1;
+
+          if (MeteoFranceConfig.hasDpobsKey &&
+              uniqueNivoseStations.isNotEmpty) {
+            await mf.fetchNivoseAnchors(lat: sec.lat, lng: sec.lng);
+            nivoseRequests = uniqueNivoseStations.length;
+          }
+
+          final table4D = await compute(
+            SnowAlgorithm.simulate4D,
+            SnowTable4DInput(
+              sectorKey: sec.key,
+              centerLat: sec.lat,
+              centerLng: sec.lng,
+              hours: hours,
+              includeTomorrow: includeTomorrow,
+              config: algorithmConfig,
+            ),
+          );
+          await store4D.save(table4D);
+          secDone++;
+        }
+
+        final totalRequests =
+            tileNetworkRequests + meteoRequests + beraRequests + nivoseRequests;
+        debugPrint(
+          'OfflinePack complete ($dayLabel) — '
+          'zones=${toAdd.length}, sectors=${uniqueSectors.length}, '
+          'tileNet=$tileNetworkRequests (cacheHits=$tileCacheHits), '
+          'openMeteoMax=$meteoRequests, beraMax=$beraRequests, '
+          'nivoseMax=$nivoseRequests, totalMax=$totalRequests',
+        );
+
+        await DownloadNotificationService.showComplete(
+          title: 'Données hors-ligne prêtes',
+          subtitle:
+              '${toAdd.length} zone(s) · $tileNetworkRequests tuiles + météo/BERA ($totalRequests req. max)',
+        );
+      }
+
       if (_targetDownloadBytes > 0) {
         _downloadedBytes = _targetDownloadBytes;
         notifyListeners();
-        // Courte pause pour laisser la barre atteindre 100 % proprement
         await Future<void>.delayed(const Duration(milliseconds: 320));
       }
     } finally {

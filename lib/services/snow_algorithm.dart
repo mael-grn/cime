@@ -1,10 +1,12 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/snow_table_4d.dart';
 import 'package:cime/models/snow_timeline_event.dart';
 import 'package:cime/models/snow_stratigraphy.dart';
 import 'package:cime/models/weather_hour.dart';
@@ -1736,4 +1738,177 @@ abstract final class SnowAlgorithm {
     final startOfYear = DateTime.utc(utcTime.year, 1, 1);
     return utcTime.difference(startOfYear).inDays + 1;
   }
+
+  /// Construit la table 4D compacte (`17 alt × 8 expo × 4 pentes × 3 SVF × 48 h`)
+  /// sur les journées `Aujourd'hui` (0..23 h) et `Demain` (24..47 h) en exécutant
+  /// exactement la même physique horaire V4 depuis le début de saison.
+  static SnowTable4D simulate4D(SnowTable4DInput input) {
+    final nowUtc = (input.targetTimeUtc ?? DateTime.now()).toUtc();
+    final nowLocal = nowUtc.toLocal();
+    final startDayLocal = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+    final startDayUtc = startDayLocal.toUtc();
+    final endWindowUtc = startDayUtc.add(const Duration(hours: 48));
+    final cfg = input.config;
+
+    final bytes = Uint8List(SnowTable4D.expectedByteLength);
+    final data = ByteData.sublistView(bytes);
+    if (input.hours.isEmpty) {
+      return SnowTable4D(
+        sectorKey: input.sectorKey,
+        startDayUtc: startDayUtc,
+        includeTomorrow: input.includeTomorrow,
+        computedAtUtc: nowUtc,
+        bytes: bytes,
+      );
+    }
+
+    final states = List<_SlopeState>.generate(
+      SnowTable4D.totalProfiles,
+      (_) => _SlopeState(),
+      growable: false,
+    );
+
+    final startMs = startDayUtc.millisecondsSinceEpoch;
+    final endMs = endWindowUtc.millisecondsSinceEpoch;
+
+    for (final hour in input.hours) {
+      final hMs = hour.timeUtc.millisecondsSinceEpoch;
+      if (hMs >= endMs) break;
+
+      final basePrecipMm = _resolvePrecipMm(hour);
+      final baseLapse = _baseLapsePerM(hour, cfg);
+      final lapse = _effectiveLapsePerM(hour, cfg, baseLapse);
+      final localRh = _effectiveRhPct(hour.relativeHumidityPct, basePrecipMm);
+      final inWindow = hMs >= startMs;
+      final hourIdx =
+          inWindow ? ((hMs - startMs) ~/ 3600000).clamp(0, 47) : -1;
+
+      for (var altIdx = 0; altIdx < SnowTable4D.altitudeCount; altIdx++) {
+        final altM =
+            (SnowTable4D.minAltitudeM + altIdx * SnowTable4D.altitudeStepM)
+                .toDouble();
+        final localTempC = _localTempAtAltitude(
+          hour: hour,
+          altitudeM: altM,
+          lapsePerM: lapse,
+          baseLapsePerM: baseLapse,
+        );
+        final orographic = _orographicFactor(altM, hour.modelElevationM, cfg);
+        final precipMm = basePrecipMm * orographic;
+        final rawPhaseTempC =
+            cfg.enableWetBulb ? wetBulbTempC(localTempC, localRh) : localTempC;
+        final isoCooling = precipMm > 1.5
+            ? math.min(0.8, 0.12 * (precipMm - 1.5))
+            : 0.0;
+        final phaseTempC = rawPhaseTempC - isoCooling;
+        final snowFraction = _snowFractionFromPhaseTemp(
+          phaseTempC,
+          cfg.rainSnowThresholdC,
+        );
+        final localWindKmh = _altitudeWindKmh(
+          hour.windSpeedKmh,
+          altM,
+          hour.modelElevationM,
+        );
+
+        for (var aspIdx = 0; aspIdx < SnowTable4D.aspectCount; aspIdx++) {
+          final aspDeg = aspIdx * 45.0;
+          final windCos = _signedWindCosine(hour.windDirectionDeg, aspDeg);
+
+          for (var slpIdx = 0; slpIdx < SnowTable4D.slopeCount; slpIdx++) {
+            final slpDeg = SnowTable4D.slopeClassesDeg[slpIdx];
+            final slopeSvf = _skyViewFactor(slpDeg);
+            final slopeRad = effectiveSlopeRadiationWm2(
+              utcTime: hour.timeUtc,
+              latDeg: input.centerLat,
+              lngDeg: input.centerLng,
+              slopeDeg: slpDeg,
+              aspectDeg: aspDeg,
+              directHorizontalWm2: hour.directRadiationWm2,
+              diffuseWm2: hour.diffuseRadiationWm2,
+            );
+
+            for (var svfIdx = 0; svfIdx < SnowTable4D.svfCount; svfIdx++) {
+              final svf = math.min(slopeSvf, SnowTable4D.svfClasses[svfIdx]);
+              final pIdx =
+                  SnowTable4D.profileIndexOf(altIdx, aspIdx, slpIdx, svfIdx);
+              final st = states[pIdx];
+              final prevDepth = st.depthCm;
+
+              _stepHour(
+                state: st,
+                hour: hour,
+                altitudeM: altM,
+                localTempC: localTempC,
+                localRhPct: localRh,
+                phaseTempC: phaseTempC,
+                snowFraction: snowFraction,
+                precipMm: precipMm,
+                localWindKmh: localWindKmh,
+                slopeDeg: slpDeg,
+                skyViewFactor: svf,
+                slopeRadWm2: slopeRad,
+                signedWindCos: windCos,
+                cfg: cfg,
+              );
+
+              if (inWindow && hourIdx >= 0) {
+                final freshCm =
+                    math.max(0.0, st.depthCm - prevDepth) * snowFraction;
+                final profile = _toProfile(st, cfg);
+                final weather = SnowHourWeather.resolve(
+                  localHour: hourIdx % 24,
+                  freshSnowCm: freshCm,
+                  rainMm: precipMm * (1.0 - snowFraction),
+                  windKmh: localWindKmh,
+                  cloudCoverPct: hour.cloudCoverPct,
+                );
+                SnowTable4D.encodeSlot(
+                  data,
+                  profileIdx: pIdx,
+                  hourIdx: hourIdx,
+                  quality: profile.quality,
+                  depthCm: profile.depthCm,
+                  tempC: localTempC,
+                  windKmh: localWindKmh,
+                  weather: weather,
+                  precipMm: precipMm,
+                  cloudPct: hour.cloudCoverPct,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return SnowTable4D(
+      sectorKey: input.sectorKey,
+      startDayUtc: startDayUtc,
+      includeTomorrow: input.includeTomorrow,
+      computedAtUtc: nowUtc,
+      bytes: bytes,
+    );
+  }
+}
+
+/// Paramètres sérialisables envoyés à l'Isolate pour générer une table 4D hors-ligne.
+final class SnowTable4DInput {
+  const SnowTable4DInput({
+    required this.sectorKey,
+    required this.centerLat,
+    required this.centerLng,
+    required this.hours,
+    required this.includeTomorrow,
+    this.targetTimeUtc,
+    this.config = SnowAlgorithmConfig.defaults,
+  });
+
+  final String sectorKey;
+  final double centerLat;
+  final double centerLng;
+  final List<WeatherHour> hours;
+  final bool includeTomorrow;
+  final DateTime? targetTimeUtc;
+  final SnowAlgorithmConfig config;
 }

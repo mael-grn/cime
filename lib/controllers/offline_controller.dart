@@ -35,7 +35,9 @@ final class OfflineController extends ChangeNotifier {
     required int minZoom,
     required int maxZoom,
     required List<LayerType> layers,
+    bool includeDem = false,
     void Function(int completed, int total, int downloadedBytes)? onByteProgress,
+    void Function(int networkRequests, int cacheHits)? onRequestStats,
   }) async {
     _isDownloading = true;
     _downloadProgress = 0.0;
@@ -52,11 +54,13 @@ final class OfflineController extends ChangeNotifier {
         minZoom: minZoom,
         maxZoom: maxZoom,
         layers: layers,
+        includeDem: includeDem,
         onProgress: (completed, total) {
           _downloadProgress = total == 0 ? 1.0 : completed / total;
           notifyListeners();
         },
         onByteProgress: onByteProgress,
+        onRequestStats: onRequestStats,
       );
       await refresh();
       return region;

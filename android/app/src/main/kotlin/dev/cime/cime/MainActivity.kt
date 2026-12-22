@@ -1,7 +1,12 @@
 package dev.cime.cime
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -98,6 +103,31 @@ class MainActivity : FlutterActivity() {
         ActivityTrackingService.onTogglePauseListener = {
             trackingChannel.invokeMethod("onTogglePause", null)
         }
+
+        MethodChannel(messenger, "dev.cime.cime/download_notification")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "showProgress" -> {
+                        val title = call.argument<String>("title") ?: "Téléchargement hors-ligne"
+                        val subtitle = call.argument<String>("subtitle") ?: ""
+                        val progress = (call.argument<Int>("progress") ?: 0).coerceIn(0, 100)
+                        val indeterminate = call.argument<Boolean>("indeterminate") ?: false
+                        showDownloadNotification(title, subtitle, progress, indeterminate, ongoing = true)
+                        result.success(true)
+                    }
+                    "showComplete" -> {
+                        val title = call.argument<String>("title") ?: "Téléchargement terminé"
+                        val subtitle = call.argument<String>("subtitle") ?: ""
+                        showDownloadNotification(title, subtitle, 100, false, ongoing = false)
+                        result.success(true)
+                    }
+                    "cancel" -> {
+                        cancelDownloadNotification()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
@@ -333,5 +363,67 @@ class MainActivity : FlutterActivity() {
         val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         sensorManager?.unregisterListener(listener)
         getSystemVibrator()?.cancel()
+    }
+
+    private fun showDownloadNotification(
+        title: String,
+        subtitle: String,
+        progress: Int,
+        indeterminate: Boolean,
+        ongoing: Boolean,
+    ) {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val channelId = "cime_offline_downloads"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Téléchargements hors-ligne",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Progression du téléchargement des cartes et prévisions neige"
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        val pendingIntent = PendingIntent.getActivity(this, 4001, launchIntent, pendingFlags)
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        builder
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(title)
+            .setContentText(subtitle)
+            .setContentIntent(pendingIntent)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(!ongoing)
+        if (ongoing) {
+            builder.setProgress(100, progress, indeterminate)
+        } else {
+            builder
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setProgress(0, 0, false)
+        }
+        manager.notify(4001, builder.build())
+    }
+
+    private fun cancelDownloadNotification() {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        manager.cancel(4001)
     }
 }

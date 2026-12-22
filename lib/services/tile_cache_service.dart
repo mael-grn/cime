@@ -280,8 +280,10 @@ final class TileCacheService {
     required int minZoom,
     required int maxZoom,
     required List<LayerType> layers,
+    bool includeDem = false,
     DownloadProgressCallback? onProgress,
     void Function(int completed, int total, int downloadedBytes)? onByteProgress,
+    void Function(int networkRequests, int cacheHits)? onRequestStats,
   }) async {
     final coords = GeoUtils.tilesInBounds(
       minLat: minLat,
@@ -292,13 +294,49 @@ final class TileCacheService {
       maxZoom: maxZoom,
     );
 
-    final jobs = <(LayerType, TileCoord)>[
+    final demCoords = includeDem
+        ? GeoUtils.tilesInBounds(
+            minLat: minLat,
+            maxLat: maxLat,
+            minLng: minLng,
+            maxLng: maxLng,
+            minZoom: 12,
+            maxZoom: 13,
+          )
+        : const <TileCoord>[];
+
+    final jobs = <(String layerId, String url, TileCoord coord)>[
       for (final layer in layers)
-        for (final coord in coords) (layer, coord),
+        for (final coord in coords)
+          (
+            layer.id,
+            layer == LayerType.skiResorts
+                ? IgnConfig.buildOpenSnowMapUrl(
+                    z: coord.z,
+                    x: coord.x,
+                    y: coord.y,
+                  )
+                : IgnConfig.buildWmtsUrl(
+                    layer: layer.id,
+                    format: layer.format,
+                    z: coord.z,
+                    x: coord.x,
+                    y: coord.y,
+                  ),
+            coord,
+          ),
+      for (final coord in demCoords)
+        (
+          IgnConfig.terrariumDemLayer,
+          IgnConfig.buildTerrariumUrl(z: coord.z, x: coord.x, y: coord.y),
+          coord,
+        ),
     ];
 
     var completed = 0;
     var totalBytes = 0;
+    var networkRequests = 0;
+    var cacheHits = 0;
     final total = jobs.length;
 
     const batchSize = IgnConfig.maxConcurrentDownloads;
@@ -306,17 +344,23 @@ final class TileCacheService {
       final end = (i + batchSize).clamp(0, jobs.length);
       final batch = jobs.sublist(i, end);
 
-      final sizes = await Future.wait(
-        batch.map((job) => _downloadSingleTile(job.$1, job.$2)),
+      final results = await Future.wait(
+        batch.map((job) => _downloadSingleTile(job.$1, job.$2, job.$3)),
       );
-      for (final size in sizes) {
-        totalBytes += size;
+      for (final res in results) {
+        totalBytes += res.bytes;
+        if (res.fromNetwork) {
+          networkRequests++;
+        } else {
+          cacheHits++;
+        }
         completed++;
         onProgress?.call(completed, total);
         onByteProgress?.call(completed, total, totalBytes);
       }
     }
 
+    onRequestStats?.call(networkRequests, cacheHits);
     await flushPendingWrites();
 
     final region = OfflineRegion(
@@ -342,40 +386,37 @@ final class TileCacheService {
     return region;
   }
 
-  Future<int> _downloadSingleTile(LayerType layer, TileCoord coord) async {
-    final cached = await getTile(layer.id, coord.z, coord.x, coord.y);
+  Future<({int bytes, bool fromNetwork})> _downloadSingleTile(
+    String layerId,
+    String url,
+    TileCoord coord,
+  ) async {
+    final cached = await getTile(layerId, coord.z, coord.x, coord.y);
     if (cached != null) {
       // Marque la tuile déjà en cache comme officiellement téléchargée hors-ligne.
       queueTileSave(
-        layer.id,
+        layerId,
         coord.z,
         coord.x,
         coord.y,
         cached,
         isDownloaded: true,
       );
-      return cached.lengthInBytes;
+      return (bytes: cached.lengthInBytes, fromNetwork: false);
     }
     try {
-      final url = IgnConfig.buildWmtsUrl(
-        layer: layer.id,
-        format: layer.format,
-        z: coord.z,
-        x: coord.x,
-        y: coord.y,
-      );
       final bytes = await _httpClient.fetchTileBytes(url);
       queueTileSave(
-        layer.id,
+        layerId,
         coord.z,
         coord.x,
         coord.y,
         bytes,
         isDownloaded: true,
       );
-      return bytes.lengthInBytes;
+      return (bytes: bytes.lengthInBytes, fromNetwork: true);
     } catch (_) {
-      return 0;
+      return (bytes: 0, fromNetwork: true);
     }
   }
 

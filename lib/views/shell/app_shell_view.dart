@@ -9,6 +9,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
+import 'package:cime/dialogs/offline_day_picker_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/models/carnet_folder.dart';
@@ -124,6 +125,15 @@ final class _AppShellViewState extends State<AppShellView> {
         if (name != null && context.mounted) {
           AppScope.of(context).trackController.createFolder(name);
         }
+      case TracksAddAction.downloadData:
+        final day = await OfflineDayPickerDialog.show(context);
+        if (day == null || !context.mounted) return;
+        final nav = AppScope.of(context).navigationController;
+        nav.setDownloadMode(
+          true,
+          includeTomorrow: day == OfflineDownloadDay.tomorrow,
+        );
+        nav.selectTab(AppTab.map);
     }
   }
 

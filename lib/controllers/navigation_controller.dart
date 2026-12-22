@@ -18,6 +18,7 @@ final class NavigationController extends ChangeNotifier {
   bool _isMapInteracting = false;
   bool _isSearchActive = false;
   bool _isDownloadMode = false;
+  bool _downloadIncludeTomorrow = false;
   bool _isSelectionMode = false;
   bool _instantTabSwitch = false;
 
@@ -27,6 +28,7 @@ final class NavigationController extends ChangeNotifier {
   bool get isMapInteracting => _isMapInteracting;
   bool get isSearchActive => _isSearchActive;
   bool get isDownloadMode => _isDownloadMode;
+  bool get downloadIncludeTomorrow => _downloadIncludeTomorrow;
   bool get isSelectionMode => _isSelectionMode;
   bool get instantTabSwitch => _instantTabSwitch;
 
@@ -57,9 +59,15 @@ final class NavigationController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setDownloadMode(bool active) {
-    if (_isDownloadMode == active) return;
+  void setDownloadMode(bool active, {bool includeTomorrow = false}) {
+    if (_isDownloadMode == active &&
+        (!active || _downloadIncludeTomorrow == includeTomorrow)) {
+      return;
+    }
     _isDownloadMode = active;
+    if (active) {
+      _downloadIncludeTomorrow = includeTomorrow;
+    }
     notifyListeners();
   }
 
