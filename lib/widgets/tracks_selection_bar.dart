@@ -79,10 +79,9 @@ final class TracksSelectionBar extends StatelessWidget {
                 const SizedBox(width: 10),
                 Tooltip(
                   message: 'Dossier',
-                  child: CimeCloseButton(
-                    size: _btnSize,
-                    iconSize: 23,
+                  child: MapControlButton(
                     icon: Icons.create_new_folder_rounded,
+                    isActive: false,
                     onTap: onAddToFolder,
                   ),
                 ),
@@ -120,7 +119,6 @@ final class _DangerActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Tooltip(
       message: tooltip,
       child: CimePressable(
@@ -132,20 +130,14 @@ final class _DangerActionButton extends StatelessWidget {
           width: size,
           height: size,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
+          decoration: const BoxDecoration(
             shape: BoxShape.circle,
-            color: isDark
-                ? AppColors.dangerRed.withAlpha(0x30)
-                : AppColors.dangerRed.withAlpha(0x18),
-            border: Border.all(
-              color: AppColors.dangerRed.withAlpha(isDark ? 0x66 : 0x3D),
-              width: 1.0,
-            ),
+            color: AppColors.dangerRed,
           ),
           child: const Icon(
             Icons.delete_outline_rounded,
             size: 23,
-            color: AppColors.dangerRed,
+            color: AppColors.pureWhite,
           ),
         ),
       ),

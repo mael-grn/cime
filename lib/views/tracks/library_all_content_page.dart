@@ -162,7 +162,6 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
         break;
       }
     }
-    _clearSelection();
     if (hitLimit && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Maximum 4 éléments épinglés.')),
@@ -188,7 +187,6 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
         ...node.allTracks,
     ];
     scope.mapController.showTracks(tracks);
-    _clearSelection();
   }
 
   void _hideSelectedFromMap() {
@@ -198,7 +196,6 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
         for (final t in node.allTracks) t.id,
     ];
     scope.mapController.hideTracks(trackIds);
-    _clearSelection();
   }
 
   Future<void> _addSelectedToFolder() async {
