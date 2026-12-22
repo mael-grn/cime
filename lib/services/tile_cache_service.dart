@@ -54,6 +54,8 @@ final class TileCacheService {
   static const int _batchFlushThreshold = 60;
   static const Duration _batchFlushDelay = Duration(milliseconds: 1400);
   static const int _maxConcurrentReads = 2;
+  static const int _livePruneCheckBytes = 10 * 1024 * 1024;
+  static const double _pruneHysteresisRatio = 0.90;
 
   final LocalDatabase _db;
   final HttpTileClient _httpClient;
@@ -62,6 +64,14 @@ final class TileCacheService {
   int _activeReads = 0;
   final List<_PendingTileWrite> _writeQueue = <_PendingTileWrite>[];
   Timer? _flushTimer;
+  int? _tempCacheLimitMb;
+  int _tempBytesWrittenSincePrune = 0;
+  bool _isPruning = false;
+
+  /// Met à jour la limite de cache temporaire utilisée par la purge automatique à chaud.
+  void setTemporaryCacheLimitMb(int limitMb) {
+    _tempCacheLimitMb = limitMb > 0 ? limitMb : null;
+  }
 
   /// Lecture synchrone L1 RAM (zéro I/O disque).
   Uint8List? getMemoryTile(String layer, int z, int x, int y) {
@@ -197,7 +207,11 @@ final class TileCacheService {
       final db = await _db.database;
       final now = DateTime.now().millisecondsSinceEpoch;
       final batch = db.batch();
+      var writtenTempBytes = 0;
       for (final item in items) {
+        if (!item.isDownloaded) {
+          writtenTempBytes += item.bytes.lengthInBytes;
+        }
         batch.rawInsert(
           '''
           INSERT INTO tiles (layer, z, x, y, data, size_bytes, updated_at, is_downloaded)
@@ -221,6 +235,17 @@ final class TileCacheService {
         );
       }
       await batch.commit(noResult: true);
+
+      final limitMb = _tempCacheLimitMb;
+      if (limitMb != null && writtenTempBytes > 0) {
+        _tempBytesWrittenSincePrune += writtenTempBytes;
+        if (_tempBytesWrittenSincePrune >= _livePruneCheckBytes && !_isPruning) {
+          _tempBytesWrittenSincePrune = 0;
+          unawaited(
+            _pruneTemporaryCache(limitMb, targetRatio: _pruneHysteresisRatio),
+          );
+        }
+      }
     } catch (_) {
       // Échec disque non bloquant : la tuile reste en cache RAM L1.
     }
@@ -455,38 +480,60 @@ final class TileCacheService {
     await db.delete('offline_regions');
   }
 
-  /// Purge les plus anciennes tuiles temporaires si elles dépassent `limitMb`.
-  Future<void> pruneTemporaryCacheToLimit(int limitMb) async {
-    final limitBytes = limitMb * 1024 * 1024;
-    final stats = await getStorageStats();
-    if (stats.tempBytes <= limitBytes) return;
+  /// Purge les plus anciennes tuiles temporaires si elles dépassent `limitMb`
+  /// et mémorise la limite pour la purge automatique en cours d'utilisation.
+  Future<void> pruneTemporaryCacheToLimit(int limitMb) {
+    setTemporaryCacheLimitMb(limitMb);
+    _tempBytesWrittenSincePrune = 0;
+    return _pruneTemporaryCache(limitMb, targetRatio: 1.0);
+  }
 
-    final db = await _db.database;
-    final toFree = stats.tempBytes - limitBytes;
-    final oldest = await db.query(
-      'tiles',
-      columns: const <String>['layer', 'z', 'x', 'y', 'size_bytes'],
-      where: 'is_downloaded = 0',
-      orderBy: 'updated_at ASC',
-    );
-    var freed = 0;
-    final batch = db.batch();
-    for (final row in oldest) {
-      if (freed >= toFree) break;
-      batch.delete(
+  Future<void> _pruneTemporaryCache(
+    int limitMb, {
+    required double targetRatio,
+  }) async {
+    if (_isPruning || limitMb <= 0) return;
+    _isPruning = true;
+    try {
+      final limitBytes = limitMb * 1024 * 1024;
+      final stats = await getStorageStats();
+      if (stats.tempBytes <= limitBytes) return;
+
+      final targetBytes = (limitBytes * targetRatio).round();
+      final db = await _db.database;
+      final toFree = stats.tempBytes - targetBytes;
+      final oldest = await db.query(
         'tiles',
-        where: 'layer = ? AND z = ? AND x = ? AND y = ?',
-        whereArgs: <Object>[
-          row['layer'] as Object,
-          row['z'] as Object,
-          row['x'] as Object,
-          row['y'] as Object,
-        ],
+        columns: const <String>['layer', 'z', 'x', 'y', 'size_bytes'],
+        where: 'is_downloaded = 0',
+        orderBy: 'updated_at ASC',
       );
-      freed += (row['size_bytes'] as int?) ?? 0;
+      var freed = 0;
+      final batch = db.batch();
+      final evictedKeys = <String>[];
+      for (final row in oldest) {
+        if (freed >= toFree) break;
+        final layer = row['layer'] as String;
+        final z = row['z'] as int;
+        final x = row['x'] as int;
+        final y = row['y'] as int;
+        batch.delete(
+          'tiles',
+          where: 'layer = ? AND z = ? AND x = ? AND y = ?',
+          whereArgs: <Object>[layer, z, x, y],
+        );
+        evictedKeys.add(TileMemoryCache.keyOf(layer, z, x, y));
+        freed += (row['size_bytes'] as int?) ?? 0;
+      }
+      await batch.commit(noResult: true);
+      for (final key in evictedKeys) {
+        _memoryCache.remove(key);
+      }
+    } catch (_) {
+      // Purge opportuniste : ne bloque jamais la navigation.
+    } finally {
+      _isPruning = false;
     }
-    await batch.commit(noResult: true);
-    _memoryCache.clear();
   }
 }
 

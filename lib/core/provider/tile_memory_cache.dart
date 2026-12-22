@@ -29,5 +29,7 @@ final class TileMemoryCache {
     }
   }
 
+  void remove(String key) => _entries.remove(key);
+
   void clear() => _entries.clear();
 }
