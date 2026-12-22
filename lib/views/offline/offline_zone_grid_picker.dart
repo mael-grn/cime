@@ -6,9 +6,9 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
-/// Encadré carte interactif recodé de zéro pour sélectionner des carrés contigus
-/// avec réaction visuelle fluide entre voisins (fusion des bordures et des arrondis).
-/// Complètement indépendant : n'affiche jamais les anciennes zones déjà téléchargées.
+/// Encadré carte interactif haute fluidité (1 seul `CustomPainter`, zéro rebuild
+/// de widgets au pan/zoom) permettant de sélectionner des carrés contigus qui
+/// fusionnent avec une animation fluide entre voisins.
 final class OfflineZoneGridPicker extends StatefulWidget {
   const OfflineZoneGridPicker({
     super.key,
@@ -29,19 +29,87 @@ final class OfflineZoneGridPicker extends StatefulWidget {
   State<OfflineZoneGridPicker> createState() => _OfflineZoneGridPickerState();
 }
 
-final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker> {
+final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
+    with SingleTickerProviderStateMixin {
   final MapController _mapCtrl = MapController();
-  double _zoom = 11.4;
+  late final AnimationController _animCtrl;
+
+  /// Progression visuelle `[0.0 .. 1.0]` par secteur pour animer sélection/désélection.
+  final Map<GridSector, double> _sectorProgress = <GridSector, double>{};
+  final Set<GridSector> _lastSelected = <GridSector>{};
+  DateTime _lastTick = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _lastSelected.addAll(widget.selectedSectors);
+    for (final s in widget.selectedSectors) {
+      _sectorProgress[s] = 1.0;
+    }
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addListener(_stepAnimations);
+  }
+
+  @override
+  void didUpdateWidget(covariant OfflineZoneGridPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = widget.selectedSectors.length != _lastSelected.length ||
+        !widget.selectedSectors.containsAll(_lastSelected);
+    if (changed) {
+      _lastSelected
+        ..clear()
+        ..addAll(widget.selectedSectors);
+      for (final s in _lastSelected) {
+        _sectorProgress.putIfAbsent(s, () => 0.0);
+      }
+      _lastTick = DateTime.now();
+      if (!_animCtrl.isAnimating) {
+        _animCtrl.repeat();
+      }
+    }
+  }
+
+  void _stepAnimations() {
+    final now = DateTime.now();
+    final dt = (now.difference(_lastTick).inMicroseconds / 1000000.0)
+        .clamp(0.0, 0.05);
+    _lastTick = now;
+
+    var anyActive = false;
+    final speed = dt * 6.5;
+    final keys = _sectorProgress.keys.toList(growable: false);
+    for (final sector in keys) {
+      final target = _lastSelected.contains(sector) ? 1.0 : 0.0;
+      final current = _sectorProgress[sector] ?? 0.0;
+      final diff = target - current;
+      if (diff.abs() <= speed) {
+        if (target == 0.0) {
+          _sectorProgress.remove(sector);
+        } else {
+          _sectorProgress[sector] = 1.0;
+        }
+      } else {
+        _sectorProgress[sector] = (current + diff.sign * speed).clamp(0.0, 1.0);
+        anyActive = true;
+      }
+    }
+    if (!anyActive && _animCtrl.isAnimating) {
+      _animCtrl.stop();
+    }
+  }
 
   @override
   void dispose() {
+    _animCtrl.dispose();
     _mapCtrl.dispose();
     super.dispose();
   }
 
   void _stepZoom(double delta) {
     final cam = _mapCtrl.camera;
-    final next = (cam.zoom + delta).clamp(10.0, 12.6);
+    final next = (cam.zoom + delta).clamp(8.5, 13.5);
     _mapCtrl.move(cam.center, next);
   }
 
@@ -53,7 +121,7 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker> {
         : AppColors.inkBlack.withAlpha(0x14);
     final controlBg = isDark
         ? AppColors.obsidianBlack.withAlpha(0xBF)
-        : AppColors.pureWhite.withAlpha(0xE6);
+        : AppColors.pureWhite.withAlpha(0xE8);
     final iconColor = AppColors.primaryText(isDark);
 
     return ClipRRect(
@@ -69,17 +137,15 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker> {
               mapController: _mapCtrl,
               options: MapOptions(
                 initialCenter: widget.initialCenter,
-                initialZoom: _zoom,
-                minZoom: 10.0,
-                maxZoom: 12.6,
+                initialZoom: 11.2,
+                minZoom: 8.5,
+                maxZoom: 13.5,
                 interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.drag | InteractiveFlag.pinchZoom,
+                  flags: InteractiveFlag.drag |
+                      InteractiveFlag.pinchZoom |
+                      InteractiveFlag.pinchMove |
+                      InteractiveFlag.doubleTapZoom,
                 ),
-                onPositionChanged: (camera, _) {
-                  if ((camera.zoom - _zoom).abs() > 0.02) {
-                    setState(() => _zoom = camera.zoom);
-                  }
-                },
                 onTap: (_, latLng) {
                   if (!widget.enabled) return;
                   CimeHaptics.selection();
@@ -91,9 +157,24 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker> {
                   tileProvider: widget.tileProvider,
                   maxNativeZoom: 17,
                 ),
-                _ReactiveGridLayer(
-                  selectedSectors: widget.selectedSectors,
-                  isDark: isDark,
+                Builder(
+                  builder: (context) {
+                    final camera = MapCamera.of(context);
+                    return IgnorePointer(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _ReactiveGridPainter(
+                            camera: camera,
+                            selected: widget.selectedSectors,
+                            progressMap: _sectorProgress,
+                            isDark: isDark,
+                            repaint: _animCtrl,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -108,14 +189,14 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker> {
                     icon: Icons.add_rounded,
                     bg: controlBg,
                     color: iconColor,
-                    onTap: () => _stepZoom(0.6),
+                    onTap: () => _stepZoom(0.65),
                   ),
                   const SizedBox(height: 6),
                   _MiniMapButton(
                     icon: Icons.remove_rounded,
                     bg: controlBg,
                     color: iconColor,
-                    onTap: () => _stepZoom(-0.6),
+                    onTap: () => _stepZoom(-0.65),
                   ),
                 ],
               ),
@@ -165,20 +246,22 @@ final class _MiniMapButton extends StatelessWidget {
   }
 }
 
-/// Grille de tuiles réactives en écran : les cases sélectionnées fusionnent
-/// visuellement avec leurs voisines directes (bords joints plats, coins libres arrondis).
-final class _ReactiveGridLayer extends StatelessWidget {
-  const _ReactiveGridLayer({
-    required this.selectedSectors,
+final class _ReactiveGridPainter extends CustomPainter {
+  _ReactiveGridPainter({
+    required this.camera,
+    required this.selected,
+    required this.progressMap,
     required this.isDark,
-  });
+    required Listenable repaint,
+  }) : super(repaint: repaint);
 
-  final Set<GridSector> selectedSectors;
+  final MapCamera camera;
+  final Set<GridSector> selected;
+  final Map<GridSector, double> progressMap;
   final bool isDark;
 
   @override
-  Widget build(BuildContext context) {
-    final camera = MapCamera.of(context);
+  void paint(Canvas canvas, Size size) {
     final bounds = camera.visibleBounds;
     final nw = GridSector.fromLatLng(bounds.northWest);
     final se = GridSector.fromLatLng(bounds.southEast);
@@ -188,107 +271,112 @@ final class _ReactiveGridLayer extends StatelessWidget {
     final minY = math.min(nw.y, se.y) - 1;
     final maxY = math.max(nw.y, se.y) + 1;
 
-    // Évite une explosion de widgets à très faible zoom.
-    if ((maxX - minX + 1) * (maxY - minY + 1) > 120) {
-      return const SizedBox.shrink();
-    }
+    if ((maxX - minX + 1) * (maxY - minY + 1) > 220) return;
 
-    final children = <Widget>[];
+    final idleFill = Paint()
+      ..color = isDark
+          ? AppColors.pureWhite.withAlpha(0x0E)
+          : AppColors.inkBlack.withAlpha(0x09)
+      ..style = PaintingStyle.fill;
+    final idleBorder = Paint()
+      ..color = AppColors.pureWhite.withAlpha(0x52)
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+
+    final selStroke = Paint()
+      ..color = AppColors.pureWhite.withAlpha(0xE8)
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    // 1. Cases non sélectionnées (ou en cours d'animation).
     for (var y = minY; y <= maxY; y++) {
       for (var x = minX; x <= maxX; x++) {
         final sector = GridSector(x: x, y: y);
         final b = sector.bounds;
-        final topLeft = camera.latLngToScreenOffset(LatLng(b.maxLat, b.minLng));
-        final bottomRight =
-            camera.latLngToScreenOffset(LatLng(b.minLat, b.maxLng));
-        final w = bottomRight.dx - topLeft.dx;
-        final h = bottomRight.dy - topLeft.dy;
-        if (w <= 6 || h <= 6) continue;
+        final tl = camera.latLngToScreenOffset(LatLng(b.maxLat, b.minLng));
+        final br = camera.latLngToScreenOffset(LatLng(b.minLat, b.maxLng));
+        final rawRect = Rect.fromLTRB(tl.dx, tl.dy, br.dx, br.dy);
+        if (rawRect.width <= 4 || rawRect.height <= 4) continue;
 
-        final selected = selectedSectors.contains(sector);
-        final joinTop =
-            selected && selectedSectors.contains(GridSector(x: x, y: y - 1));
-        final joinBottom =
-            selected && selectedSectors.contains(GridSector(x: x, y: y + 1));
-        final joinLeft =
-            selected && selectedSectors.contains(GridSector(x: x - 1, y: y));
-        final joinRight =
-            selected && selectedSectors.contains(GridSector(x: x + 1, y: y));
+        final p = (progressMap[sector] ?? 0.0).clamp(0.0, 1.0);
+        if (p < 0.01) {
+          final inset = math.min(3.0, math.min(rawRect.width, rawRect.height) * 0.1);
+          final rrect = RRect.fromRectAndRadius(
+            rawRect.deflate(inset),
+            const Radius.circular(8.0),
+          );
+          canvas.drawRRect(rrect, idleFill);
+          canvas.drawRRect(rrect, idleBorder);
+          continue;
+        }
 
-        final r = Radius.circular(selected ? 12.0 : 8.0);
-        final radius = BorderRadius.only(
-          topLeft: (joinTop || joinLeft) ? Radius.zero : r,
-          topRight: (joinTop || joinRight) ? Radius.zero : r,
-          bottomLeft: (joinBottom || joinLeft) ? Radius.zero : r,
-          bottomRight: (joinBottom || joinRight) ? Radius.zero : r,
+        // Courbe souple sans overshoot négatif.
+        final eased = Curves.easeOutCubic.transform(p);
+        final isSel = selected.contains(sector);
+        final joinTop = isSel && selected.contains(GridSector(x: x, y: y - 1));
+        final joinBottom = isSel && selected.contains(GridSector(x: x, y: y + 1));
+        final joinLeft = isSel && selected.contains(GridSector(x: x - 1, y: y));
+        final joinRight = isSel && selected.contains(GridSector(x: x + 1, y: y));
+
+        final baseInset = (1.0 - eased) *
+            math.min(3.0, math.min(rawRect.width, rawRect.height) * 0.1);
+        final cellRect = Rect.fromLTRB(
+          rawRect.left + (joinLeft ? 0.0 : baseInset),
+          rawRect.top + (joinTop ? 0.0 : baseInset),
+          rawRect.right - (joinRight ? 0.0 : baseInset),
+          rawRect.bottom - (joinBottom ? 0.0 : baseInset),
         );
 
-        final inset = selected ? 0.0 : 3.5;
-        children.add(
-          Positioned(
-            left: topLeft.dx,
-            top: topLeft.dy,
-            width: w,
-            height: h,
-            child: IgnorePointer(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutBack,
-                margin: EdgeInsets.fromLTRB(
-                  joinLeft ? 0.0 : inset,
-                  joinTop ? 0.0 : inset,
-                  joinRight ? 0.0 : inset,
-                  joinBottom ? 0.0 : inset,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: selected
-                      ? AppColors.deepMidnightBlue.withAlpha(0x52)
-                      : (isDark
-                          ? AppColors.pureWhite.withAlpha(0x10)
-                          : AppColors.inkBlack.withAlpha(0x0B)),
-                  border: Border(
-                    top: joinTop
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: selected
-                                ? AppColors.pureWhite.withAlpha(0xD9)
-                                : AppColors.pureWhite.withAlpha(0x45),
-                            width: selected ? 2.0 : 1.0,
-                          ),
-                    bottom: joinBottom
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: selected
-                                ? AppColors.pureWhite.withAlpha(0xD9)
-                                : AppColors.pureWhite.withAlpha(0x45),
-                            width: selected ? 2.0 : 1.0,
-                          ),
-                    left: joinLeft
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: selected
-                                ? AppColors.pureWhite.withAlpha(0xD9)
-                                : AppColors.pureWhite.withAlpha(0x45),
-                            width: selected ? 2.0 : 1.0,
-                          ),
-                    right: joinRight
-                        ? BorderSide.none
-                        : BorderSide(
-                            color: selected
-                                ? AppColors.pureWhite.withAlpha(0xD9)
-                                : AppColors.pureWhite.withAlpha(0x45),
-                            width: selected ? 2.0 : 1.0,
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+        final cornerR = Radius.circular(8.0 + eased * 4.0);
+        final rrect = RRect.fromRectAndCorners(
+          cellRect,
+          topLeft: (joinTop || joinLeft) ? Radius.zero : cornerR,
+          topRight: (joinTop || joinRight) ? Radius.zero : cornerR,
+          bottomLeft: (joinBottom || joinLeft) ? Radius.zero : cornerR,
+          bottomRight: (joinBottom || joinRight) ? Radius.zero : cornerR,
         );
+
+        final fillPaint = Paint()
+          ..color = AppColors.deepMidnightBlue
+              .withAlpha((0x14 + (eased * 0x4E)).round().clamp(0, 255))
+          ..style = PaintingStyle.fill;
+        canvas.drawRRect(rrect, fillPaint);
+
+        // Dessine uniquement les bords extérieurs (jamais de bord interne entre voisins).
+        final r = cornerR.x;
+        if (!joinTop) {
+          canvas.drawLine(
+            Offset(cellRect.left + (joinLeft ? 0 : r * 0.4), cellRect.top),
+            Offset(cellRect.right - (joinRight ? 0 : r * 0.4), cellRect.top),
+            selStroke,
+          );
+        }
+        if (!joinBottom) {
+          canvas.drawLine(
+            Offset(cellRect.left + (joinLeft ? 0 : r * 0.4), cellRect.bottom),
+            Offset(cellRect.right - (joinRight ? 0 : r * 0.4), cellRect.bottom),
+            selStroke,
+          );
+        }
+        if (!joinLeft) {
+          canvas.drawLine(
+            Offset(cellRect.left, cellRect.top + (joinTop ? 0 : r * 0.4)),
+            Offset(cellRect.left, cellRect.bottom - (joinBottom ? 0 : r * 0.4)),
+            selStroke,
+          );
+        }
+        if (!joinRight) {
+          canvas.drawLine(
+            Offset(cellRect.right, cellRect.top + (joinTop ? 0 : r * 0.4)),
+            Offset(cellRect.right, cellRect.bottom - (joinBottom ? 0 : r * 0.4)),
+            selStroke,
+          );
+        }
       }
     }
-
-    return Stack(children: children);
   }
+
+  @override
+  bool shouldRepaint(covariant _ReactiveGridPainter old) => true;
 }
