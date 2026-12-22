@@ -28,56 +28,122 @@ final class LibraryPinnedGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = nodes.take(4).toList(growable: false);
-    if (items.isEmpty) return const SizedBox.shrink();
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final rows = <Widget>[];
-    for (var i = 0; i < items.length; i += 2) {
-      if (i > 0) rows.add(const SizedBox(height: 16));
-      final first = items[i];
-      final second = (i + 1 < items.length) ? items[i + 1] : null;
-      rows.add(
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _PinnedCircleTile(
-                key: ValueKey<String>('pinned_tile_${first.id}'),
-                node: first,
-                isDark: isDark,
-                isSelected: selectedIds.contains(first.id),
-                onTap: () => onTapNode(first),
-                onLongPress: () => onToggleSelect(first),
+
+    Widget content;
+    if (items.isEmpty) {
+      content = const SizedBox.shrink(key: ValueKey<String>('pinned_empty'));
+    } else {
+      final rows = <Widget>[];
+      for (var i = 0; i < items.length; i += 2) {
+        if (i > 0) rows.add(const SizedBox(height: 16));
+        final first = items[i];
+        final second = (i + 1 < items.length) ? items[i + 1] : null;
+        rows.add(
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _PinnedPresenceMorph(
+                  key: ValueKey<String>('pinned_presence_${first.id}'),
+                  child: _PinnedCircleTile(
+                    key: ValueKey<String>('pinned_tile_${first.id}'),
+                    node: first,
+                    isDark: isDark,
+                    isSelected: selectedIds.contains(first.id),
+                    onTap: () => onTapNode(first),
+                    onLongPress: () => onToggleSelect(first),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: second != null
-                  ? _PinnedCircleTile(
-                      key: ValueKey<String>('pinned_tile_${second.id}'),
-                      node: second,
-                      isDark: isDark,
-                      isSelected: selectedIds.contains(second.id),
-                      onTap: () => onTapNode(second),
-                      onLongPress: () => onToggleSelect(second),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
+              const SizedBox(width: 16),
+              Expanded(
+                child: second != null
+                    ? _PinnedPresenceMorph(
+                        key: ValueKey<String>('pinned_presence_${second.id}'),
+                        child: _PinnedCircleTile(
+                          key: ValueKey<String>('pinned_tile_${second.id}'),
+                          node: second,
+                          isDark: isDark,
+                          isSelected: selectedIds.contains(second.id),
+                          onTap: () => onTapNode(second),
+                          onLongPress: () => onToggleSelect(second),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        );
+      }
+
+      content = Padding(
+        key: const ValueKey<String>('pinned_grid'),
+        padding: const EdgeInsets.fromLTRB(
+          AppDimensions.screenMargin + 4,
+          4,
+          AppDimensions.screenMargin + 4,
+          42,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: rows,
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDimensions.screenMargin + 4,
-        4,
-        AppDimensions.screenMargin + 4,
-        42,
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          final slide = Tween<Offset>(
+            begin: const Offset(0, -0.06),
+            end: Offset.zero,
+          ).animate(animation);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: slide, child: child),
+          );
+        },
+        child: content,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: rows,
-      ),
+    );
+  }
+}
+
+/// Animation d'apparition/déplacement + morphisme d'échelle/glissement
+/// lorsqu'un élément est épinglé ou désépinglé.
+final class _PinnedPresenceMorph extends StatelessWidget {
+  const _PinnedPresenceMorph({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, inner) {
+        final clamped = t.clamp(0.0, 1.0);
+        final scale = 0.72 + 0.28 * clamped;
+        final dy = (1.0 - clamped) * 28.0;
+        return Opacity(
+          opacity: clamped,
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: Transform.scale(
+              scale: scale,
+              child: inner,
+            ),
+          ),
+        );
+      },
+      child: child,
     );
   }
 }
