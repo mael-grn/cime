@@ -170,7 +170,12 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
   }
 
   List<CarnetNode> _selectedNodes(TrackController ctrl) {
-    return _currentVisibleNodes(ctrl)
+    final all = CarnetNode.buildChildren(
+      folders: ctrl.folders,
+      tracks: ctrl.tracks,
+      parentId: ctrl.currentFolderId,
+    );
+    return all
         .where((n) => _selectedIds.contains(n.id))
         .toList(growable: false);
   }
@@ -514,9 +519,14 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
                                 padding: EdgeInsets.only(top: topPadding),
                                 child: LibraryPinnedGrid(
                                   nodes: pinnedNodes,
-                                  onUnpinNode: (node) =>
-                                      ctrl.unpin(node.id),
+                                  selectedIds: _selectedIds,
+                                  onToggleSelect: (node) =>
+                                      _toggleSelection(node.id),
                                   onTapNode: (node) {
+                                    if (_selectedIds.isNotEmpty) {
+                                      _toggleSelection(node.id);
+                                      return;
+                                    }
                                     switch (node) {
                                       case CarnetFolderComposite(:final folder):
                                         ctrl.openFolder(folder.id);

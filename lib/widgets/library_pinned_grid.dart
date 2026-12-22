@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/models/carnet_node.dart';
@@ -8,19 +10,21 @@ import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/track_map_preview.dart';
 
 /// Grille 2×2 d'éléments épinglés (max 4, sans titre, masquée si vide) :
-/// tuiles rondes avec aperçu carte, nom + petit tag de type en bas,
-/// et icône d'épingle inclinée qui dépasse légèrement en haut à droite.
+/// tuiles rondes avec aperçu carte isolé dans un `RepaintBoundary`, nom + tag
+/// de type en bas, et morphing Material 3 Expressive vert avec check à la sélection.
 final class LibraryPinnedGrid extends StatelessWidget {
   const LibraryPinnedGrid({
     super.key,
     required this.nodes,
+    required this.selectedIds,
     required this.onTapNode,
-    required this.onUnpinNode,
+    required this.onToggleSelect,
   });
 
   final List<CarnetNode> nodes;
+  final Set<String> selectedIds;
   final ValueChanged<CarnetNode> onTapNode;
-  final ValueChanged<CarnetNode> onUnpinNode;
+  final ValueChanged<CarnetNode> onToggleSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +44,9 @@ final class LibraryPinnedGrid extends StatelessWidget {
               child: _PinnedCircleTile(
                 node: first,
                 isDark: isDark,
+                isSelected: selectedIds.contains(first.id),
                 onTap: () => onTapNode(first),
-                onLongPress: () => onUnpinNode(first),
+                onLongPress: () => onToggleSelect(first),
               ),
             ),
             const SizedBox(width: 16),
@@ -50,8 +55,9 @@ final class LibraryPinnedGrid extends StatelessWidget {
                   ? _PinnedCircleTile(
                       node: second,
                       isDark: isDark,
+                      isSelected: selectedIds.contains(second.id),
                       onTap: () => onTapNode(second),
-                      onLongPress: () => onUnpinNode(second),
+                      onLongPress: () => onToggleSelect(second),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -79,12 +85,16 @@ final class _PinnedCircleTile extends StatelessWidget {
   const _PinnedCircleTile({
     required this.node,
     required this.isDark,
+    required this.isSelected,
     required this.onTap,
     required this.onLongPress,
   });
 
+  static const Color _selectedGreen = Color(0xFF2E9E5B);
+
   final CarnetNode node;
   final bool isDark;
+  final bool isSelected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -108,11 +118,6 @@ final class _PinnedCircleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primaryText = AppColors.primaryText(isDark);
-    final pinBadgeBg = isDark ? AppColors.darkSurface : AppColors.pureWhite;
-    final border = isDark
-        ? AppColors.pureWhite.withAlpha(0x22)
-        : AppColors.inkBlack.withAlpha(0x14);
     final fallbackBg = isDark
         ? AppColors.pureWhite.withAlpha(0x12)
         : AppColors.inkBlack.withAlpha(0x0A);
@@ -132,134 +137,167 @@ final class _PinnedCircleTile extends StatelessWidget {
         },
         child: AspectRatio(
           aspectRatio: 1.0,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              // Cercle principal avec aperçu de la carte
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: border, width: 1.5),
-                    boxShadow: isDark
-                        ? const <BoxShadow>[]
-                        : const <BoxShadow>[
-                            BoxShadow(
-                              color: Color(0x14000000),
-                              blurRadius: 16,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                  ),
-                  child: ClipOval(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: <Widget>[
-                        if (previewTrack != null)
-                          TrackMapPreview(
-                            track: previewTrack,
-                            compact: true,
-                            clipCompact: false,
-                            aspectRatio: null,
-                          )
-                        else
-                          ColoredBox(color: fallbackBg),
-                        // Dégradé bas pour la lisibilité du nom et du tag
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: <double>[0.42, 1.0],
-                              colors: <Color>[
-                                Colors.transparent,
-                                Color(0xBD000000),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // Nom + petit tag de type centrés en bas du rond
-                        Positioned(
-                          left: 16,
-                          right: 16,
-                          bottom: 14,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: isSelected ? 1.0 : 0.0),
+            duration: AppAnimations.expressiveDefaultDuration,
+            curve: Curves.easeOutCubic,
+            builder: (context, t, mapChild) {
+              final clamped = t.clamp(0.0, 1.0);
+              final checkT = ((clamped - 0.15) / 0.85).clamp(0.0, 1.0);
+
+              return RepaintBoundary(
+                child: ClipPath(
+                  clipBehavior: Clip.antiAlias,
+                  clipper: _CircleToExpressiveClipper(morphT: clamped),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      ?mapChild,
+                      // Dégradé bas + nom et tag (s'estompent lors de la sélection)
+                      if (clamped < 0.99)
+                        Opacity(
+                          opacity: (1.0 - clamped).clamp(0.0, 1.0),
+                          child: Stack(
+                            fit: StackFit.expand,
                             children: <Widget>[
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                  color: AppColors.pureWhite,
+                              const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: <double>[0.42, 1.0],
+                                    colors: <Color>[
+                                      Colors.transparent,
+                                      Color(0xBD000000),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.pureWhite.withAlpha(0x2E),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  typeTag,
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.pureWhite,
-                                  ),
+                              Positioned(
+                                left: 16,
+                                right: 16,
+                                bottom: 14,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            AppColors.pureWhite.withAlpha(0x2E),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        typeTag,
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.pureWhite,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Icône d'épingle inclinée qui dépasse légèrement en haut à droite
-              Positioned(
-                top: 2,
-                right: 2,
-                child: Transform.rotate(
-                  angle: 0.44,
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: pinBadgeBg,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: border, width: 1.0),
-                      boxShadow: const <BoxShadow>[
-                        BoxShadow(
-                          color: Color(0x24000000),
-                          blurRadius: 6,
-                          offset: Offset(0, 2),
+                      // Voile vert + check Material 3 Expressive
+                      if (clamped > 0.005)
+                        ColoredBox(
+                          color: _selectedGreen
+                              .withAlpha((clamped * 255).round()),
                         ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.push_pin_rounded,
-                      size: 16,
-                      color: primaryText,
-                    ),
+                      if (checkT > 0.005)
+                        Center(
+                          child: Opacity(
+                            opacity: checkT,
+                            child: Transform.scale(
+                              scale: 0.55 + 0.45 * checkT,
+                              child: const Icon(
+                                Icons.check_rounded,
+                                size: 42,
+                                color: AppColors.pureWhite,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+              );
+            },
+            child: IgnorePointer(
+              child: RepaintBoundary(
+                child: previewTrack != null
+                    ? TrackMapPreview(
+                        track: previewTrack,
+                        compact: true,
+                        clipCompact: false,
+                        aspectRatio: null,
+                      )
+                    : ColoredBox(color: fallbackBg),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Morphing fluide d'un cercle parfait (`morphT = 0`) vers la forme
+/// Material 3 Expressive à 12 lobes (`morphT = 1`).
+final class _CircleToExpressiveClipper extends CustomClipper<Path> {
+  const _CircleToExpressiveClipper({required this.morphT});
+
+  final double morphT;
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    final baseR = size.shortestSide * 0.5;
+    if (morphT <= 0.002) {
+      return Path()
+        ..addOval(Rect.fromCircle(center: center, radius: baseR));
+    }
+    const int samples = 96;
+    final path = Path();
+    for (int i = 0; i <= samples; i++) {
+      final theta = (i / samples) * math.pi * 2;
+      final rTo = 0.91 + 0.085 * math.cos(12.0 * theta);
+      final r = baseR * (1.0 + (rTo - 1.0) * morphT);
+      final x = center.dx + r * math.cos(theta);
+      final y = center.dy + r * math.sin(theta);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_CircleToExpressiveClipper oldClipper) =>
+      oldClipper.morphT != morphT;
 }
