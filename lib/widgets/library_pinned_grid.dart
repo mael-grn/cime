@@ -110,7 +110,7 @@ final class _PinnedCircleTile extends StatelessWidget {
     return switch (node) {
       CarnetFolderComposite(:final folder) => (folder.name, 'Dossier'),
       CarnetTrackLeaf(:final track) => (
-          track.name,
+          track.massif.isNotEmpty ? track.massif : track.name,
           track.points.length <= 1 ? 'Point' : 'Tracé',
         ),
     };
