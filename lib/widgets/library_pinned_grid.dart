@@ -326,58 +326,60 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
         ? DecoratedBox(
             decoration: BoxDecoration(
               color: folderBg,
-              borderRadius: BorderRadius.circular(30),
               border: Border.all(color: folderBorder, width: 1.0),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Stack(
+              fit: StackFit.expand,
               children: <Widget>[
-                Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: folderIconBg,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+                // Grande icône dossier directement intégrée dans la forme (aucun sous-conteneur)
+                Align(
+                  alignment: const Alignment(0, -0.34),
                   child: Icon(
                     Icons.folder_rounded,
-                    size: 32,
-                    color: primaryText,
+                    size: 78,
+                    color: primaryText.withAlpha(widget.isDark ? 0xD8 : 0xE2),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                      color: primaryText,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: folderIconBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    typeTag,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: mutedText,
-                    ),
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 16,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                          color: primaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: folderIconBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          typeTag,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: mutedText,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -412,7 +414,7 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
               return ClipPath(
                 clipBehavior: Clip.antiAlias,
                 clipper: isFolder && clamped <= 0.002
-                    ? const _RoundedSquareClipper(radius: 30)
+                    ? const _M3SquircleClipper()
                     : _CircleToExpressiveClipper(morphT: clamped),
                 child: Stack(
                   fit: StackFit.expand,
@@ -510,25 +512,37 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
   }
 }
 
-final class _RoundedSquareClipper extends CustomClipper<Path> {
-  const _RoundedSquareClipper({required this.radius});
-
-  final double radius;
+/// Silhouette Material 3 Expressive très arrondie (superellipse / squircle continu).
+final class _M3SquircleClipper extends CustomClipper<Path> {
+  const _M3SquircleClipper();
 
   @override
   Path getClip(Size size) {
-    return Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & size,
-          Radius.circular(radius),
-        ),
-      );
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final rx = size.width * 0.49;
+    final ry = size.height * 0.49;
+    const double n = 2.85; // Courbe très arrondie organique (entre cercle et carré)
+    const int samples = 160;
+    final path = Path();
+    for (int i = 0; i <= samples; i++) {
+      final theta = (i / samples) * math.pi * 2.0;
+      final ct = math.cos(theta);
+      final st = math.sin(theta);
+      final x = cx + ct.sign * math.pow(ct.abs(), 2.0 / n) * rx;
+      final y = cy + st.sign * math.pow(st.abs(), 2.0 / n) * ry;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    path.close();
+    return path;
   }
 
   @override
-  bool shouldReclip(_RoundedSquareClipper oldClipper) =>
-      oldClipper.radius != radius;
+  bool shouldReclip(_M3SquircleClipper oldClipper) => false;
 }
 
 /// Morphing fluide d'un cercle parfait (`morphT = 0`) vers la forme
