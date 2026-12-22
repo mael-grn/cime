@@ -53,7 +53,7 @@ final class TileCacheService {
 
   static const int _batchFlushThreshold = 60;
   static const Duration _batchFlushDelay = Duration(milliseconds: 1400);
-  static const int _maxConcurrentReads = 2;
+  static const int _maxConcurrentReads = 4;
   static const int _livePruneCheckBytes = 10 * 1024 * 1024;
   static const double _pruneHysteresisRatio = 0.90;
 

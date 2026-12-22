@@ -13,12 +13,18 @@ final class _TileJob {
   final String url;
   final Future<void>? cancelLoading;
   final Completer<Uint8List> completer = Completer<Uint8List>();
+  final Completer<void> abortCompleter = Completer<void>();
   bool isCancelled = false;
-  bool slotReleased = false;
+
+  void abort() {
+    if (!abortCompleter.isCompleted) {
+      abortCompleter.complete();
+    }
+  }
 }
 
-/// Client HTTP/2 & QUIC natif avec file de priorité LIFO, annulation hors écran
-/// et retry automatique sur rate-limit IGN (HTTP 429/503).
+/// Client HTTP/2 & QUIC natif avec file de priorité LIFO, véritable annulation
+/// des requêtes hors écran (`AbortableRequest`) et retry sur rate-limit IGN (429/503).
 final class HttpTileClient {
   HttpTileClient({http.Client? client})
       : _client = client ?? _createNativeClient();
@@ -47,7 +53,8 @@ final class HttpTileClient {
   }
 
   /// Télécharge une tuile en priorisant les requêtes les plus récentes (LIFO).
-  /// Si [cancelLoading] se complète avant l'envoi, la requête est abandonnée immédiatement.
+  /// Si [cancelLoading] se complète avant ou pendant l'envoi, la requête HTTP
+  /// est annulée réellement (plus de requêtes fantômes qui saturent le réseau).
   Future<Uint8List> fetchTileBytes(
     String url, {
     Future<void>? cancelLoading,
@@ -56,21 +63,18 @@ final class HttpTileClient {
 
     cancelLoading?.then((_) {
       job.isCancelled = true;
+      job.abort();
       if (_queue.remove(job)) {
         if (!job.completer.isCompleted) {
           job.completer.completeError(const TileCancelledException());
         }
         return;
       }
-      // Si la requête est déjà en vol, on libère immédiatement son slot pour ne pas
-      // faire attendre les nouvelles tuiles visibles à l'écran.
-      if (!job.slotReleased) {
-        job.slotReleased = true;
-        if (_activeRequests > 0) _activeRequests--;
-        if (!job.completer.isCompleted) {
-          job.completer.completeError(const TileCancelledException());
-        }
-        _pumpQueue();
+      // Si la requête est déjà en vol, on complète immédiatement le Future appelant
+      // mais le slot `_activeRequests` n'est libéré qu'à l'arrêt réel de la requête
+      // afin de ne pas saturer Cronet ni déclencher de rate-limit IGN.
+      if (!job.completer.isCompleted) {
+        job.completer.completeError(const TileCancelledException());
       }
     });
 
@@ -103,10 +107,7 @@ final class HttpTileClient {
           }
         },
       ).whenComplete(() {
-        if (!job.slotReleased) {
-          job.slotReleased = true;
-          if (_activeRequests > 0) _activeRequests--;
-        }
+        if (_activeRequests > 0) _activeRequests--;
         _pumpQueue();
       });
     }
@@ -120,13 +121,18 @@ final class HttpTileClient {
         throw const TileCancelledException();
       }
       try {
-        final response = await _client
-            .get(
-              Uri.parse(job.url),
-              headers: const <String, String>{
-                'User-Agent': IgnConfig.userAgent,
-              },
-            )
+        final request = http.AbortableRequest(
+          'GET',
+          Uri.parse(job.url),
+          abortTrigger: job.abortCompleter.future,
+        )..headers['User-Agent'] = IgnConfig.userAgent;
+
+        final streamed =
+            await _client.send(request).timeout(IgnConfig.tileRequestTimeout);
+        if (job.isCancelled) {
+          throw const TileCancelledException();
+        }
+        final response = await http.Response.fromStream(streamed)
             .timeout(IgnConfig.tileRequestTimeout);
 
         if (response.statusCode == 200) {
@@ -134,26 +140,43 @@ final class HttpTileClient {
         }
         if ((response.statusCode == 429 || response.statusCode == 503) &&
             attempt < backoffMs.length) {
-          await Future<void>.delayed(Duration(milliseconds: backoffMs[attempt]));
+          await _delayUnlessCancelled(job, backoffMs[attempt]);
           continue;
         }
         throw TileDownloadException(
           'HTTP ${response.statusCode} sur ${job.url}',
           statusCode: response.statusCode,
         );
+      } on TileCancelledException {
+        rethrow;
       } on TileDownloadException {
         rethrow;
+      } on http.RequestAbortedException {
+        throw const TileCancelledException();
       } on TimeoutException catch (e) {
+        if (job.isCancelled) {
+          throw const TileCancelledException();
+        }
         if (attempt < backoffMs.length) {
-          await Future<void>.delayed(Duration(milliseconds: backoffMs[attempt]));
+          await _delayUnlessCancelled(job, backoffMs[attempt]);
           continue;
         }
         throw TileDownloadException('Timeout tuile IGN', cause: e);
       } catch (e) {
+        if (job.isCancelled) {
+          throw const TileCancelledException();
+        }
         throw TileDownloadException('Erreur réseau tuile IGN', cause: e);
       }
     }
     throw const TileDownloadException('Échec téléchargement tuile IGN');
+  }
+
+  Future<void> _delayUnlessCancelled(_TileJob job, int ms) {
+    return Future.any<void>(<Future<void>>[
+      Future<void>.delayed(Duration(milliseconds: ms)),
+      job.abortCompleter.future,
+    ]);
   }
 
   void dispose() => _client.close();
