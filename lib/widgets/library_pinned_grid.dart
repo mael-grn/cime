@@ -41,6 +41,7 @@ final class LibraryPinnedGrid extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: _PinnedCircleTile(
+                key: ValueKey<String>('pinned_tile_${first.id}'),
                 node: first,
                 isDark: isDark,
                 isSelected: selectedIds.contains(first.id),
@@ -52,6 +53,7 @@ final class LibraryPinnedGrid extends StatelessWidget {
             Expanded(
               child: second != null
                   ? _PinnedCircleTile(
+                      key: ValueKey<String>('pinned_tile_${second.id}'),
                       node: second,
                       isDark: isDark,
                       isSelected: selectedIds.contains(second.id),
@@ -80,8 +82,9 @@ final class LibraryPinnedGrid extends StatelessWidget {
   }
 }
 
-final class _PinnedCircleTile extends StatelessWidget {
+final class _PinnedCircleTile extends StatefulWidget {
   const _PinnedCircleTile({
+    super.key,
     required this.node,
     required this.isDark,
     required this.isSelected,
@@ -89,16 +92,59 @@ final class _PinnedCircleTile extends StatelessWidget {
     required this.onLongPress,
   });
 
-  static const Color _selectedGreen = Color(0xFF2E9E5B);
-
   final CarnetNode node;
   final bool isDark;
   final bool isSelected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  @override
+  State<_PinnedCircleTile> createState() => _PinnedCircleTileState();
+}
+
+final class _PinnedCircleTileState extends State<_PinnedCircleTile>
+    with SingleTickerProviderStateMixin {
+  static const Color _selectedGreen = Color(0xFF2E9E5B);
+
+  late final AnimationController _ctrl;
+  late final Animation<double> _morph;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+      reverseDuration: const Duration(milliseconds: 260),
+      value: widget.isSelected ? 1.0 : 0.0,
+    );
+    _morph = CurvedAnimation(
+      parent: _ctrl,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _PinnedCircleTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSelected != oldWidget.isSelected) {
+      if (widget.isSelected) {
+        _ctrl.forward();
+      } else {
+        _ctrl.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
   Track? _previewTrack() {
-    return switch (node) {
+    return switch (widget.node) {
       CarnetTrackLeaf(:final track) => track,
       CarnetFolderComposite(:final children) =>
         children.whereType<CarnetTrackLeaf>().firstOrNull?.track,
@@ -106,7 +152,7 @@ final class _PinnedCircleTile extends StatelessWidget {
   }
 
   (String title, String typeTag) _labels() {
-    return switch (node) {
+    return switch (widget.node) {
       CarnetFolderComposite(:final folder) => (folder.name, 'Dossier'),
       CarnetTrackLeaf(:final track) => (
           track.massif.isNotEmpty ? track.massif : track.name,
@@ -117,31 +163,36 @@ final class _PinnedCircleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallbackBg = isDark
+    final fallbackBg = widget.isDark
         ? AppColors.pureWhite.withAlpha(0x12)
         : AppColors.inkBlack.withAlpha(0x0A);
 
     final previewTrack = _previewTrack();
     final (title, typeTag) = _labels();
+    final mapChild = previewTrack != null
+        ? StaticTrackThumbnail(
+            key: ValueKey<String>('pinned_thumb_${previewTrack.id}'),
+            track: previewTrack,
+          )
+        : ColoredBox(color: fallbackBg);
 
     return GestureDetector(
       onLongPress: () {
         CimeHaptics.medium();
-        onLongPress();
+        widget.onLongPress();
       },
       child: CimePressable(
         onTap: () {
           CimeHaptics.selection();
-          onTap();
+          widget.onTap();
         },
         child: AspectRatio(
           aspectRatio: 1.0,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: isSelected ? 1.0 : 0.0),
-            duration: const Duration(milliseconds: 360),
-            curve: Curves.easeOutCubic,
-            builder: (context, t, mapChild) {
-              final clamped = t.clamp(0.0, 1.0);
+          child: AnimatedBuilder(
+            animation: _morph,
+            child: mapChild,
+            builder: (context, mapChild) {
+              final clamped = _morph.value.clamp(0.0, 1.0);
               final checkT = ((clamped - 0.18) / 0.82).clamp(0.0, 1.0);
 
               return ClipPath(
@@ -238,12 +289,6 @@ final class _PinnedCircleTile extends StatelessWidget {
                   ),
                 );
             },
-            child: previewTrack != null
-                ? StaticTrackThumbnail(
-                    key: ValueKey<String>('pinned_thumb_${previewTrack.id}'),
-                    track: previewTrack,
-                  )
-                : ColoredBox(color: fallbackBg),
           ),
         ),
       ),
