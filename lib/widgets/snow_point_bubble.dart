@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
-import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_loader.dart';
@@ -185,7 +184,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
     final estimate = _rendered;
     final isLoading = estimate == null;
 
-    Color dotColor = AppColors.neutralGray;
     String depthText = '';
     String elevationText = '';
     String slopeText = '';
@@ -196,13 +194,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
       final profile = estimate.profile;
       final hasSnow = !widget.isDepthLoading && profile.depthCm >= 5.0;
       depthText = hasSnow ? '~${profile.depthCm.round()} cm' : '< 5 cm';
-
-      if (widget.isDepthLoading || !hasSnow) {
-        dotColor = AppColors.neutralGray;
-      } else {
-        final c = SnowLookupTable.depthToRgba(profile.depthCm);
-        dotColor = Color.fromARGB(255, c.$1, c.$2, c.$3);
-      }
 
       elevationText = '${estimate.elevationM.round()} m';
       slopeText = '${estimate.slopeDeg.round()}°';
@@ -252,7 +243,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
                           isLoading: isLoading,
                           isDepthLoading: widget.isDepthLoading,
                           pointTitle: widget.pointTitle,
-                          dotColor: dotColor,
                           depthText: depthText,
                           elevationText: elevationText,
                           slopeText: slopeText,
@@ -283,7 +273,6 @@ final class _BubbleCard extends StatelessWidget {
     required this.isLoading,
     required this.isDepthLoading,
     required this.pointTitle,
-    required this.dotColor,
     required this.depthText,
     required this.elevationText,
     required this.slopeText,
@@ -305,7 +294,6 @@ final class _BubbleCard extends StatelessWidget {
   final bool isLoading;
   final bool isDepthLoading;
   final String? pointTitle;
-  final Color dotColor;
   final String depthText;
   final String elevationText;
   final String slopeText;
@@ -380,9 +368,7 @@ final class _BubbleCard extends StatelessWidget {
                                 children: <Widget>[
                 if ((pointTitle ?? '').isNotEmpty) ...<Widget>[
                   Padding(
-                    padding: EdgeInsets.only(
-                      right: onSavePoint != null ? 78 : 40,
-                    ),
+                    padding: const EdgeInsets.only(right: 40),
                     child: Row(
                       children: <Widget>[
                         Icon(
@@ -410,60 +396,42 @@ final class _BubbleCard extends StatelessWidget {
                 ],
                 Padding(
                   padding: EdgeInsets.only(
-                    right: (pointTitle ?? '').isNotEmpty
-                        ? 0
-                        : (onSavePoint != null ? 78 : 40),
+                    right: (pointTitle ?? '').isNotEmpty ? 0 : 40,
                   ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: dotColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          layoutBuilder: (currentChild, previousChildren) {
-                            return Stack(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    layoutBuilder: (currentChild, previousChildren) {
+                      return Stack(
+                        alignment: Alignment.centerLeft,
+                        children: <Widget>[
+                          ...previousChildren,
+                          ?currentChild,
+                        ],
+                      );
+                    },
+                    child: isDepthLoading
+                        ? SizedBox(
+                            key: const ValueKey<String>('depth_loading'),
+                            height: 24,
+                            child: Align(
                               alignment: Alignment.centerLeft,
-                              children: <Widget>[
-                                ...previousChildren,
-                                ?currentChild,
-                              ],
-                            );
-                          },
-                          child: isDepthLoading
-                              ? SizedBox(
-                                  key: const ValueKey<String>('depth_loading'),
-                                  height: 24,
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: CimeLoader(
-                                      size: 18,
-                                      color: primaryText,
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  depthText,
-                                  key: ValueKey<String>(depthText),
-                                  style: TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.5,
-                                    height: 1.1,
-                                    color: primaryText,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ],
+                              child: CimeLoader(
+                                size: 18,
+                                color: primaryText,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            depthText,
+                            key: ValueKey<String>(depthText),
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.5,
+                              height: 1.1,
+                              color: primaryText,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -484,82 +452,95 @@ final class _BubbleCard extends StatelessWidget {
                               color: mutedText,
                             ),
                           ),
-                          if (onOpenAnalysis != null) ...<Widget>[
+                          if (onOpenAnalysis != null ||
+                              onOpenRiskEvaluation != null) ...<Widget>[
                             const SizedBox(height: 12),
-                            CimePressable(
-                              onTap: () {
-                                CimeHaptics.selection();
-                                onOpenAnalysis?.call();
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                height: 36,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  color: isDark
-                                      ? AppColors.pureWhite.withAlpha(0x14)
-                                      : AppColors.iconContainerLight,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.analytics_outlined,
-                                      size: 15,
-                                      color: primaryText,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Analyse neige',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: primaryText,
+                            Row(
+                              children: <Widget>[
+                                if (onOpenAnalysis != null)
+                                  Expanded(
+                                    child: CimePressable(
+                                      onTap: () {
+                                        CimeHaptics.selection();
+                                        onOpenAnalysis?.call();
+                                      },
+                                      child: Container(
+                                        height: 36,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          color: isDark
+                                              ? AppColors.pureWhite
+                                                  .withAlpha(0x14)
+                                              : AppColors.iconContainerLight,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            Icon(
+                                              Icons.ac_unit_rounded,
+                                              size: 15,
+                                              color: primaryText,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'Neige',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: primaryText,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (onOpenRiskEvaluation != null) ...<Widget>[
-                            SizedBox(height: onOpenAnalysis != null ? 8 : 12),
-                            CimePressable(
-                              onTap: () {
-                                CimeHaptics.selection();
-                                onOpenRiskEvaluation?.call();
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                height: 36,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  color: isDark
-                                      ? AppColors.pureWhite.withAlpha(0x14)
-                                      : AppColors.iconContainerLight,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Icon(
-                                      Icons.shield_outlined,
-                                      size: 15,
-                                      color: primaryText,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Évaluation du risque',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: primaryText,
+                                  ),
+                                if (onOpenAnalysis != null &&
+                                    onOpenRiskEvaluation != null)
+                                  const SizedBox(width: 8),
+                                if (onOpenRiskEvaluation != null)
+                                  Expanded(
+                                    child: CimePressable(
+                                      onTap: () {
+                                        CimeHaptics.selection();
+                                        onOpenRiskEvaluation?.call();
+                                      },
+                                      child: Container(
+                                        height: 36,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          color: isDark
+                                              ? AppColors.pureWhite
+                                                  .withAlpha(0x14)
+                                              : AppColors.iconContainerLight,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: <Widget>[
+                                            Icon(
+                                              Icons.shield_outlined,
+                                              size: 15,
+                                              color: primaryText,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'Risque',
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: primaryText,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
+                                  ),
+                              ],
                             ),
                           ],
                           if (onOpenInCarnet != null) ...<Widget>[
@@ -606,43 +587,58 @@ final class _BubbleCard extends StatelessWidget {
                               ),
                             ),
                           ],
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
                           if (onSavePoint != null) ...<Widget>[
+                            SizedBox(
+                              height: (onOpenAnalysis != null ||
+                                      onOpenRiskEvaluation != null ||
+                                      onOpenInCarnet != null)
+                                  ? 8
+                                  : 12,
+                            ),
                             CimePressable(
                               onTap: () {
                                 CimeHaptics.selection();
                                 onSavePoint?.call();
                               },
                               child: Container(
-                                width: 32,
-                                height: 32,
+                                width: double.infinity,
+                                height: 36,
                                 alignment: Alignment.center,
                                 decoration: DeepBlueRelief.decoration(
-                                  shape: BoxShape.circle,
+                                  borderRadius: BorderRadius.circular(999),
                                   isDark: isDark,
                                 ),
-                                child: const Icon(
-                                  Icons.bookmark_add_rounded,
-                                  size: 16,
-                                  color: AppColors.pureWhite,
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.bookmark_add_rounded,
+                                      size: 15,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Enregistrer',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
                           ],
-                          CimeCloseButton(
-                            size: 32,
-                            onTap: onDismiss,
-                          ),
                         ],
+                      ),
+                    ),
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: CimeCloseButton(
+                        size: 32,
+                        onTap: onDismiss,
                       ),
                     ),
                   ],
