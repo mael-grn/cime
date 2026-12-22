@@ -91,7 +91,7 @@ final class _SlopeState {
   double totalRainMeltMm = 0.0;
 }
 
-/// Algorithme physique V3 complet et isolé de calcul d'enneigement (hauteur & qualité) :
+/// Algorithme physique V4 complet et isolé de calcul d'enneigement (hauteur & qualité) :
 /// 1. Géométrie solaire centrée Open-Meteo (-30 min) + direct/diffus/réfléchi
 /// 2. Gradient thermique dynamique (iso-0°C / inversions) + bulbe humide Stull + isothermie
 /// 3. Bilan énergétique net unifié (SW + LW 24h + thermique + turbulent + pluie)

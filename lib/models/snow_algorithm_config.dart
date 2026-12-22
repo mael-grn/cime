@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-/// Configuration complète et sérialisable de l'algorithme d'enneigement V3
+/// Configuration complète et sérialisable de l'algorithme d'enneigement V4
 /// (niveau de neige & qualité de surface). Chaque module physique peut être
 /// activé/désactivé et ajusté indépendamment.
 final class SnowAlgorithmConfig {

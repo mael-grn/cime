@@ -20,7 +20,7 @@ final class SnowDecisionStep {
   final bool matched;
 }
 
-/// Rapport exhaustif d'analyse V3 d'un point précis (terrain, bilan physique
+/// Rapport exhaustif d'analyse V4 d'un point précis (terrain, bilan physique
 /// saisonnier, variables de surface, indice de confiance, arbre de décision).
 final class SnowAnalysisReport {
   const SnowAnalysisReport({
@@ -134,7 +134,7 @@ final class SnowAnalysisReport {
     return 'Exposé (vent variable)';
   }
 
-  /// Étapes de l'arbre de décision V3 évaluées dans l'ordre exact de `_toProfile`.
+  /// Étapes de l'arbre de décision V4 évaluées dans l'ordre exact de `_toProfile`.
   List<SnowDecisionStep> get decisionSteps {
     final p = finalProfile;
     final activeSweMm =

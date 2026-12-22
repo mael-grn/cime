@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 
-/// Qualité estimée de la neige en surface (typologie ski de rando V3).
+/// Qualité estimée de la neige en surface (typologie ski de rando V4).
 enum SnowQuality {
   bare(
     label: 'Sol nu',
