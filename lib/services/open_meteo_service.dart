@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:cime/core/config/ign_config.dart';
@@ -83,6 +84,7 @@ final class OpenMeteoService {
       _lastFetchUtc[sectorKey] = reference;
       return _mergeSorted(cached, fetched);
     } catch (e) {
+      debugPrint('OpenMeteoService.fetchSeasonHours[$sectorKey] failed: $e');
       if (cached.isNotEmpty) return cached;
       throw WeatherFetchException('Échec de récupération météo Open-Meteo', e);
     }

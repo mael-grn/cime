@@ -6,7 +6,8 @@ sealed class CimeException implements Exception {
   final Object? cause;
 
   @override
-  String toString() => '$runtimeType: $message';
+  String toString() =>
+      cause == null ? '$runtimeType: $message' : '$runtimeType: $message ($cause)';
 }
 
 final class TileDownloadException extends CimeException {
