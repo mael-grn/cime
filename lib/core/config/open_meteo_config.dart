@@ -22,6 +22,7 @@ abstract final class OpenMeteoConfig {
 
   static const Duration requestTimeout = Duration(seconds: 15);
   static const Duration cacheFreshness = Duration(hours: 3);
+  static const Duration anchorsFreshness = Duration(hours: 2);
 
   /// Taille de maille d'un secteur météo (~25 km : cohérence sur tout un massif, zéro coupure).
   static const double sectorGridStepDeg = 0.25;

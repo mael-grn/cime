@@ -18,6 +18,10 @@ final class OpenMeteoService {
   final LocalDatabase _db;
   final http.Client _client;
   final Map<String, DateTime> _lastFetchUtc = <String, DateTime>{};
+  final Map<String, Future<List<WeatherHour>>> _inFlightHours =
+      <String, Future<List<WeatherHour>>>{};
+  final Map<String, Future<List<SnowAnchorPoint>>> _inFlightAnchors =
+      <String, Future<List<SnowAnchorPoint>>>{};
 
   /// Charge l'historique horaire depuis le début de saison pour un secteur.
   /// En cas d'échec réseau ou mode hors-ligne, retourne les données locales en cache.
@@ -31,10 +35,35 @@ final class OpenMeteoService {
     final seasonStart = OpenMeteoConfig.seasonStartFor(reference);
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
 
-    final cached = await _loadCachedHours(sector.key, seasonStart);
-    if (offlineOnly) return cached;
+    if (offlineOnly) return _loadCachedHours(sector.key, seasonStart);
 
-    final lastFetched = _lastFetchUtc[sector.key];
+    final existing = _inFlightHours[sector.key];
+    if (existing != null) return existing;
+
+    final future = _fetchSeasonHoursInternal(
+      sectorKey: sector.key,
+      sectorLat: sector.lat,
+      sectorLng: sector.lng,
+      seasonStart: seasonStart,
+      reference: reference,
+    );
+    _inFlightHours[sector.key] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightHours.remove(sector.key);
+    }
+  }
+
+  Future<List<WeatherHour>> _fetchSeasonHoursInternal({
+    required String sectorKey,
+    required double sectorLat,
+    required double sectorLng,
+    required DateTime seasonStart,
+    required DateTime reference,
+  }) async {
+    final cached = await _loadCachedHours(sectorKey, seasonStart);
+    final lastFetched = _lastFetchUtc[sectorKey];
     final isFresh = cached.isNotEmpty &&
         lastFetched != null &&
         reference.difference(lastFetched).abs() < OpenMeteoConfig.cacheFreshness;
@@ -42,16 +71,16 @@ final class OpenMeteoService {
 
     try {
       final fetched = await _fetchDeltaFromNetwork(
-        lat: sector.lat,
-        lng: sector.lng,
+        lat: sectorLat,
+        lng: sectorLng,
         seasonStart: seasonStart,
         lastCachedTime: cached.isEmpty ? null : cached.last.timeUtc,
         referenceUtc: reference,
       );
       if (fetched.isNotEmpty) {
-        await _saveHours(sector.key, fetched);
+        await _saveHours(sectorKey, fetched);
       }
-      _lastFetchUtc[sector.key] = reference;
+      _lastFetchUtc[sectorKey] = reference;
       return _mergeSorted(cached, fetched);
     } catch (e) {
       if (cached.isNotEmpty) return cached;
@@ -125,23 +154,60 @@ final class OpenMeteoService {
   }
 
   /// Récupère en un seul appel batch le profil vertical `snow_depth(z)` sur une grille 3×3
-  /// autour du secteur (modèle opérationnel ICON-D2 / ECMWF) avec persistance SQLite hors-ligne.
+  /// autour du secteur (modèle opérationnel ICON-D2 / ECMWF) avec persistance SQLite hors-ligne,
+  /// TTL de fraîcheur (`OpenMeteoConfig.anchorsFreshness`) et déduplication en vol.
   Future<List<SnowAnchorPoint>> fetchSnowAnchors({
     required double lat,
     required double lng,
     bool offlineOnly = false,
+    DateTime? nowUtc,
   }) async {
+    final reference = (nowUtc ?? DateTime.now()).toUtc();
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
-    final cached = await _loadCachedAnchors(sector.key);
-    if (offlineOnly) return cached;
+    if (offlineOnly) {
+      return (await _loadCachedAnchors(sector.key)).anchors;
+    }
+
+    final existing = _inFlightAnchors[sector.key];
+    if (existing != null) return existing;
+
+    final future = _fetchSnowAnchorsInternal(
+      sectorKey: sector.key,
+      sectorLat: sector.lat,
+      sectorLng: sector.lng,
+      referenceUtc: reference,
+    );
+    _inFlightAnchors[sector.key] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightAnchors.remove(sector.key);
+    }
+  }
+
+  Future<List<SnowAnchorPoint>> _fetchSnowAnchorsInternal({
+    required String sectorKey,
+    required double sectorLat,
+    required double sectorLng,
+    required DateTime referenceUtc,
+  }) async {
+    final cachedEntry = await _loadCachedAnchors(sectorKey);
+    final cached = cachedEntry.anchors;
+    final updatedAtMs = cachedEntry.updatedAtMs;
+    if (cached.isNotEmpty && updatedAtMs != null) {
+      final ageMs = (referenceUtc.millisecondsSinceEpoch - updatedAtMs).abs();
+      if (ageMs < OpenMeteoConfig.anchorsFreshness.inMilliseconds) {
+        return cached;
+      }
+    }
 
     const offsets = <double>[-0.09, 0.0, 0.09];
     final lats = <String>[];
     final lngs = <String>[];
     for (final dLat in offsets) {
       for (final dLng in offsets) {
-        lats.add((sector.lat + dLat).toStringAsFixed(4));
-        lngs.add((sector.lng + dLng).toStringAsFixed(4));
+        lats.add((sectorLat + dLat).toStringAsFixed(4));
+        lngs.add((sectorLng + dLng).toStringAsFixed(4));
       }
     }
 
@@ -164,10 +230,9 @@ final class OpenMeteoService {
           .timeout(OpenMeteoConfig.requestTimeout);
 
       if (response.statusCode != 200) return cached;
-      final fetched =
-          parseSnowAnchorsJson(response.body, nowUtc: DateTime.now().toUtc());
+      final fetched = parseSnowAnchorsJson(response.body, nowUtc: referenceUtc);
       if (fetched.isNotEmpty) {
-        await _saveAnchors(sector.key, fetched);
+        await _saveAnchors(sectorKey, fetched, referenceUtc);
         return fetched;
       }
       return cached;
@@ -176,7 +241,8 @@ final class OpenMeteoService {
     }
   }
 
-  Future<List<SnowAnchorPoint>> _loadCachedAnchors(String sectorKey) async {
+  Future<({List<SnowAnchorPoint> anchors, int? updatedAtMs})>
+      _loadCachedAnchors(String sectorKey) async {
     try {
       final db = await _db.database;
       final rows = await db.query(
@@ -185,26 +251,40 @@ final class OpenMeteoService {
         whereArgs: <Object>[sectorKey],
         orderBy: 'elev_m ASC',
       );
-      return rows
-          .map(
-            (r) => SnowAnchorPoint(
-              elevationM: (r['elev_m'] as num).toDouble(),
-              depthCm: (r['depth_cm'] as num).toDouble(),
-            ),
-          )
-          .toList(growable: false);
+      if (rows.isEmpty) {
+        return (anchors: const <SnowAnchorPoint>[], updatedAtMs: null);
+      }
+      int? latestUpdatedAt;
+      final anchors = <SnowAnchorPoint>[];
+      for (final r in rows) {
+        final updated = r['updated_at'];
+        if (updated is num) {
+          final ms = updated.toInt();
+          if (latestUpdatedAt == null || ms > latestUpdatedAt) {
+            latestUpdatedAt = ms;
+          }
+        }
+        anchors.add(
+          SnowAnchorPoint(
+            elevationM: (r['elev_m'] as num).toDouble(),
+            depthCm: (r['depth_cm'] as num).toDouble(),
+          ),
+        );
+      }
+      return (anchors: anchors, updatedAtMs: latestUpdatedAt);
     } catch (_) {
-      return const <SnowAnchorPoint>[];
+      return (anchors: const <SnowAnchorPoint>[], updatedAtMs: null);
     }
   }
 
   Future<void> _saveAnchors(
     String sectorKey,
     List<SnowAnchorPoint> anchors,
+    DateTime referenceUtc,
   ) async {
     try {
       final db = await _db.database;
-      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final nowMs = referenceUtc.millisecondsSinceEpoch;
       final batch = db.batch();
       batch.delete(
         'snow_anchors',

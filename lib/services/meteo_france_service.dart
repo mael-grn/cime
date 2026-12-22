@@ -20,6 +20,8 @@ final class MeteoFranceService {
   final http.Client _client;
   final Map<int, Future<BeraBulletin?>> _inFlightBera =
       <int, Future<BeraBulletin?>>{};
+  final Map<String, Future<SnowAnchorPoint?>> _inFlightNivose =
+      <String, Future<SnowAnchorPoint?>>{};
   int _rateLimitedUntilMs = 0;
 
   static const int _rateLimitCooldownMs = 60 * 1000;
@@ -104,7 +106,8 @@ final class MeteoFranceService {
   }
 
   /// Récupère les vraies hauteurs de neige des balises Nivôse proches (DPObs v2)
-  /// pour ancrer le recalage PAVA sur des observations terrain réelles.
+  /// pour ancrer le recalage PAVA sur des observations terrain réelles, avec
+  /// déduplication en vol par station.
   Future<List<SnowAnchorPoint>> fetchNivoseAnchors({
     required double lat,
     required double lng,
@@ -113,62 +116,86 @@ final class MeteoFranceService {
     final stations = MeteoFranceConfig.nearestNivoses(lat, lng);
     if (stations.isEmpty) return const <SnowAnchorPoint>[];
 
-    final anchors = <SnowAnchorPoint>[];
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-
-    for (final st in stations) {
-      final cached = await _loadCachedNivose(st.id);
-      if (offlineOnly || !MeteoFranceConfig.hasDpobsKey) {
-        if (cached != null) {
-          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
-        }
-        continue;
-      }
-      if (cached != null &&
-          nowMs - cached.updatedAtMs < MeteoFranceConfig.nivoseFreshness.inMilliseconds) {
-        anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
-        continue;
-      }
-
-      try {
-        final uri = Uri.parse('${MeteoFranceConfig.dpobsBaseUrl}/station/horaire')
-            .replace(
-          queryParameters: <String, String>{
-            'id_station': st.id,
-            'format': 'json',
-          },
-        );
-        final response = await _client
-            .get(
-              uri,
-              headers: <String, String>{
-                'User-Agent': IgnConfig.userAgent,
-                'apikey': MeteoFranceConfig.dpobsApiKey,
-                'accept': 'application/json',
-              },
-            )
-            .timeout(MeteoFranceConfig.requestTimeout);
-
-        if (response.statusCode == 200) {
-          final depthCm = parseNivoseDepthCm(response.body);
-          if (depthCm != null) {
-            await _saveCachedNivose(st.id, st.elevationM, depthCm, nowMs);
-            anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: depthCm));
-            continue;
-          }
-        }
-        if (cached != null) {
-          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
-        }
-      } catch (_) {
-        if (cached != null) {
-          anchors.add(SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm));
-        }
-      }
-    }
-
+    final results = await Future.wait<SnowAnchorPoint?>(
+      stations.map(
+        (st) => _fetchSingleNivose(st, offlineOnly: offlineOnly, nowMs: nowMs),
+      ),
+    );
+    final anchors = results.whereType<SnowAnchorPoint>().toList();
     anchors.sort((a, b) => a.elevationM.compareTo(b.elevationM));
     return anchors;
+  }
+
+  Future<SnowAnchorPoint?> _fetchSingleNivose(
+    NivoseStation st, {
+    required bool offlineOnly,
+    required int nowMs,
+  }) async {
+    if (offlineOnly || !MeteoFranceConfig.hasDpobsKey) {
+      final cached = await _loadCachedNivose(st.id);
+      return cached != null
+          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
+          : null;
+    }
+
+    final existing = _inFlightNivose[st.id];
+    if (existing != null) return existing;
+
+    final future = _fetchSingleNivoseInternal(st, nowMs: nowMs);
+    _inFlightNivose[st.id] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightNivose.remove(st.id);
+    }
+  }
+
+  Future<SnowAnchorPoint?> _fetchSingleNivoseInternal(
+    NivoseStation st, {
+    required int nowMs,
+  }) async {
+    final cached = await _loadCachedNivose(st.id);
+    if (cached != null &&
+        nowMs - cached.updatedAtMs <
+            MeteoFranceConfig.nivoseFreshness.inMilliseconds) {
+      return SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm);
+    }
+
+    try {
+      final uri = Uri.parse('${MeteoFranceConfig.dpobsBaseUrl}/station/horaire')
+          .replace(
+        queryParameters: <String, String>{
+          'id_station': st.id,
+          'format': 'json',
+        },
+      );
+      final response = await _client
+          .get(
+            uri,
+            headers: <String, String>{
+              'User-Agent': IgnConfig.userAgent,
+              'apikey': MeteoFranceConfig.dpobsApiKey,
+              'accept': 'application/json',
+            },
+          )
+          .timeout(MeteoFranceConfig.requestTimeout);
+
+      if (response.statusCode == 200) {
+        final depthCm = parseNivoseDepthCm(response.body);
+        if (depthCm != null) {
+          await _saveCachedNivose(st.id, st.elevationM, depthCm, nowMs);
+          return SnowAnchorPoint(elevationM: st.elevationM, depthCm: depthCm);
+        }
+      }
+      return cached != null
+          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
+          : null;
+    } catch (_) {
+      return cached != null
+          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
+          : null;
+    }
   }
 
   /// Parseur JSON pur d'une réponse DPObs v2 (`ht_neige` en mètres -> cm).
