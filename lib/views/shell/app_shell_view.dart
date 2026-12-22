@@ -14,6 +14,7 @@ import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/views/map/map_view.dart';
+import 'package:cime/views/offline/offline_download_page.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
@@ -128,12 +129,7 @@ final class _AppShellViewState extends State<AppShellView> {
       case TracksAddAction.downloadData:
         final day = await OfflineDayPickerDialog.show(context);
         if (day == null || !context.mounted) return;
-        final nav = AppScope.of(context).navigationController;
-        nav.setDownloadMode(
-          true,
-          includeTomorrow: day == OfflineDownloadDay.tomorrow,
-        );
-        nav.selectTab(AppTab.map);
+        await OfflineDownloadPage.push(context, initialDay: day);
     }
   }
 
