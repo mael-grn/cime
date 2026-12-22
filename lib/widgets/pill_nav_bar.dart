@@ -44,7 +44,7 @@ final class _PillNavBarState extends State<PillNavBar> {
 
   IconData _iconFor(AppTab tab) => switch (tab) {
         AppTab.map => Icons.map_rounded,
-        AppTab.tracks => Icons.menu_book_rounded,
+        AppTab.tracks => Icons.collections_bookmark_rounded,
         AppTab.settings => Icons.settings_rounded,
       };
 

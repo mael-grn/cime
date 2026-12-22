@@ -569,13 +569,13 @@ final class _BubbleCard extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.menu_book_rounded,
+                                      Icons.collections_bookmark_rounded,
                                       size: 15,
                                       color: primaryText,
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
-                                      'Voir dans le carnet',
+                                      'Voir dans la bibliothèque',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,

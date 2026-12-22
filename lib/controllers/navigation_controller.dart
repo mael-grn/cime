@@ -4,7 +4,7 @@ import 'package:cime/models/offline_region.dart';
 /// Onglets principaux de la barre de navigation pilule (Carte en premier).
 enum AppTab {
   map(label: 'Carte'),
-  tracks(label: 'Carnet'),
+  tracks(label: 'Bibliothèque'),
   settings(label: 'Réglages');
 
   const AppTab({required this.label});

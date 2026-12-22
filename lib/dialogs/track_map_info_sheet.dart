@@ -246,14 +246,14 @@ final class _TrackMapInfoSheetState extends State<TrackMapInfoSheet> {
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      Icons.menu_book_rounded,
+                      Icons.collections_bookmark_rounded,
                       size: 19,
                       color: primaryText,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Voir dans le carnet',
+                        'Voir dans la bibliothèque',
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,

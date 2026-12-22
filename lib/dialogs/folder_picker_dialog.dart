@@ -141,7 +141,7 @@ final class _FolderPickerDialogState extends State<FolderPickerDialog> {
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
-                                    'Racine du Carnet',
+                                    'Racine de la Bibliothèque',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTypography.listTitle.copyWith(
