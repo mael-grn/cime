@@ -47,6 +47,13 @@ enum SkiLiftType {
       };
 }
 
+/// Échantillon topographique pré-calculé (altitude, pente °, exposition °).
+typedef SkiTerrainSample = ({
+  double elevationM,
+  double slopeDeg,
+  double aspectDeg,
+});
+
 final class SkiPiste {
   const SkiPiste({
     required this.id,
@@ -56,6 +63,9 @@ final class SkiPiste {
     this.ref = '',
     this.isArea = false,
     this.lengthMeters = 0.0,
+    this.startElevM,
+    this.endElevM,
+    this.freerideSamples = const <SkiTerrainSample>[],
   });
 
   /// Largeur standard uniforme (en mètres) pour toutes les pistes sans polygone
@@ -82,6 +92,25 @@ final class SkiPiste {
     return total;
   }
 
+  /// Calcule la surface approximative (m²) d'un polygone fermé (formule de Shoelace).
+  static double computeAreaSquareMeters(List<LatLng> pts) {
+    if (pts.length < 3) return 0.0;
+    final refLat = pts.first.latitude;
+    final refLng = pts.first.longitude;
+    final cosLat = math.cos(refLat * math.pi / 180.0);
+    var sum = 0.0;
+    for (var i = 0; i < pts.length; i++) {
+      final a = pts[i];
+      final b = pts[(i + 1) % pts.length];
+      final ax = (a.longitude - refLng) * 111195.0 * cosLat;
+      final ay = (a.latitude - refLat) * 111195.0;
+      final bx = (b.longitude - refLng) * 111195.0 * cosLat;
+      final by = (b.latitude - refLat) * 111195.0;
+      sum += ax * by - bx * ay;
+    }
+    return sum.abs() * 0.5;
+  }
+
   final int id;
   final String name;
   final SkiPisteDifficulty difficulty;
@@ -93,6 +122,13 @@ final class SkiPiste {
 
   /// Longueur cumulée (ou périmètre pour un polygone) en mètres.
   final double lengthMeters;
+
+  /// Altitudes pré-calculées (m) au départ et à l'arrivée de la piste.
+  final double? startElevM;
+  final double? endElevM;
+
+  /// Échantillons MNT pré-calculés le long d'une piste freeride (100 % local).
+  final List<SkiTerrainSample> freerideSamples;
 }
 
 final class SkiLift {
@@ -101,12 +137,16 @@ final class SkiLift {
     required this.name,
     required this.type,
     required this.points,
+    this.startElevM,
+    this.endElevM,
   });
 
   final int id;
   final String name;
   final SkiLiftType type;
   final List<LatLng> points;
+  final double? startElevM;
+  final double? endElevM;
 
   LatLng get midpoint => points[points.length ~/ 2];
 }

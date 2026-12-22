@@ -124,6 +124,13 @@ final class MapStateController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setWinterRoutesOpacity(double opacity) {
+    _winterRoutesLayer = _winterRoutesLayer.copyWith(
+      opacity: opacity.clamp(0.1, 1.0),
+    );
+    notifyListeners();
+  }
+
   void toggleSkiResorts() {
     _skiResortsLayer = _skiResortsLayer.copyWith(
       isVisible: !_skiResortsLayer.isVisible,

@@ -92,6 +92,78 @@ final class DemTileService {
     );
   }
 
+  /// Échantillonne plusieurs points géographiques en mutualisant le chargement
+  /// et le décodage de chaque tuile MNT (1 seul décodage PNG par tuile).
+  Future<List<({double elevationM, double slopeDeg, double aspectDeg})?>>
+      samplePoints({
+    required List<({double lat, double lng})> points,
+    int zoom = 13,
+    bool offlineOnly = false,
+  }) async {
+    if (points.isEmpty) {
+      return const <({double elevationM, double slopeDeg, double aspectDeg})?>[];
+    }
+
+    final clampedZ = zoom.clamp(minDemZoom, maxDemZoom);
+    const sampleGrid = DemTerrainUtils.tileSize;
+    final tileGroups = <String, List<({int index, int x, int y, int px, int py})>>{};
+
+    for (var i = 0; i < points.length; i++) {
+      final loc = DemTerrainUtils.latLngToTilePixel(
+        lat: points[i].lat,
+        lng: points[i].lng,
+        zoom: clampedZ,
+        gridSize: sampleGrid,
+      );
+      final key = '${loc.x}_${loc.y}';
+      tileGroups.putIfAbsent(
+        key,
+        () => <({int index, int x, int y, int px, int py})>[],
+      ).add((index: i, x: loc.x, y: loc.y, px: loc.px, py: loc.py));
+    }
+
+    final results = List<({double elevationM, double slopeDeg, double aspectDeg})?>.filled(
+      points.length,
+      null,
+    );
+
+    await Future.wait<void>(
+      tileGroups.values.map((group) async {
+        final first = group.first;
+        final pngBytes = await fetchDemPngTile(
+          z: clampedZ,
+          x: first.x,
+          y: first.y,
+          offlineOnly: offlineOnly,
+        ).catchError((Object _) => null);
+        if (pngBytes == null) return;
+
+        final grid = TerrariumPngDecoder.decodeToElevationGrid(
+          pngBytes,
+          targetSize: sampleGrid,
+        );
+        if (grid == null) return;
+
+        final cellSizeM = DemTerrainUtils.metersPerPixelAtTile(
+          clampedZ,
+          first.y,
+          gridSize: sampleGrid,
+        );
+        for (final item in group) {
+          results[item.index] = DemTerrainUtils.sampleTerrain(
+            grid: grid,
+            px: item.px,
+            py: item.py,
+            cellSizeM: cellSizeM,
+            gridSize: sampleGrid,
+          );
+        }
+      }),
+    );
+
+    return results;
+  }
+
   /// Calcule le profil d'horizon topographique 360° (ombres portées + SVF réel)
   /// autour d'un point à z=12 (~27 m/px) sur une mosaïque 3×3 tuiles (768×768, rayon ~5 km,
   /// sans effet de bord). Les tuiles voisines absentes hors-ligne sont ignorées proprement.

@@ -19,6 +19,12 @@ final class SkiResortVectorLayer extends StatefulWidget {
     this.highlightedHit,
   });
 
+  /// En dessous de ce zoom, seules les bulles de nom de station sont affichées.
+  static const double minDetailZoom = 11.8;
+
+  /// À partir de ce zoom, affichage complet (toutes pistes + téléskis + lissage + chevrons).
+  static const double fullDetailZoom = 13.0;
+
   final bool visible;
   final double opacity;
   final SkiResortIndex index;
@@ -99,6 +105,36 @@ final class _SkiResortVectorLayerState extends State<SkiResortVectorLayer>
     return Object.hash(sIdx, wIdx, nIdx, eIdx);
   }
 
+  SkiResortData _filterForLod(SkiResortData raw, int lodTier) {
+    if (lodTier >= 2) return raw;
+
+    // Palier intermédiaire (11.8 <= zoom < 13.0) : conserve les surfaces damées
+    // et les pistes principales + remontées structurantes pour conserver 60/120 FPS.
+    final majorPistes = <SkiPiste>[
+      for (final p in raw.pistes)
+        if ((p.isArea && p.lengthMeters >= 350.0) ||
+            (!p.isArea && p.lengthMeters >= 450.0))
+          p,
+    ];
+    if (majorPistes.length > 180) {
+      majorPistes.sort((a, b) => b.lengthMeters.compareTo(a.lengthMeters));
+      majorPistes.removeRange(180, majorPistes.length);
+    }
+
+    final majorLifts = <SkiLift>[
+      for (final l in raw.lifts)
+        if (l.type == SkiLiftType.cableCar ||
+            l.type == SkiLiftType.gondola ||
+            l.type == SkiLiftType.chairLift)
+          l,
+    ];
+    if (majorLifts.length > 90) {
+      majorLifts.removeRange(90, majorLifts.length);
+    }
+
+    return SkiResortData(pistes: majorPistes, lifts: majorLifts);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -110,10 +146,13 @@ final class _SkiResortVectorLayerState extends State<SkiResortVectorLayer>
       animation: Listenable.merge(<Listenable>[_controller, _highlightController]),
       builder: (context, _) {
         final progress = _controller.value;
-        if (progress <= 0.001 || widget.index.isEmpty || zoom < 10.5) {
+        if (progress <= 0.001 ||
+            widget.index.isEmpty ||
+            zoom < SkiResortVectorLayer.minDetailZoom) {
           return const SizedBox.shrink();
         }
 
+        final lodTier = zoom >= SkiResortVectorLayer.fullDetailZoom ? 2 : 1;
         final sig = _cellRangeSignature(bounds);
         if (_lastCellSignature != sig || _lastIndex != widget.index) {
           final latPad = (bounds.north - bounds.south) * 0.25 + 0.02;
@@ -144,20 +183,29 @@ final class _SkiResortVectorLayerState extends State<SkiResortVectorLayer>
           _ => null,
         };
 
+        final lodData = _filterForLod(_cachedQueryData, lodTier);
+        if (lodData.pistes.isEmpty && lodData.lifts.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
         CachedSkiScene? scene = _cachedScene;
         if (progress >= 0.999 &&
             (scene == null ||
                 !scene.isReusableFor(
                   cellSignature: sig,
                   currentZoom: zoom,
+                  currentLodTier: lodTier,
                   excludedPiste: excludedPisteId,
                   excludedLift: excludedLiftId,
                 ))) {
           scene = buildCachedSkiScene(
             camera: camera,
-            pistes: _cachedQueryData.pistes,
-            lifts: _cachedQueryData.lifts,
+            pistes: lodData.pistes,
+            lifts: lodData.lifts,
             cellKeySignature: sig,
+            lodTier: lodTier,
+            smoothCurves: lodTier >= 2,
+            includeLiftChevrons: lodTier >= 2,
             excludedPisteId: excludedPisteId,
             excludedLiftId: excludedLiftId,
           );
@@ -170,13 +218,13 @@ final class _SkiResortVectorLayerState extends State<SkiResortVectorLayer>
               size: Size.infinite,
               painter: SkiResortCanvasPainter(
                 camera: camera,
-                pistes: _cachedQueryData.pistes,
-                lifts: _cachedQueryData.lifts,
+                pistes: lodData.pistes,
+                lifts: lodData.lifts,
                 cachedScene: scene,
                 pisteOpacity: widget.opacity.clamp(0.0, 1.0),
                 progress: progress,
                 isDark: isDark,
-                showLiftBadges: zoom >= 12.6,
+                showLiftBadges: lodTier >= 2,
                 highlightedHit: _renderedHighlight,
                 highlightProgress: _highlightController.value,
               ),

@@ -5,6 +5,7 @@ import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/snow_timeline_event.dart';
 import 'package:cime/models/snow_stratigraphy.dart';
 import 'package:cime/models/weather_hour.dart';
 import 'package:cime/utils/dem_horizon_utils.dart';
@@ -1212,6 +1213,7 @@ abstract final class SnowAlgorithm {
         rainMm: precipMm * (1.0 - snowFraction),
         localTempC: localTempC,
         localWindKmh: localWindKmh,
+        cloudCoverPct: hour.cloudCoverPct,
         meltFreezeCycles: state.meltFreezeCycles.floor(),
         quality: _toProfile(state, cfg).quality,
         cfg: cfg,
@@ -1329,6 +1331,63 @@ abstract final class SnowAlgorithm {
         ? (finalProfile.sweMm / finalProfile.depthCm) * 100.0
         : 0.0;
 
+    final stratigraphy =
+        _buildStratigraphy(state, finalProfile, avgDensity, cfg);
+    final depthScale = rawPhysicalDepthCm > 1.0
+        ? (finalProfile.depthCm / rawPhysicalDepthCm).clamp(0.2, 3.0)
+        : 1.0;
+    final depthOffset = rawPhysicalDepthCm > 1.0
+        ? 0.0
+        : math.max(0.0, finalProfile.depthCm - rawPhysicalDepthCm);
+    final pastEvents = timeline.build(
+      finalTimeUtc: nowUtc,
+      finalDepthCm: finalProfile.depthCm,
+      finalQuality: finalProfile.quality,
+      cfg: cfg,
+      depthScale: depthScale,
+      depthOffset: depthOffset,
+    );
+    // Synchronise l'état physique avec le manteau calibré à `nowUtc` pour que
+    // la fonte/tassement des jours futurs agisse sur la vraie épaisseur calibrée.
+    state.depthCm = finalProfile.depthCm;
+    state.sweMm = finalProfile.sweMm;
+    final todayFutureHourly = <int, SnowHourSnapshot>{};
+    final forecastEvents = _simulateForecastDays(
+      state: state,
+      input: input,
+      nowUtc: nowUtc,
+      svf: svf,
+      cfg: cfg,
+      calibratedStartDepthCm: finalProfile.depthCm,
+      todayFutureHourly: todayFutureHourly,
+    );
+
+    // Fusionne les heures futures d'aujourd'hui (ex. 11h..23h) dans l'événement
+    // `currentState` afin que la roue d'heure couvre les 24h même sur Aujourd'hui.
+    final mergedPastEvents = List<SnowTimelineEvent>.of(pastEvents);
+    if (mergedPastEvents.isNotEmpty && todayFutureHourly.isNotEmpty) {
+      final todayEv = mergedPastEvents.first;
+      final mergedHourly = <int, SnowHourSnapshot>{
+        ...todayEv.hourlySnapshots,
+        ...todayFutureHourly,
+      };
+      mergedPastEvents[0] = SnowTimelineEvent(
+        dateUtc: todayEv.dateUtc,
+        type: todayEv.type,
+        title: todayEv.title,
+        reason: todayEv.reason,
+        depthBeforeCm: todayEv.depthBeforeCm,
+        depthAfterCm: todayEv.depthAfterCm,
+        qualityAfter: todayEv.qualityAfter,
+        tempC: todayEv.tempC,
+        minTempC: todayEv.minTempC,
+        maxTempC: todayEv.maxTempC,
+        windKmh: todayEv.windKmh,
+        isForecast: todayEv.isForecast,
+        hourlySnapshots: mergedHourly,
+      );
+    }
+
     return SnowAnalysisReport(
       lat: input.lat,
       lng: input.lng,
@@ -1366,18 +1425,217 @@ abstract final class SnowAlgorithm {
       nivoseAnchorsCount: input.nivoseAnchorsCount,
       horizon: input.horizon,
       bera: input.bera,
-      stratigraphy: _buildStratigraphy(state, finalProfile, avgDensity, cfg),
-      timelineEvents: timeline.build(
-        finalTimeUtc: nowUtc,
-        finalDepthCm: finalProfile.depthCm,
-        finalQuality: finalProfile.quality,
-        cfg: cfg,
-        depthScale: rawPhysicalDepthCm > 1.0
-            ? (finalProfile.depthCm / rawPhysicalDepthCm).clamp(0.2, 3.0)
-            : 1.0,
-      ),
+      stratigraphy: stratigraphy,
+      timelineEvents: <SnowTimelineEvent>[...forecastEvents, ...mergedPastEvents],
       config: cfg,
     );
+  }
+
+  /// Prolonge la simulation physique sur les heures futures (J+1 à J+7) en
+  /// partant du manteau calibré à `nowUtc`, et retourne les journées de
+  /// prévision triées du plus lointain (J+7) au plus proche (J+1).
+  static List<SnowTimelineEvent> _simulateForecastDays({
+    required _SlopeState state,
+    required SnowPointAnalysisInput input,
+    required DateTime nowUtc,
+    required double svf,
+    required SnowAlgorithmConfig cfg,
+    required double calibratedStartDepthCm,
+    required Map<int, SnowHourSnapshot> todayFutureHourly,
+  }) {
+    final maxForecastUtc = nowUtc.add(const Duration(days: 8));
+    final todayLocal = nowUtc.toLocal();
+    final todayKey = '${todayLocal.year}-${todayLocal.month}-${todayLocal.day}';
+
+    String? curKey;
+    DateTime? dayDateUtc;
+    var dayStartDepthCm = calibratedStartDepthCm;
+    var dayMinTempC = double.infinity;
+    var dayMaxTempC = double.negativeInfinity;
+    var dayMaxWindKmh = 0.0;
+    var daySnowfallCm = 0.0;
+    var dayRainMm = 0.0;
+    var lastDepthCm = calibratedStartDepthCm;
+    var lastQuality = _toProfile(state, cfg).quality;
+    SnowQuality? dayMiddayQuality;
+    var dayHourly = <int, SnowHourSnapshot>{};
+
+    final chronoForecast = <SnowTimelineEvent>[];
+
+    void flushForecastDay() {
+      if (curKey == null || curKey == todayKey || dayDateUtc == null) return;
+      final delta = lastDepthCm - dayStartDepthCm;
+      final isWarmMelt =
+          delta <= -1.5 && dayStartDepthCm >= 1.0 && dayMaxTempC > 0.5;
+      final SnowTimelineEventType type;
+      if (daySnowfallCm >= 1.5) {
+        type = SnowTimelineEventType.snowfall;
+      } else if (dayRainMm >= 0.5 && dayStartDepthCm >= 1.0) {
+        type = SnowTimelineEventType.rainOnSnow;
+      } else if (isWarmMelt) {
+        type = SnowTimelineEventType.meltCycle;
+      } else if (dayMaxWindKmh >= cfg.windThresholdKmh && lastDepthCm >= 1.0) {
+        type = SnowTimelineEventType.windEvent;
+      } else {
+        type = SnowTimelineEventType.qualityShift;
+      }
+
+      // Cohérence physique : jamais « Sol nu » si la hauteur calibrée dépasse le
+      // seuil d'enneigement, et jamais « Poudre fraîche » lors d'un vrai redoux/pluie.
+      final sampleQuality = dayMiddayQuality ?? lastQuality;
+      SnowQuality effectiveQuality;
+      if (lastDepthCm < cfg.bareSnowThresholdCm) {
+        effectiveQuality = SnowQuality.bare;
+      } else if (sampleQuality == SnowQuality.bare) {
+        effectiveQuality =
+            dayMaxTempC > 2.0 ? SnowQuality.wet : SnowQuality.settled;
+      } else {
+        effectiveQuality = sampleQuality;
+      }
+      if ((isWarmMelt || type == SnowTimelineEventType.rainOnSnow) &&
+          effectiveQuality == SnowQuality.powder) {
+        effectiveQuality =
+            dayMinTempC < -1.0 ? SnowQuality.crust : SnowQuality.wet;
+      }
+
+      chronoForecast.add(
+        SnowTimelineEvent(
+          dateUtc: dayDateUtc,
+          type: type,
+          title: type.label,
+          reason: '',
+          depthBeforeCm: dayStartDepthCm,
+          depthAfterCm: lastDepthCm,
+          qualityAfter: effectiveQuality,
+          tempC: dayMaxTempC.isFinite ? dayMaxTempC : 0.0,
+          minTempC: dayMinTempC.isFinite ? dayMinTempC : null,
+          maxTempC: dayMaxTempC.isFinite ? dayMaxTempC : null,
+          windKmh: dayMaxWindKmh,
+          isForecast: true,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(dayHourly),
+        ),
+      );
+    }
+
+    for (final hour in input.hours) {
+      if (!hour.timeUtc.isAfter(nowUtc)) continue;
+      if (hour.timeUtc.isAfter(maxForecastUtc)) break;
+
+      final slopeRad = effectiveSlopeRadiationWm2(
+        utcTime: hour.timeUtc,
+        latDeg: input.lat,
+        lngDeg: input.lng,
+        slopeDeg: input.slopeDeg,
+        aspectDeg: input.aspectDeg,
+        directHorizontalWm2: hour.directRadiationWm2,
+        diffuseWm2: hour.diffuseRadiationWm2,
+        horizon: input.horizon,
+      );
+      final basePrecipMm = _resolvePrecipMm(hour);
+      final baseLapse = _baseLapsePerM(hour, cfg);
+      final lapse = _effectiveLapsePerM(hour, cfg, baseLapse);
+      final localTempC = _localTempAtAltitude(
+        hour: hour,
+        altitudeM: input.elevationM,
+        lapsePerM: lapse,
+        baseLapsePerM: baseLapse,
+      );
+      final localRh = _effectiveRhPct(hour.relativeHumidityPct, basePrecipMm);
+      final orographic =
+          _orographicFactor(input.elevationM, hour.modelElevationM, cfg);
+      final precipMm = basePrecipMm * orographic;
+      final rawPhaseTempC =
+          cfg.enableWetBulb ? wetBulbTempC(localTempC, localRh) : localTempC;
+      final isoCooling = precipMm > 1.5
+          ? math.min(0.8, 0.12 * (precipMm - 1.5))
+          : 0.0;
+      final phaseTempC = rawPhaseTempC - isoCooling;
+      final snowFraction = _snowFractionFromPhaseTemp(
+        phaseTempC,
+        cfg.rainSnowThresholdC,
+      );
+      final localWindKmh = _altitudeWindKmh(
+        hour.windSpeedKmh,
+        input.elevationM,
+        hour.modelElevationM,
+      );
+      final windCos = _signedWindCosine(hour.windDirectionDeg, input.aspectDeg);
+
+      final prevRawDepth = state.depthCm;
+      _stepHour(
+        state: state,
+        hour: hour,
+        altitudeM: input.elevationM,
+        localTempC: localTempC,
+        localRhPct: localRh,
+        phaseTempC: phaseTempC,
+        snowFraction: snowFraction,
+        precipMm: precipMm,
+        localWindKmh: localWindKmh,
+        slopeDeg: input.slopeDeg,
+        skyViewFactor: svf,
+        slopeRadWm2: slopeRad,
+        signedWindCos: windCos,
+        cfg: cfg,
+      );
+
+      final calDepth = math.max(0.0, state.depthCm);
+      final freshStep = math.max(0.0, state.depthCm - prevRawDepth) * snowFraction;
+      final local = hour.timeUtc.toLocal();
+      final key = '${local.year}-${local.month}-${local.day}';
+
+      if (key != curKey) {
+        flushForecastDay();
+        curKey = key;
+        dayDateUtc = hour.timeUtc;
+        dayStartDepthCm = lastDepthCm;
+        dayMinTempC = localTempC;
+        dayMaxTempC = localTempC;
+        dayMaxWindKmh = localWindKmh;
+        daySnowfallCm = freshStep;
+        dayRainMm = precipMm * (1.0 - snowFraction);
+        dayMiddayQuality = null;
+        dayHourly = <int, SnowHourSnapshot>{};
+      } else {
+        if (localTempC < dayMinTempC) dayMinTempC = localTempC;
+        if (localTempC > dayMaxTempC) dayMaxTempC = localTempC;
+        if (localWindKmh > dayMaxWindKmh) dayMaxWindKmh = localWindKmh;
+        daySnowfallCm += freshStep;
+        dayRainMm += precipMm * (1.0 - snowFraction);
+      }
+      lastDepthCm = calDepth;
+      lastQuality = _toProfile(state, cfg).quality;
+      if (local.hour == 12 || (local.hour == 13 && dayMiddayQuality == null)) {
+        dayMiddayQuality = lastQuality;
+      }
+      final hourQuality = calDepth < cfg.bareSnowThresholdCm
+          ? SnowQuality.bare
+          : (lastQuality == SnowQuality.bare
+              ? (localTempC > 2.0 ? SnowQuality.wet : SnowQuality.settled)
+              : lastQuality);
+      final snap = SnowHourSnapshot(
+        hour: local.hour,
+        depthCm: calDepth,
+        quality: hourQuality,
+        tempC: localTempC,
+        windKmh: localWindKmh,
+        weather: SnowHourWeather.resolve(
+          localHour: local.hour,
+          freshSnowCm: freshStep,
+          rainMm: precipMm * (1.0 - snowFraction),
+          windKmh: localWindKmh,
+          cloudCoverPct: hour.cloudCoverPct,
+        ),
+      );
+      if (key == todayKey) {
+        todayFutureHourly[local.hour] = snap;
+      } else {
+        dayHourly[local.hour] = snap;
+      }
+    }
+
+    flushForecastDay();
+    return chronoForecast.reversed.toList(growable: false);
   }
 
   static SnowStratigraphySummary _buildStratigraphy(

@@ -205,7 +205,9 @@ final class _AppShellViewState extends State<AppShellView> {
                     _DirectionalSlideSlot(
                       pageIndex: i,
                       activeIndex: activeIndex,
-                      duration: _transitionDuration,
+                      duration: nav.instantTabSwitch
+                          ? Duration.zero
+                          : _transitionDuration,
                       curve: _transitionCurve,
                       onHorizontalSwipe: i == AppTab.map.index
                           ? null

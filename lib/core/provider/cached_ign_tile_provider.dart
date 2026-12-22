@@ -8,6 +8,33 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
+/// Suivi léger des tuiles réseau en cours de chargement par couche (pour les loaders UI).
+final class LayerLoadingTracker extends ChangeNotifier {
+  LayerLoadingTracker._();
+
+  static final LayerLoadingTracker instance = LayerLoadingTracker._();
+
+  final Map<LayerType, int> _inFlight = <LayerType, int>{};
+
+  bool isLoading(LayerType layer) => (_inFlight[layer] ?? 0) > 0;
+
+  void begin(LayerType layer) {
+    final prev = _inFlight[layer] ?? 0;
+    _inFlight[layer] = prev + 1;
+    if (prev == 0) notifyListeners();
+  }
+
+  void end(LayerType layer) {
+    final prev = _inFlight[layer] ?? 0;
+    if (prev <= 1) {
+      _inFlight.remove(layer);
+      if (prev == 1) notifyListeners();
+    } else {
+      _inFlight[layer] = prev - 1;
+    }
+  }
+}
+
 /// TileProvider 100 % Offline-First haute performance avec annulation des tuiles hors écran.
 /// Utilise systématiquement les tuiles téléchargées et en cache local en priorité.
 final class CachedIgnTileProvider extends TileProvider {
@@ -93,12 +120,27 @@ final class _CachedTileImageProvider
   ) async {
     // 1. L1 RAM synchrone
     Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
+    var isCancelled = false;
+    cancelLoading.then((_) => isCancelled = true);
 
-    // 2. L2 SQLite WAL (tuiles téléchargées hors-ligne et cache local)
-    bytes ??= await cacheService.getTile(layer.id, z, x, y);
+    // 2. L2 SQLite WAL (file LIFO annulable : les tuiles hors écran sont ignorées)
+    if (bytes == null) {
+      bytes = await cacheService.getTile(
+        layer.id,
+        z,
+        x,
+        y,
+        cancelLoading: cancelLoading,
+      );
+      if (isCancelled) {
+        PaintingBinding.instance.imageCache.evict(key);
+        return _decodeBytes(decode, _transparentPng);
+      }
+    }
 
     // 3. Réseau HTTP/2 LIFO annulable uniquement si absente localement.
     if (bytes == null) {
+      LayerLoadingTracker.instance.begin(layer);
       try {
         final url = layer == LayerType.skiResorts
             ? IgnConfig.buildOpenSnowMapUrl(z: z, x: x, y: y)
@@ -115,21 +157,19 @@ final class _CachedTileImageProvider
         );
         cacheService.queueTileSave(layer.id, z, x, y, bytes);
       } on TileCancelledException {
-        // Tuile déjà sortie de l'écran : on évince d'ImageCache et on termine silencieusement.
         PaintingBinding.instance.imageCache.evict(key);
         return _decodeBytes(decode, _transparentPng);
       } on TileDownloadException catch (e) {
-        // HTTP 400/404 = hors couverture IGN (ex: Californie sur émulateur ou hors France).
         if (e.statusCode == 400 || e.statusCode == 404) {
           return _decodeBytes(decode, _transparentPng);
         }
-        // Évite d'empoisonner ImageCache sur erreur réseau/timeout : retry auto possible
-        // sans remonter d'exception bruyante dans ImageResourceService.
         PaintingBinding.instance.imageCache.evict(key);
         return _decodeBytes(decode, _transparentPng);
       } catch (_) {
         PaintingBinding.instance.imageCache.evict(key);
         return _decodeBytes(decode, _transparentPng);
+      } finally {
+        LayerLoadingTracker.instance.end(layer);
       }
     }
 

@@ -35,8 +35,9 @@ final class OfflineGridController extends ChangeNotifier {
     }
   }
 
-  /// Poids moyen estimé d'un secteur z13 téléchargé aux zooms 12..16 (~3,2 Mo).
-  static const int estimatedSectorBytes = 3355443;
+  /// Poids moyen estimé d'un secteur z13 téléchargé aux zooms 12..16
+  /// (Plan IGN + Pentes 30°–45° + Traces hivernales, ~5,5 Mo).
+  static const int estimatedSectorBytes = 5767168;
   static const double _bytesPerMb = 1024.0 * 1024.0;
 
   final Set<GridSector> _downloaded = <GridSector>{};
@@ -166,7 +167,11 @@ final class OfflineGridController extends ChangeNotifier {
           maxLng: b.maxLng,
           minZoom: 12,
           maxZoom: 16,
-          layers: const <LayerType>[LayerType.planIgn],
+          layers: const <LayerType>[
+            LayerType.planIgn,
+            LayerType.slopes,
+            LayerType.winterRoutes,
+          ],
           onByteProgress: (completed, total, sectorBytesSoFar) {
             final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
             _sectorFillProgress[sector] = ratio;

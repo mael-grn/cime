@@ -20,6 +20,8 @@ final class SnowTimelineTracker {
   double _dayMinTempC = 99.0;
   int _dayStartCycles = 0;
   SnowQuality _dayStartQuality = SnowQuality.bare;
+  SnowQuality? _dayMiddayQuality;
+  Map<int, SnowHourSnapshot> _dayHourly = <int, SnowHourSnapshot>{};
 
   double _lastDepthCm = 0.0;
   int _lastCycles = 0;
@@ -35,6 +37,7 @@ final class SnowTimelineTracker {
     required double rainMm,
     required double localTempC,
     required double localWindKmh,
+    required double cloudCoverPct,
     required int meltFreezeCycles,
     required SnowQuality quality,
     required SnowAlgorithmConfig cfg,
@@ -55,7 +58,28 @@ final class SnowTimelineTracker {
       _dayMinTempC = localTempC;
       _dayStartCycles = _lastCycles;
       _dayStartQuality = _lastQuality;
+      _dayMiddayQuality = null;
+      _dayHourly = <int, SnowHourSnapshot>{};
     }
+
+    final localHour = timeUtc.toLocal().hour;
+    if (localHour == 12 || (localHour == 13 && _dayMiddayQuality == null)) {
+      _dayMiddayQuality = quality;
+    }
+    _dayHourly[localHour] = SnowHourSnapshot(
+      hour: localHour,
+      depthCm: depthCm,
+      quality: quality,
+      tempC: localTempC,
+      windKmh: localWindKmh,
+      weather: SnowHourWeather.resolve(
+        localHour: localHour,
+        freshSnowCm: freshSnowCm,
+        rainMm: rainMm,
+        windKmh: localWindKmh,
+        cloudCoverPct: cloudCoverPct,
+      ),
+    );
 
     _daySnowfallCm += freshSnowCm;
     _dayRainMm += rainMm;
@@ -81,6 +105,7 @@ final class SnowTimelineTracker {
     required SnowQuality finalQuality,
     required SnowAlgorithmConfig cfg,
     double depthScale = 1.0,
+    double depthOffset = 0.0,
   }) {
     if (_curDayKey != null) {
       _flushDay(cfg);
@@ -89,10 +114,47 @@ final class SnowTimelineTracker {
     final chrono = <SnowTimelineEvent>[];
     var runningDepthCm = 0.0;
     for (final e in _events) {
-      final scaledAfter = math.max(0.0, e.depthAfterCm * depthScale);
+      final scaledAfter =
+          math.max(0.0, e.depthAfterCm * depthScale + depthOffset);
       final before = chrono.isEmpty
-          ? math.max(0.0, e.depthBeforeCm * depthScale)
+          ? math.max(0.0, e.depthBeforeCm * depthScale + depthOffset)
           : runningDepthCm;
+      SnowQuality reconciledQuality;
+      if (scaledAfter < cfg.bareSnowThresholdCm) {
+        reconciledQuality = SnowQuality.bare;
+      } else if (e.qualityAfter == SnowQuality.bare) {
+        final maxT = e.maxTempC ?? e.tempC;
+        reconciledQuality =
+            maxT > 2.0 ? SnowQuality.wet : SnowQuality.settled;
+      } else {
+        reconciledQuality = e.qualityAfter;
+      }
+      if ((e.type == SnowTimelineEventType.meltCycle ||
+              e.type == SnowTimelineEventType.rainOnSnow) &&
+          reconciledQuality == SnowQuality.powder) {
+        final minT = e.minTempC ?? e.tempC;
+        reconciledQuality =
+            minT < -1.0 ? SnowQuality.crust : SnowQuality.wet;
+      }
+      final scaledHourly = <int, SnowHourSnapshot>{
+        for (final entry in e.hourlySnapshots.entries)
+          entry.key: SnowHourSnapshot(
+            hour: entry.value.hour,
+            depthCm: math.max(
+              0.0,
+              entry.value.depthCm * depthScale + depthOffset,
+            ),
+            quality: _reconcileHourlyQuality(
+              math.max(0.0, entry.value.depthCm * depthScale + depthOffset),
+              entry.value.quality,
+              entry.value.tempC,
+              cfg,
+            ),
+            tempC: entry.value.tempC,
+            windKmh: entry.value.windKmh,
+            weather: entry.value.weather,
+          ),
+      };
       chrono.add(
         SnowTimelineEvent(
           dateUtc: e.dateUtc,
@@ -101,18 +163,42 @@ final class SnowTimelineTracker {
           reason: e.reason,
           depthBeforeCm: before,
           depthAfterCm: scaledAfter,
-          qualityAfter: e.qualityAfter,
+          qualityAfter: reconciledQuality,
           tempC: e.tempC,
+          minTempC: e.minTempC,
+          maxTempC: e.maxTempC,
           windKmh: e.windKmh,
+          hourlySnapshots: scaledHourly,
         ),
       );
       runningDepthCm = scaledAfter;
     }
 
-    final prevDepth = chrono.isNotEmpty ? chrono.last.depthAfterCm : finalDepthCm;
+    final currentDateUtc = _lastTimeUtc ?? finalTimeUtc;
+    final currentLocal = currentDateUtc.toLocal();
+    // Si la dernière entrée correspond déjà au jour d'aujourd'hui, on la fusionne
+    // avec `currentState` en conservant `depthBeforeCm` (= fin de journée d'hier)
+    // pour éviter tout doublon et toute discontinuité de hauteur.
+    double prevDepth;
+    var todayHourly = const <int, SnowHourSnapshot>{};
+    if (chrono.isNotEmpty) {
+      final lastLocal = chrono.last.dateUtc.toLocal();
+      final sameDay = lastLocal.year == currentLocal.year &&
+          lastLocal.month == currentLocal.month &&
+          lastLocal.day == currentLocal.day;
+      if (sameDay) {
+        final removed = chrono.removeLast();
+        prevDepth = removed.depthBeforeCm;
+        todayHourly = removed.hourlySnapshots;
+      } else {
+        prevDepth = chrono.last.depthAfterCm;
+      }
+    } else {
+      prevDepth = finalDepthCm;
+    }
     chrono.add(
       SnowTimelineEvent(
-        dateUtc: _lastTimeUtc ?? finalTimeUtc,
+        dateUtc: currentDateUtc,
         type: SnowTimelineEventType.currentState,
         title: 'État actuel : ${finalQuality.label}',
         reason: finalDepthCm < cfg.bareSnowThresholdCm
@@ -123,7 +209,10 @@ final class SnowTimelineTracker {
         depthAfterCm: finalDepthCm,
         qualityAfter: finalQuality,
         tempC: _lastTempC,
+        minTempC: _dayMinTempC.isFinite ? _dayMinTempC : null,
+        maxTempC: _dayMaxTempC.isFinite ? _dayMaxTempC : null,
         windKmh: _lastWindKmh,
+        hourlySnapshots: todayHourly,
       ),
     );
 
@@ -131,10 +220,24 @@ final class SnowTimelineTracker {
     return chrono.reversed.toList(growable: false);
   }
 
+  static SnowQuality _reconcileHourlyQuality(
+    double depthCm,
+    SnowQuality raw,
+    double tempC,
+    SnowAlgorithmConfig cfg,
+  ) {
+    if (depthCm < cfg.bareSnowThresholdCm) return SnowQuality.bare;
+    if (raw == SnowQuality.bare) {
+      return tempC > 2.0 ? SnowQuality.wet : SnowQuality.settled;
+    }
+    return raw;
+  }
+
   void _flushDay(SnowAlgorithmConfig cfg) {
     final date = _dayDateUtc;
     if (date == null) return;
     final deltaDepth = _lastDepthCm - _dayStartDepthCm;
+    final dayQuality = _dayMiddayQuality ?? _lastQuality;
 
     // 1. Chute de neige (dès 1,5 cm)
     if (_daySnowfallCm >= 1.5) {
@@ -149,9 +252,12 @@ final class SnowTimelineTracker {
               '(surface → ${_lastQuality.label.toLowerCase()}).',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMinTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
       return;
@@ -169,9 +275,12 @@ final class SnowTimelineTracker {
               'alourdissant la couche de surface (→ ${_lastQuality.label.toLowerCase()}).',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMaxTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
       return;
@@ -189,9 +298,12 @@ final class SnowTimelineTracker {
               '(${_dayMaxTempC.toStringAsFixed(1)} °C) : évolution vers ${_lastQuality.label.toLowerCase()}.',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMinTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
       return;
@@ -199,11 +311,13 @@ final class SnowTimelineTracker {
 
     // 4. Fonte ou tassement significatif (dès -1,5 cm)
     if (deltaDepth <= -1.5 && _dayStartDepthCm >= 1.0) {
-      final isWarm = _dayMaxTempC > 0.0;
+      final isWarm = _dayMaxTempC > 0.5;
       _events.add(
         SnowTimelineEvent(
           dateUtc: date,
-          type: SnowTimelineEventType.meltCycle,
+          type: isWarm
+              ? SnowTimelineEventType.meltCycle
+              : SnowTimelineEventType.qualityShift,
           title: isWarm
               ? 'Fonte / redoux (${deltaDepth.round()} cm)'
               : 'Tassement du manteau (${deltaDepth.round()} cm)',
@@ -214,9 +328,12 @@ final class SnowTimelineTracker {
                   '${_dayMaxTempC.toStringAsFixed(0)} °C), densifiant le manteau.',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMaxTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
       return;
@@ -234,9 +351,12 @@ final class SnowTimelineTracker {
               '(manteau → ${_lastQuality.label.toLowerCase()}).',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMinTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
       return;
@@ -256,11 +376,33 @@ final class SnowTimelineTracker {
               '${_dayMaxTempC.toStringAsFixed(0)} °C).',
           depthBeforeCm: _dayStartDepthCm,
           depthAfterCm: _lastDepthCm,
-          qualityAfter: _lastQuality,
+          qualityAfter: dayQuality,
           tempC: _dayMaxTempC,
+          minTempC: _dayMinTempC,
+          maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
+      return;
     }
+
+    // 7. Journée calme : enregistre tout de même un point quotidien pour garantir
+    // une frise continue sans trou sur les 7 derniers jours.
+    _events.add(
+      SnowTimelineEvent(
+        dateUtc: date,
+        type: SnowTimelineEventType.qualityShift,
+        title: 'Conditions stables',
+        reason: '',
+        depthBeforeCm: _dayStartDepthCm,
+        depthAfterCm: _lastDepthCm,
+        qualityAfter: _lastQuality,
+        tempC: _dayMaxTempC.isFinite ? _dayMaxTempC : _lastTempC,
+        minTempC: _dayMinTempC.isFinite ? _dayMinTempC : null,
+        maxTempC: _dayMaxTempC.isFinite ? _dayMaxTempC : null,
+        windKmh: _dayMaxWindKmh,
+      ),
+    );
   }
 }

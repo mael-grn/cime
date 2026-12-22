@@ -27,62 +27,18 @@ final class SnowAlgorithmSettingsPage extends StatelessWidget {
     return CimeSubPage(
       title: 'Algorithme neige',
       children: <Widget>[
-        // Bannière illustrée d'introduction
-        ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: SizedBox(
-            height: 144,
-            width: double.infinity,
-            child: Stack(
-              fit: StackFit.expand,
-              children: <Widget>[
-                Image.asset(
-                  'assets/images/snow/snow_current.jpg',
-                  fit: BoxFit.cover,
-                ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: <Color>[
-                        Colors.black.withValues(alpha: 0.10),
-                        Colors.black.withValues(alpha: 0.68),
-                      ],
-                    ),
-                  ),
-                ),
-                const Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 14,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Comment l\'algorithme calcule la neige',
-                        style: TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Croise météo horaire, relief 3D et mesures terrain pour estimer la hauteur et la qualité de neige.',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Text(
+            'Description de l’algorithme utilisé pour déterminer la hauteur et la qualité de l’enneigement à partir de la météo horaire, du relief 3D et des mesures terrain.\n\n'
+            'Cet algorithme a été développé avec l’aide de l’IA de manière itérative : affiné par retours terrain, évaluations sur scénarios réels, benchmarks automatisés et scoring de précision par rapport aux observations Nivôse et BERA.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              color: secondaryText,
             ),
           ),
         ),
-        const SizedBox(height: 22),
 
         // 1. Sources de données
         const SnowParamSectionHeader(title: 'Données d\'entrée'),

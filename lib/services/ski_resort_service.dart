@@ -123,6 +123,33 @@ const List<SkiLiftType> _liftByCode = <SkiLiftType>[
 const double _minPisteLengthMeters = 150.0;
 const double _minAreaPerimeterMeters = 260.0;
 
+double? _validElev(Object? raw) {
+  if (raw is! num) return null;
+  final v = raw.toDouble();
+  return (v >= -500.0 && v <= 9000.0) ? v : null;
+}
+
+List<SkiTerrainSample> _parseFreerideSamples(Object? raw) {
+  if (raw is! List<Object?> || raw.length < 3) {
+    return const <SkiTerrainSample>[];
+  }
+  final out = <SkiTerrainSample>[];
+  final count = raw.length ~/ 3;
+  for (var i = 0; i < count; i++) {
+    final e = raw[i * 3];
+    final s = raw[i * 3 + 1];
+    final a = raw[i * 3 + 2];
+    if (e is num && s is num && a is num) {
+      out.add((
+        elevationM: e.toDouble(),
+        slopeDeg: s.toDouble(),
+        aspectDeg: a.toDouble(),
+      ));
+    }
+  }
+  return out;
+}
+
 SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
   final rawBytes = gzip.decode(gzBytes);
   final decoded = jsonDecode(utf8.decode(rawBytes));
@@ -132,11 +159,18 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
   final liftsByCell = <int, List<SkiLift>>{};
 
   final rawPistes = decoded['p'];
+  final rawPisteElevs = decoded['pe'] is List<Object?>
+      ? decoded['pe'] as List<Object?>
+      : null;
+  final rawFreerideMap = decoded['fr'] is Map<String, Object?>
+      ? decoded['fr'] as Map<String, Object?>
+      : null;
   final rawOpenPistes = <SkiPiste>[];
   final areaPistes = <SkiPiste>[];
 
   if (rawPistes is List<Object?>) {
-    for (final entry in rawPistes) {
+    for (var idx = 0; idx < rawPistes.length; idx++) {
+      final entry = rawPistes[idx];
       if (entry is! List<Object?> || entry.length < 8) continue;
       final id = entry[0];
       final diffCode = entry[1];
@@ -151,9 +185,24 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
       final difficulty = (diffCode >= 0 && diffCode < _diffByCode.length)
           ? _diffByCode[diffCode]
           : SkiPisteDifficulty.unknown;
+      if (difficulty == SkiPisteDifficulty.unknown) continue;
       final isClosed = points.length >= 4 &&
           points.first.latitude == points.last.latitude &&
           points.first.longitude == points.last.longitude;
+
+      final elevIdx = idx * 2;
+      final startElev =
+          rawPisteElevs != null && elevIdx + 1 < rawPisteElevs.length
+              ? _validElev(rawPisteElevs[elevIdx])
+              : null;
+      final endElev =
+          rawPisteElevs != null && elevIdx + 1 < rawPisteElevs.length
+              ? _validElev(rawPisteElevs[elevIdx + 1])
+              : null;
+      final frSamples = difficulty == SkiPisteDifficulty.freeride &&
+              rawFreerideMap != null
+          ? _parseFreerideSamples(rawFreerideMap['$id'])
+          : const <SkiTerrainSample>[];
 
       if (isClosed) {
         final perim = SkiPiste.computeLengthMeters(points);
@@ -167,6 +216,9 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
               ref: ref,
               isArea: true,
               lengthMeters: perim,
+              startElevM: startElev,
+              endElevM: endElev,
+              freerideSamples: frSamples,
             ),
           );
         }
@@ -178,6 +230,9 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
             difficulty: difficulty,
             points: points,
             ref: ref,
+            startElevM: startElev,
+            endElevM: endElev,
+            freerideSamples: frSamples,
           ),
         );
       }
@@ -200,8 +255,12 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
   }
 
   final rawLifts = decoded['l'];
+  final rawLiftElevs = decoded['le'] is List<Object?>
+      ? decoded['le'] as List<Object?>
+      : null;
   if (rawLifts is List<Object?>) {
-    for (final entry in rawLifts) {
+    for (var idx = 0; idx < rawLifts.length; idx++) {
+      final entry = rawLifts[idx];
       if (entry is! List<Object?> || entry.length < 7) continue;
       final id = entry[0];
       final typeCode = entry[1];
@@ -213,11 +272,22 @@ SkiResortIndex _decodeAndIndexAsset(Uint8List gzBytes) {
       final type = (typeCode >= 0 && typeCode < _liftByCode.length)
           ? _liftByCode[typeCode]
           : SkiLiftType.other;
+      final elevIdx = idx * 2;
+      final startElev =
+          rawLiftElevs != null && elevIdx + 1 < rawLiftElevs.length
+              ? _validElev(rawLiftElevs[elevIdx])
+              : null;
+      final endElev =
+          rawLiftElevs != null && elevIdx + 1 < rawLiftElevs.length
+              ? _validElev(rawLiftElevs[elevIdx + 1])
+              : null;
       final lift = SkiLift(
         id: id,
         name: name,
         type: type,
         points: points,
+        startElevM: startElev,
+        endElevM: endElev,
       );
       for (final cell in _touchedCells(points)) {
         (liftsByCell[cell] ??= <SkiLift>[]).add(lift);
@@ -259,6 +329,9 @@ List<SkiPiste> _stitchAndFilterOpenPistes(List<SkiPiste> raw) {
     used[i] = true;
     final seed = raw[i];
     final chain = List<LatLng>.of(seed.points);
+    double? startElev = seed.startElevM;
+    double? endElev = seed.endElevM;
+    final samples = List<SkiTerrainSample>.of(seed.freerideSamples);
 
     while (true) {
       final k = endpointKey(seed.difficulty, chain.last);
@@ -269,11 +342,17 @@ List<SkiPiste> _stitchAndFilterOpenPistes(List<SkiPiste> raw) {
           : (used[adj[0]] ? adj[1] : adj[0]);
       if (used[nextIdx]) break;
       used[nextIdx] = true;
-      final nextPts = raw[nextIdx].points;
+      final nextSeg = raw[nextIdx];
+      final nextPts = nextSeg.points;
       if (endpointKey(seed.difficulty, nextPts.first) == k) {
         chain.addAll(nextPts.skip(1));
+        endElev = nextSeg.endElevM;
       } else {
         chain.addAll(nextPts.reversed.skip(1));
+        endElev = nextSeg.startElevM;
+      }
+      if (nextSeg.freerideSamples.isNotEmpty) {
+        samples.addAll(nextSeg.freerideSamples);
       }
     }
 
@@ -284,11 +363,17 @@ List<SkiPiste> _stitchAndFilterOpenPistes(List<SkiPiste> raw) {
       final prevIdx = used[adj[0]] ? adj[1] : adj[0];
       if (used[prevIdx]) break;
       used[prevIdx] = true;
-      final prevPts = raw[prevIdx].points;
+      final prevSeg = raw[prevIdx];
+      final prevPts = prevSeg.points;
       if (endpointKey(seed.difficulty, prevPts.last) == k) {
         chain.insertAll(0, prevPts.take(prevPts.length - 1));
+        startElev = prevSeg.startElevM;
       } else {
         chain.insertAll(0, prevPts.reversed.take(prevPts.length - 1));
+        startElev = prevSeg.endElevM;
+      }
+      if (prevSeg.freerideSamples.isNotEmpty) {
+        samples.insertAll(0, prevSeg.freerideSamples);
       }
     }
 
@@ -300,6 +385,9 @@ List<SkiPiste> _stitchAndFilterOpenPistes(List<SkiPiste> raw) {
       points: chain,
       ref: seed.ref,
       lengthMeters: lenM,
+      startElevM: startElev,
+      endElevM: endElev,
+      freerideSamples: samples,
     );
     if (candidate.meetsMinLength(_minPisteLengthMeters)) {
       result.add(candidate);

@@ -84,6 +84,28 @@ final class AboutSettingsPage extends StatelessWidget {
                 ),
               ],
             ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Développement',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: primaryText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Cette application a été principalement développée avec l’aide de l’intelligence artificielle.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: secondaryText,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ],

@@ -90,13 +90,13 @@ final class OpenMeteoService {
       }
     }
 
-    // 2. Fenêtre récente + prévisions court terme (best_match : AROME en France + repli snow_depth).
+    // 2. Fenêtre récente + prévisions jusqu'à J+7 (best_match : AROME + ECMWF/ICON).
     final forecastUri = Uri.parse(OpenMeteoConfig.forecastBaseUrl).replace(
       queryParameters: <String, String>{
         'latitude': lat.toStringAsFixed(4),
         'longitude': lng.toStringAsFixed(4),
         'past_days': '2',
-        'forecast_days': '2',
+        'forecast_days': '8',
         'hourly': OpenMeteoConfig.hourlyFields,
         'timezone': 'GMT',
       },

@@ -12,27 +12,36 @@ import 'package:cime/core/provider/snow_overlay_tile_provider.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/dialogs/delete_track_dialog.dart';
 import 'package:cime/dialogs/out_of_france_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/ski_feature_info_sheet.dart';
+import 'package:cime/dialogs/track_map_info_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/search_place.dart';
+import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/track.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/utils/ski_hit_test.dart';
+import 'package:cime/utils/track_hit_test.dart';
 import 'package:cime/views/map/risk_evaluation_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
+import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/elevated_track_overlay.dart';
 import 'package:cime/widgets/map_control_button.dart';
 import 'package:cime/widgets/map_search_bar.dart';
 import 'package:cime/widgets/offline_apply_morph_bar.dart';
 import 'package:cime/widgets/offline_tile_grid_overlay.dart';
+import 'package:cime/widgets/radial_propagation_layer.dart';
 import 'package:cime/widgets/saved_point_pin.dart';
+import 'package:cime/widgets/ski_resort_bubbles_layer.dart';
 import 'package:cime/widgets/ski_resort_vector_layer.dart';
 import 'package:cime/widgets/snow_point_bubble.dart';
 import 'package:cime/widgets/user_location_marker.dart';
@@ -68,7 +77,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   bool _wasOutsideFrance = false;
   bool _isOutOfFranceDialogOpen = false;
   LatLng? _lastSnowBubblePoint;
-  String? _inspectedSavedPointName;
+  Track? _inspectedSavedPoint;
   final SkiResortService _skiResortService = SkiResortService();
   SkiResortIndex _skiResortIndex =
       SkiResortService.cachedIndex ?? SkiResortIndex.empty;
@@ -79,6 +88,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   DateTime? _skiPointerDownAt;
   bool _skiSheetOpen = false;
   Timer? _skiHighlightReleaseTimer;
+  Track? _highlightedTrack;
+  Offset? _trackPointerDownPos;
+  DateTime? _trackPointerDownAt;
+  bool _trackSheetOpen = false;
+  Timer? _trackHighlightReleaseTimer;
   final Map<String, _CachedTrackPoints> _trackPointsCache =
       <String, _CachedTrackPoints>{};
 
@@ -269,10 +283,29 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       context,
       hit: hit,
       demService: scope.demTileService,
+      fetchBera: scope.snowController.fetchBeraForLocation,
     ).whenComplete(() {
       if (!mounted) return;
       _skiSheetOpen = false;
       setState(() => _highlightedSkiHit = null);
+    });
+  }
+
+  void _openTrackInfoSheet(AppScope scope, Track track) {
+    if (_trackSheetOpen) return;
+    _trackSheetOpen = true;
+    if (_highlightedTrack?.id != track.id) {
+      setState(() => _highlightedTrack = track);
+    }
+    CimeHaptics.selection();
+    TrackMapInfoSheet.show(
+      context,
+      track: track,
+      onOpenInCarnet: () => _openSavedPointInCarnet(context, track, null),
+    ).whenComplete(() {
+      if (!mounted) return;
+      _trackSheetOpen = false;
+      setState(() => _highlightedTrack = null);
     });
   }
 
@@ -304,14 +337,14 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
         final scope = AppScope.of(context);
         final center = _flutterMapController.camera.center;
         if (scope.snowController.isVisible &&
-            _flutterMapController.camera.zoom >= DemTileService.minDemZoom) {
+            _flutterMapController.camera.zoom >= 11.0) {
           scope.snowController.ensureSectorLoaded(
             lat: center.latitude,
             lng: center.longitude,
           );
         }
         if (scope.snowController.isRiskVisible &&
-            _flutterMapController.camera.zoom >= DemTileService.minDemZoom) {
+            _flutterMapController.camera.zoom >= 11.0) {
           scope.snowController.ensureBeraLoaded(
             lat: center.latitude,
             lng: center.longitude,
@@ -499,8 +532,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     if (!mounted) return;
 
     // 2. Fait disparaître la bulle d'appui long avec son animation de repli
-    if (_inspectedSavedPointName != null) {
-      setState(() => _inspectedSavedPointName = null);
+    if (_inspectedSavedPoint != null) {
+      setState(() => _inspectedSavedPoint = null);
     }
     scope.snowController.clearInspectedPoint();
 
@@ -517,23 +550,51 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     scope.mapController.toggleTrackVisibility(saved);
   }
 
-  void _inspectSavedPoint(
-    BuildContext context, {
-    required String name,
-    required double lat,
-    required double lng,
-  }) {
+  void _inspectSavedPoint(BuildContext context, Track point) {
+    final pt = point.points.firstOrNull;
+    if (pt == null) return;
     CimeHaptics.selection();
     if (_followUser) {
       setState(() => _followUser = false);
     }
-    setState(() => _inspectedSavedPointName = name);
-    _cameraAnimator.animateTo(LatLng(lat, lng));
+    setState(() => _inspectedSavedPoint = point);
+    _cameraAnimator.animateTo(LatLng(pt.lat, pt.lng));
     AppScope.of(context).snowController.inspectPoint(
-          lat: lat,
-          lng: lng,
+          lat: pt.lat,
+          lng: pt.lng,
           zoom: _flutterMapController.camera.zoom.round(),
         );
+  }
+
+  void _openSavedPointInCarnet(
+    BuildContext context,
+    Track savedPoint,
+    SnowPointEstimate? estimate,
+  ) {
+    final scope = AppScope.of(context);
+    setState(() => _inspectedSavedPoint = null);
+    scope.snowController.clearInspectedPoint();
+    scope.navigationController.selectTab(AppTab.tracks);
+    TrackDetailPage.push(
+      context,
+      track: savedPoint,
+      mapController: scope.mapController,
+      initialEstimate: estimate,
+      onOpenOnMap: () {
+        scope.mapController.focusOnTrack(savedPoint);
+        scope.navigationController.selectTab(AppTab.map);
+      },
+      onDelete: () async {
+        final confirmed = await DeleteTrackDialog.show(
+          context,
+          track: savedPoint,
+        );
+        if (!confirmed) return false;
+        scope.mapController.hideTrack(savedPoint.id);
+        scope.trackController.removeTrack(savedPoint.id);
+        return true;
+      },
+    );
   }
 
   void _flyToPlace(SearchPlace place) {
@@ -664,17 +725,36 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
                   onPointerDown: (event) {
-                    if (_isDownloadMode ||
-                        _skiSheetOpen ||
+                    if (_isDownloadMode) return;
+                    final cam = _flutterMapController.camera;
+                    final ll = cam.screenOffsetToLatLng(event.localPosition);
+
+                    // 1. Priorité aux tracés GPX / activités visibles (0 ms de latence)
+                    if (!_trackSheetOpen && visibleTracks.isNotEmpty) {
+                      final hitTrack = hitTestVisibleTrack(
+                        tracks: visibleTracks,
+                        camera: cam,
+                        tapLatLng: ll,
+                      );
+                      if (hitTrack != null) {
+                        _trackHighlightReleaseTimer?.cancel();
+                        _trackPointerDownPos = event.localPosition;
+                        _trackPointerDownAt = DateTime.now();
+                        setState(() => _highlightedTrack = hitTrack);
+                        return;
+                      }
+                    }
+
+                    // 2. Pistes & remontées mécaniques
+                    if (_skiSheetOpen ||
                         !mapState.skiResortsLayer.isVisible ||
-                        _skiResortIndex.isEmpty) {
+                        _skiResortIndex.isEmpty ||
+                        cam.zoom < SkiResortVectorLayer.minDetailZoom) {
                       return;
                     }
                     _skiHighlightReleaseTimer?.cancel();
                     _skiPointerDownPos = event.localPosition;
                     _skiPointerDownAt = DateTime.now();
-                    final cam = _flutterMapController.camera;
-                    final ll = cam.screenOffsetToLatLng(event.localPosition);
                     final hit = hitTestSkiFeature(
                       index: _skiResortIndex,
                       camera: cam,
@@ -685,6 +765,13 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     }
                   },
                   onPointerMove: (event) {
+                    final trackStart = _trackPointerDownPos;
+                    if (!_trackSheetOpen &&
+                        _highlightedTrack != null &&
+                        trackStart != null &&
+                        (event.localPosition - trackStart).distance > 10.0) {
+                      setState(() => _highlightedTrack = null);
+                    }
                     final start = _skiPointerDownPos;
                     if (!_skiSheetOpen &&
                         _highlightedSkiHit != null &&
@@ -694,6 +781,38 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     }
                   },
                   onPointerUp: (event) {
+                    final hitTrack = _highlightedTrack;
+                    final trackStart = _trackPointerDownPos;
+                    final trackDownAt = _trackPointerDownAt;
+                    _trackPointerDownPos = null;
+                    _trackPointerDownAt = null;
+                    if (hitTrack != null && !_trackSheetOpen) {
+                      final moved = trackStart == null
+                          ? 999.0
+                          : (event.localPosition - trackStart).distance;
+                      final heldMs = trackDownAt == null
+                          ? 999
+                          : DateTime.now().difference(trackDownAt).inMilliseconds;
+                      if (moved <= 10.0 && heldMs < 380) {
+                        if (_inspectedSavedPoint != null) {
+                          setState(() => _inspectedSavedPoint = null);
+                        }
+                        snowState.clearInspectedPoint();
+                        _openTrackInfoSheet(scope, hitTrack);
+                      } else {
+                        _trackHighlightReleaseTimer?.cancel();
+                        _trackHighlightReleaseTimer = Timer(
+                          const Duration(milliseconds: 120),
+                          () {
+                            if (mounted && !_trackSheetOpen) {
+                              setState(() => _highlightedTrack = null);
+                            }
+                          },
+                        );
+                      }
+                      return;
+                    }
+
                     final hit = _highlightedSkiHit;
                     final start = _skiPointerDownPos;
                     final downAt = _skiPointerDownAt;
@@ -706,8 +825,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         ? 999
                         : DateTime.now().difference(downAt).inMilliseconds;
                     if (moved <= 10.0 && heldMs < 380) {
-                      if (_inspectedSavedPointName != null) {
-                        setState(() => _inspectedSavedPointName = null);
+                      if (_inspectedSavedPoint != null) {
+                        setState(() => _inspectedSavedPoint = null);
                       }
                       snowState.clearInspectedPoint();
                       _openSkiFeatureSheet(scope, hit);
@@ -724,6 +843,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     }
                   },
                   onPointerCancel: (_) {
+                    _trackPointerDownPos = null;
+                    _trackPointerDownAt = null;
+                    if (!_trackSheetOpen && _highlightedTrack != null) {
+                      setState(() => _highlightedTrack = null);
+                    }
                     _skiPointerDownPos = null;
                     _skiPointerDownAt = null;
                     if (!_skiSheetOpen && _highlightedSkiHit != null) {
@@ -748,13 +872,26 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
                       : (_, latLng) {
-                          if (_inspectedSavedPointName != null) {
-                            setState(() => _inspectedSavedPointName = null);
+                          if (_inspectedSavedPoint != null) {
+                            setState(() => _inspectedSavedPoint = null);
                           }
                           snowState.clearInspectedPoint();
+                          if (!_trackSheetOpen && visibleTracks.isNotEmpty) {
+                            final hitTrack = hitTestVisibleTrack(
+                              tracks: visibleTracks,
+                              camera: _flutterMapController.camera,
+                              tapLatLng: latLng,
+                            );
+                            if (hitTrack != null) {
+                              _openTrackInfoSheet(scope, hitTrack);
+                              return;
+                            }
+                          }
                           if (!_skiSheetOpen &&
                               mapState.skiResortsLayer.isVisible &&
-                              !_skiResortIndex.isEmpty) {
+                              !_skiResortIndex.isEmpty &&
+                              _flutterMapController.camera.zoom >=
+                                  SkiResortVectorLayer.minDetailZoom) {
                             final hit = _highlightedSkiHit ??
                                 hitTestSkiFeature(
                                   index: _skiResortIndex,
@@ -769,10 +906,10 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   onLongPress: !_isDownloadMode
                       ? (_, latLng) {
                           CimeHaptics.selection();
-                          if (_followUser || _inspectedSavedPointName != null) {
+                          if (_followUser || _inspectedSavedPoint != null) {
                             setState(() {
                               _followUser = false;
-                              _inspectedSavedPointName = null;
+                              _inspectedSavedPoint = null;
                             });
                           }
                           final camera = _flutterMapController.camera;
@@ -809,7 +946,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     ),
                     evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                   ),
-                  _AnimatedMapLayer(
+                  RadialPropagationLayer(
                     visible:
                         !_isDownloadMode && mapState.baseLayer == LayerType.ortho,
                     targetOpacity: 1.0,
@@ -825,79 +962,109 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
                     ),
                   ),
-                  _AnimatedMapLayer(
-                    visible: !_isDownloadMode &&
-                        snowState.isVisible &&
-                        snowTable != null,
-                    targetOpacity: snowState.opacity,
-                    child: snowTable == null
-                        ? const SizedBox.shrink()
-                        : TileLayer(
-                            key: ValueKey<SnowOverlayMode>(snowState.mode),
-                            tileProvider: _snowProviderFor(
-                              scope,
-                              snowState.mode,
-                            ),
-                            minNativeZoom: DemTileService.minDemZoom,
-                            maxNativeZoom: DemTileService.maxDemZoom,
-                            panBuffer: 0,
-                            keepBuffer: 2,
-                            tileDisplay: const TileDisplay.fadeIn(
-                              duration: Duration(milliseconds: 120),
-                            ),
-                            evictErrorTileStrategy:
-                                EvictErrorTileStrategy.dispose,
-                          ),
+                  Builder(
+                    builder: (context) {
+                      final zoomOk = MapCamera.of(context).zoom >= 11.0;
+                      return RadialPropagationLayer(
+                        visible: !_isDownloadMode &&
+                            snowState.isVisible &&
+                            snowTable != null &&
+                            zoomOk,
+                        targetOpacity: snowState.opacity,
+                        child: snowTable == null
+                            ? const SizedBox.shrink()
+                            : TileLayer(
+                                key: ValueKey<SnowOverlayMode>(snowState.mode),
+                                tileProvider: _snowProviderFor(
+                                  scope,
+                                  snowState.mode,
+                                ),
+                                minNativeZoom: DemTileService.minDemZoom,
+                                maxNativeZoom: DemTileService.maxDemZoom,
+                                panBuffer: 0,
+                                keepBuffer: 2,
+                                tileDisplay: const TileDisplay.fadeIn(
+                                  duration: Duration(milliseconds: 120),
+                                ),
+                                evictErrorTileStrategy:
+                                    EvictErrorTileStrategy.dispose,
+                              ),
+                      );
+                    },
                   ),
-                  _AnimatedMapLayer(
-                    visible: !_isDownloadMode &&
-                        snowState.isRiskVisible &&
-                        snowState.currentBera != null,
-                    targetOpacity: snowState.riskOpacity,
-                    child: snowState.currentBera == null
-                        ? const SizedBox.shrink()
-                        : TileLayer(
-                            key: ValueKey<String>(
-                              'risk_${snowState.currentBera?.massifId}_${snowState.currentBera?.riskMax}',
-                            ),
-                            tileProvider: _riskProviderFor(scope),
-                            minNativeZoom: DemTileService.minDemZoom,
-                            maxNativeZoom: DemTileService.maxDemZoom,
-                            panBuffer: 0,
-                            keepBuffer: 2,
-                            tileDisplay: const TileDisplay.fadeIn(
-                              duration: Duration(milliseconds: 120),
-                            ),
-                            evictErrorTileStrategy:
-                                EvictErrorTileStrategy.dispose,
-                          ),
+                  Builder(
+                    builder: (context) {
+                      final zoomOk = MapCamera.of(context).zoom >= 11.0;
+                      return RadialPropagationLayer(
+                        visible: !_isDownloadMode &&
+                            snowState.isRiskVisible &&
+                            snowState.currentBera != null &&
+                            zoomOk,
+                        targetOpacity: snowState.riskOpacity,
+                        child: snowState.currentBera == null
+                            ? const SizedBox.shrink()
+                            : TileLayer(
+                                key: ValueKey<String>(
+                                  'risk_${snowState.currentBera?.massifId}_${snowState.currentBera?.riskMax}',
+                                ),
+                                tileProvider: _riskProviderFor(scope),
+                                minNativeZoom: DemTileService.minDemZoom,
+                                maxNativeZoom: DemTileService.maxDemZoom,
+                                panBuffer: 0,
+                                keepBuffer: 2,
+                                tileDisplay: const TileDisplay.fadeIn(
+                                  duration: Duration(milliseconds: 120),
+                                ),
+                                evictErrorTileStrategy:
+                                    EvictErrorTileStrategy.dispose,
+                              ),
+                      );
+                    },
                   ),
-                  _AnimatedMapLayer(
-                    visible: !_isDownloadMode && mapState.slopesLayer.isVisible,
-                    targetOpacity: mapState.slopesLayer.opacity,
-                    child: TileLayer(
-                      key: const ValueKey<LayerType>(LayerType.slopes),
-                      tileProvider: _providerFor(scope, LayerType.slopes),
-                      maxNativeZoom: 16,
-                      panBuffer: 0,
-                      keepBuffer: 2,
-                      tileDisplay: const TileDisplay.instantaneous(),
-                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final zoomOk = MapCamera.of(context).zoom >= 11.0;
+                      return RadialPropagationLayer(
+                        visible: !_isDownloadMode &&
+                            mapState.slopesLayer.isVisible &&
+                            zoomOk,
+                        targetOpacity: mapState.slopesLayer.opacity,
+                        child: TileLayer(
+                          key: const ValueKey<LayerType>(LayerType.slopes),
+                          tileProvider: _providerFor(scope, LayerType.slopes),
+                          minNativeZoom: 11,
+                          maxNativeZoom: 16,
+                          panBuffer: 0,
+                          keepBuffer: 2,
+                          tileDisplay: const TileDisplay.instantaneous(),
+                          evictErrorTileStrategy:
+                              EvictErrorTileStrategy.dispose,
+                        ),
+                      );
+                    },
                   ),
-                  _AnimatedMapLayer(
-                    visible: !_isDownloadMode &&
-                        mapState.winterRoutesLayer.isVisible,
-                    targetOpacity: mapState.winterRoutesLayer.opacity,
-                    child: TileLayer(
-                      key: const ValueKey<LayerType>(LayerType.winterRoutes),
-                      tileProvider: _providerFor(scope, LayerType.winterRoutes),
-                      maxNativeZoom: 16,
-                      panBuffer: 0,
-                      keepBuffer: 2,
-                      tileDisplay: const TileDisplay.instantaneous(),
-                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final zoomOk = MapCamera.of(context).zoom >= 11.0;
+                      return RadialPropagationLayer(
+                        visible: !_isDownloadMode &&
+                            mapState.winterRoutesLayer.isVisible &&
+                            zoomOk,
+                        targetOpacity: mapState.winterRoutesLayer.opacity,
+                        child: TileLayer(
+                          key: const ValueKey<LayerType>(LayerType.winterRoutes),
+                          tileProvider:
+                              _providerFor(scope, LayerType.winterRoutes),
+                          minNativeZoom: 11,
+                          maxNativeZoom: 16,
+                          panBuffer: 0,
+                          keepBuffer: 1,
+                          tileDisplay: const TileDisplay.instantaneous(),
+                          evictErrorTileStrategy:
+                              EvictErrorTileStrategy.dispose,
+                        ),
+                      );
+                    },
                   ),
                   SkiResortVectorLayer(
                     visible: !_isDownloadMode &&
@@ -906,19 +1073,45 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     index: _skiResortIndex,
                     highlightedHit: _highlightedSkiHit,
                   ),
+                  SkiResortBubblesLayer(
+                    visible: !_isDownloadMode &&
+                        mapState.skiResortsLayer.isVisible,
+                    maxZoomExclusive: SkiResortVectorLayer.minDetailZoom,
+                    onResortSelected: (target) {
+                      if (_followUser) {
+                        setState(() => _followUser = false);
+                      }
+                      _cameraAnimator.animateTo(
+                        target,
+                        zoom: SkiResortVectorLayer.fullDetailZoom + 0.2,
+                      );
+                    },
+                  ),
                   if (!_isDownloadMode && visibleTracks.isNotEmpty)
                     PolylineLayer(
                       polylines: <Polyline>[
                         for (final track in visibleTracks)
-                          Polyline(
-                            points: _latLngsForTrack(track.id, track.points),
-                            color: track.isActivity
-                                ? AppColors.deepMidnightBlue
-                                : AppColors.electricCobalt,
-                            strokeWidth: 4.0,
-                          ),
+                          if (track.id != _highlightedTrack?.id) ...<Polyline>[
+                            Polyline(
+                              points: _latLngsForTrack(track.id, track.points),
+                              color: track.isActivity
+                                  ? AppColors.deepMidnightBlue
+                                  : AppColors.electricCobalt,
+                              strokeWidth: 5.5,
+                            ),
+                            Polyline(
+                              points: _latLngsForTrack(track.id, track.points),
+                              color: AppColors.pureWhite.withAlpha(235),
+                              strokeWidth: 2.0,
+                              pattern: StrokePattern.dashed(
+                                segments: const <double>[5.0, 6.0],
+                              ),
+                            ),
+                          ],
                       ],
                     ),
+                  if (!_isDownloadMode)
+                    ElevatedTrackOverlay(highlightedTrack: _highlightedTrack),
                   if (!_isDownloadMode && visiblePoints.isNotEmpty)
                     MarkerLayer(
                       markers: <Marker>[
@@ -936,13 +1129,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               key: ValueKey<String>('pt_marker_${pt.id}'),
                               label: pt.name,
                               isMorphedToBubble:
-                                  _inspectedSavedPointName == pt.name,
-                              onTap: () => _inspectSavedPoint(
-                                context,
-                                name: pt.name,
-                                lat: pt.points.first.lat,
-                                lng: pt.points.first.lng,
-                              ),
+                                  _inspectedSavedPoint?.id == pt.id,
+                              onTap: () => _inspectSavedPoint(context, pt),
                             ),
                           ),
                       ],
@@ -987,7 +1175,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             estimate: inspectedSnow,
                             loadingLocation: pendingSnowLoc,
                             mode: snowState.mode,
-                            pointTitle: _inspectedSavedPointName,
+                            pointTitle: _inspectedSavedPoint?.name,
                             onOpenAnalysis: inspectedSnow != null
                                 ? () => SnowAnalysisPage.push(
                                       context,
@@ -1000,8 +1188,19 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                       estimate: inspectedSnow,
                                     )
                                 : null,
+                            onOpenInCarnet: _inspectedSavedPoint != null
+                                ? () {
+                                    final saved = _inspectedSavedPoint;
+                                    if (saved == null) return;
+                                    _openSavedPointInCarnet(
+                                      context,
+                                      saved,
+                                      inspectedSnow,
+                                    );
+                                  }
+                                : null,
                             onSavePoint: inspectedSnow != null &&
-                                    _inspectedSavedPointName == null
+                                    _inspectedSavedPoint == null
                                 ? () => _saveInspectedPoint(
                                       context,
                                       inspectedSnow.lat,
@@ -1009,8 +1208,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                     )
                                 : null,
                             onDismiss: () {
-                              if (_inspectedSavedPointName != null) {
-                                setState(() => _inspectedSavedPointName = null);
+                              if (_inspectedSavedPoint != null) {
+                                setState(() => _inspectedSavedPoint = null);
                               }
                               snowState.clearInspectedPoint();
                             },

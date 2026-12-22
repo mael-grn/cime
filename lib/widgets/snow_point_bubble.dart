@@ -24,6 +24,7 @@ final class SnowPointBubble extends StatefulWidget {
     this.pointTitle,
     this.onOpenAnalysis,
     this.onOpenRiskEvaluation,
+    this.onOpenInCarnet,
     this.onSavePoint,
   });
 
@@ -34,10 +35,11 @@ final class SnowPointBubble extends StatefulWidget {
   final String? pointTitle;
   final VoidCallback? onOpenAnalysis;
   final VoidCallback? onOpenRiskEvaluation;
+  final VoidCallback? onOpenInCarnet;
   final VoidCallback? onSavePoint;
 
   static const double markerWidth = 248.0;
-  static const double markerHeight = 540.0;
+  static const double markerHeight = 660.0;
 
   @override
   State<SnowPointBubble> createState() => _SnowPointBubbleState();
@@ -263,6 +265,7 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
                           onDismiss: widget.onDismiss,
                           onOpenAnalysis: widget.onOpenAnalysis,
                           onOpenRiskEvaluation: widget.onOpenRiskEvaluation,
+                          onOpenInCarnet: widget.onOpenInCarnet,
                           onSavePoint: widget.onSavePoint,
                         ),
                       ),
@@ -293,6 +296,7 @@ final class _BubbleCard extends StatelessWidget {
     required this.onDismiss,
     required this.onOpenAnalysis,
     required this.onOpenRiskEvaluation,
+    required this.onOpenInCarnet,
     required this.onSavePoint,
   });
 
@@ -314,6 +318,7 @@ final class _BubbleCard extends StatelessWidget {
   final VoidCallback onDismiss;
   final VoidCallback? onOpenAnalysis;
   final VoidCallback? onOpenRiskEvaluation;
+  final VoidCallback? onOpenInCarnet;
   final VoidCallback? onSavePoint;
 
   @override
@@ -532,6 +537,50 @@ final class _BubbleCard extends StatelessWidget {
                                     const SizedBox(width: 6),
                                     Text(
                                       'Évaluation du risque',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: primaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (onOpenInCarnet != null) ...<Widget>[
+                            SizedBox(
+                              height: (onOpenAnalysis != null ||
+                                      onOpenRiskEvaluation != null)
+                                  ? 8
+                                  : 12,
+                            ),
+                            CimePressable(
+                              onTap: () {
+                                CimeHaptics.selection();
+                                onOpenInCarnet?.call();
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                height: 36,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: isDark
+                                      ? AppColors.pureWhite.withAlpha(0x14)
+                                      : AppColors.iconContainerLight,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.menu_book_rounded,
+                                      size: 15,
+                                      color: primaryText,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Voir dans le carnet',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,

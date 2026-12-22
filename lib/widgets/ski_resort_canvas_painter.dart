@@ -16,6 +16,7 @@ final class CachedSkiScene {
     required this.zoom,
     required this.rotationRad,
     required this.cellKeySignature,
+    required this.lodTier,
     required this.excludedPisteId,
     required this.excludedLiftId,
     required this.areaPathsByDiff,
@@ -30,6 +31,7 @@ final class CachedSkiScene {
   final double zoom;
   final double rotationRad;
   final int cellKeySignature;
+  final int lodTier;
   final int? excludedPisteId;
   final int? excludedLiftId;
   final Map<SkiPisteDifficulty, Path> areaPathsByDiff;
@@ -42,22 +44,27 @@ final class CachedSkiScene {
   bool isReusableFor({
     required int cellSignature,
     required double currentZoom,
+    required int currentLodTier,
     required int? excludedPiste,
     required int? excludedLift,
   }) =>
       cellSignature == cellKeySignature &&
+      currentLodTier == lodTier &&
       excludedPiste == excludedPisteId &&
       excludedLift == excludedLiftId &&
-      (currentZoom - zoom).abs() < 0.45;
+      (currentZoom - zoom).abs() < 0.75;
 }
 
 /// Construit une [CachedSkiScene] (appelé uniquement au changement de cellule
-/// `0.1°`, de palier de zoom `0.45` ou d'élément surélevé).
+/// `0.1°`, de palier LOD, de palier de zoom `0.75` ou d'élément surélevé).
 CachedSkiScene buildCachedSkiScene({
   required MapCamera camera,
   required List<SkiPiste> pistes,
   required List<SkiLift> lifts,
   required int cellKeySignature,
+  required int lodTier,
+  bool smoothCurves = true,
+  bool includeLiftChevrons = true,
   int? excludedPisteId,
   int? excludedLiftId,
 }) {
@@ -87,18 +94,19 @@ CachedSkiScene buildCachedSkiScene({
       continue;
     }
 
-    final smoothPts = SkiResortCanvasPainter.smoothChaikin(pts);
+    final drawPts =
+        smoothCurves ? SkiResortCanvasPainter.smoothChaikin(pts) : pts;
     SkiResortCanvasPainter.extrudeRibbon(
-      smoothPts,
+      drawPts,
       halfW: p.halfWidthPx(metersPerPx),
       colorArgb: p.difficulty.color.toARGB32(),
       posBuf: posBuf,
       colBuf: colBuf,
     );
 
-    if (p.difficulty == SkiPisteDifficulty.freeride) {
+    if (smoothCurves && p.difficulty == SkiPisteDifficulty.freeride) {
       freeridePath ??= Path();
-      SkiResortCanvasPainter.appendDashedPolyline(freeridePath, smoothPts, 3.5, 6.0);
+      SkiResortCanvasPainter.appendDashedPolyline(freeridePath, drawPts, 3.5, 6.0);
     }
   }
 
@@ -116,7 +124,7 @@ CachedSkiScene buildCachedSkiScene({
 
   if (lifts.isNotEmpty) {
     final cables = Path();
-    final chevrons = Path();
+    final chevrons = includeLiftChevrons ? Path() : null;
     for (final lift in lifts) {
       if (excludedLiftId != null && lift.id == excludedLiftId) continue;
       final pts = <Offset>[
@@ -128,15 +136,17 @@ CachedSkiScene buildCachedSkiScene({
       for (var i = 1; i < pts.length; i++) {
         cables.lineTo(pts[i].dx, pts[i].dy);
       }
-      SkiResortCanvasPainter.appendChevronsAlongPolyline(
-        chevrons,
-        pts,
-        spacing: 24.0,
-        size: 4.4,
-      );
-      liftTerminals
-        ..add(pts.first)
-        ..add(pts.last);
+      if (chevrons != null) {
+        SkiResortCanvasPainter.appendChevronsAlongPolyline(
+          chevrons,
+          pts,
+          spacing: 24.0,
+          size: 4.4,
+        );
+        liftTerminals
+          ..add(pts.first)
+          ..add(pts.last);
+      }
     }
     liftCablesPath = cables;
     liftChevronsPath = chevrons;
@@ -147,6 +157,7 @@ CachedSkiScene buildCachedSkiScene({
     zoom: camera.zoom,
     rotationRad: camera.rotationRad,
     cellKeySignature: cellKeySignature,
+    lodTier: lodTier,
     excludedPisteId: excludedPisteId,
     excludedLiftId: excludedLiftId,
     areaPathsByDiff: areaPathsByDiff,

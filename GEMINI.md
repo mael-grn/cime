@@ -95,4 +95,10 @@ Le code source dans `lib/` et les tests dans `test/` doivent respecter scrupuleu
 
 ## 5. Règles UI Strictes
 - **Jamais de texte coloré** : Tout texte doit rester neutre (noir/blanc/gris selon le thème clair/sombre). **Interdiction absolue d'utiliser du texte coloré**, sauf demande explicite de l'utilisateur.
+
+---
+
+## 6. Gestion Git & Commits Réguliers
+- **Commits réguliers et atomiques** : Après chaque fonctionnalité complète, correction importante ou étape validée (`flutter analyze` / tests verts), l'agent doit proposer ou effectuer un **commit propre** avec un message clair et descriptif.
+- Ne pas accumuler des dizaines de fichiers modifiés sans historique : découper les avancées en commits cohérents (sans jamais commiter de fichiers temporaires de labo ou de debug).
 ```

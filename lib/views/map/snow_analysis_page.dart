@@ -1,18 +1,33 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
+import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/snow_route_sample.dart';
+import 'package:cime/models/snow_timeline_event.dart';
+import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/cime_segmented_control.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/snow_analysis_sections.dart';
+import 'package:cime/widgets/snow_hour_wheel_picker.dart';
+import 'package:cime/widgets/snow_morphing_shape.dart';
+import 'package:cime/widgets/snow_timeline_scrubber.dart';
 
-/// Sous-page d'analyse détaillée de la qualité et de la hauteur de neige
-/// sur un point inspecté.
+/// Sous-page d'analyse neige : grande forme M3 Expressive ancrée en haut qui
+/// morphose + tourne en continu, tuiles Bento glissantes en dessous, et points
+/// de navigation en bas (historique limité aux 7 derniers jours).
 final class SnowAnalysisPage extends StatefulWidget {
-  const SnowAnalysisPage({super.key, required this.estimate});
+  const SnowAnalysisPage({
+    super.key,
+    this.estimate,
+    this.routeSamples,
+  });
 
-  final SnowPointEstimate estimate;
+  final SnowPointEstimate? estimate;
+  final List<SnowRouteSample>? routeSamples;
 
   static Future<void> push(
     BuildContext context, {
@@ -24,14 +39,36 @@ final class SnowAnalysisPage extends StatefulWidget {
     );
   }
 
+  static Future<void> pushForRoute(
+    BuildContext context, {
+    required List<SnowRouteSample> samples,
+  }) {
+    return CimeSubPage.push<void>(
+      context,
+      builder: (_) => SnowAnalysisPage(routeSamples: samples),
+    );
+  }
+
   @override
   State<SnowAnalysisPage> createState() => _SnowAnalysisPageState();
 }
 
 final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
+  static const List<String> _bandLabels = <String>['Bas', 'Milieu', 'Sommet'];
+
+  List<SnowAnalysisReport> _bandReports = const <SnowAnalysisReport>[];
+  int _selectedBand = 0;
   SnowAnalysisReport? _report;
   String? _error;
   bool _started = false;
+
+  List<SnowTimelineEvent> _events = const <SnowTimelineEvent>[];
+  List<double> _barHeights = const <double>[];
+  int _todayIdx = 0;
+  int _selectedHour = 12;
+  PageController? _pageCtrl;
+  double _page = 0.0;
+  int _lastHapticIdx = 0;
 
   @override
   void didChangeDependencies() {
@@ -42,15 +79,41 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
     }
   }
 
+  @override
+  void dispose() {
+    _pageCtrl?.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadAnalysis() async {
     final snowController = AppScope.of(context).snowController;
     try {
-      final report = await snowController.analyzePointDetailed(widget.estimate);
+      final samples = widget.routeSamples;
+      if (samples != null && samples.isNotEmpty) {
+        final estimates = await Future.wait<SnowPointEstimate?>(
+          samples.map(
+            (s) => snowController.estimatePoint(lat: s.lat, lng: s.lng),
+          ),
+        );
+        final validEstimates = estimates.whereType<SnowPointEstimate>().toList();
+        if (validEstimates.isEmpty) {
+          throw StateError('No valid route estimates');
+        }
+        final reports = await Future.wait<SnowAnalysisReport>(
+          validEstimates.map(snowController.analyzePointDetailed),
+        );
+        reports.sort((a, b) => a.elevationM.compareTo(b.elevationM));
+        if (!mounted) return;
+        final defaultBand = reports.length - 1; // Sommet par défaut
+        _applyReport(reports[defaultBand], allBands: reports, bandIdx: defaultBand);
+        return;
+      }
+
+      final est = widget.estimate;
+      if (est == null) throw StateError('Missing estimate');
+      final report = await snowController.analyzePointDetailed(est);
       if (!mounted) return;
-      setState(() {
-        _report = report;
-        _error = null;
-      });
+      _applyReport(report);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -59,46 +122,500 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
     }
   }
 
+  void _applyReport(
+    SnowAnalysisReport report, {
+    List<SnowAnalysisReport>? allBands,
+    int? bandIdx,
+  }) {
+    final events = _buildChronologicalEvents(report);
+    final todayIdx = _findTodayIndex(events, report.computedAtUtc);
+    final existingCtrl = _pageCtrl;
+    final int targetIdx;
+    if (existingCtrl == null) {
+      targetIdx = todayIdx;
+      final ctrl = PageController(initialPage: targetIdx);
+      ctrl.addListener(_onPageScroll);
+      _pageCtrl = ctrl;
+    } else {
+      final currentOffset = _page.round() - _todayIdx;
+      targetIdx = (todayIdx + currentOffset).clamp(0, events.length - 1);
+      if (existingCtrl.hasClients && existingCtrl.page?.round() != targetIdx) {
+        existingCtrl.jumpToPage(targetIdx);
+      }
+    }
+    setState(() {
+      if (allBands != null) _bandReports = allBands;
+      if (bandIdx != null) _selectedBand = bandIdx;
+      _report = report;
+      _error = null;
+      _events = events;
+      _todayIdx = todayIdx;
+      _barHeights = _computeNormalizedDepths(events);
+      _page = targetIdx.toDouble();
+      _lastHapticIdx = targetIdx;
+    });
+  }
+
+  void _selectBand(int index) {
+    if (index == _selectedBand || index < 0 || index >= _bandReports.length) {
+      return;
+    }
+    CimeHaptics.selection();
+    _applyReport(_bandReports[index], bandIdx: index);
+  }
+
+  List<SnowTimelineEvent> _buildChronologicalEvents(SnowAnalysisReport r) {
+    final todayLocal = r.computedAtUtc.toLocal();
+    final todayDate = DateTime(todayLocal.year, todayLocal.month, todayLocal.day);
+    // Fenêtre calendaire stricte [J-7 .. J+7] dédupliquée par jour local.
+    final seenDays = <String>{};
+    final uniqueWindow = <SnowTimelineEvent>[];
+    for (final e in r.timelineEvents) {
+      final local = e.dateUtc.toLocal();
+      final eventDate = DateTime(local.year, local.month, local.day);
+      final dayDiff = eventDate.difference(todayDate).inDays;
+      if (dayDiff < -7 || dayDiff > 7) continue;
+      final dayKey = '${local.year}-${local.month}-${local.day}';
+      if (seenDays.add(dayKey)) {
+        uniqueWindow.add(e);
+      }
+    }
+    if (uniqueWindow.isNotEmpty) {
+      return uniqueWindow.reversed.toList(growable: false);
+    }
+    if (r.timelineEvents.isNotEmpty) {
+      return <SnowTimelineEvent>[r.timelineEvents.first];
+    }
+    return <SnowTimelineEvent>[
+      SnowTimelineEvent(
+        dateUtc: r.computedAtUtc,
+        type: SnowTimelineEventType.currentState,
+        title: 'État actuel',
+        reason: '',
+        depthBeforeCm: r.finalProfile.depthCm,
+        depthAfterCm: r.finalProfile.depthCm,
+        qualityAfter: r.finalProfile.quality,
+        tempC: r.lastAirTempC,
+        windKmh: 0.0,
+      ),
+    ];
+  }
+
+  int _findTodayIndex(List<SnowTimelineEvent> events, DateTime nowUtc) {
+    final today = nowUtc.toLocal();
+    for (var i = 0; i < events.length; i++) {
+      final d = events[i].dateUtc.toLocal();
+      if (d.year == today.year &&
+          d.month == today.month &&
+          d.day == today.day) {
+        return i;
+      }
+    }
+    // Repli : dernier événement non-prévisionnel
+    for (var i = events.length - 1; i >= 0; i--) {
+      if (!events[i].isForecast) return i;
+    }
+    return events.length - 1;
+  }
+
+  List<double> _computeNormalizedDepths(List<SnowTimelineEvent> events) {
+    final maxDepth = events.fold<double>(
+      30.0,
+      (m, e) => math.max(m, e.depthAfterCm),
+    );
+    return events
+        .map((e) => (e.depthAfterCm / maxDepth).clamp(0.08, 1.0))
+        .toList(growable: false);
+  }
+
+  void _onPageScroll() {
+    final ctrl = _pageCtrl;
+    if (ctrl == null || !ctrl.hasClients) return;
+    final p = ctrl.page;
+    if (p == null) return;
+    final idx = p.round().clamp(0, _events.length - 1);
+    if (idx != _lastHapticIdx) {
+      _lastHapticIdx = idx;
+      CimeHaptics.selection();
+    }
+    setState(() => _page = p);
+  }
+
+  void _scrubTo(double targetPage) {
+    final ctrl = _pageCtrl;
+    if (ctrl == null || !ctrl.hasClients || _events.length <= 1) return;
+    final maxExtent = ctrl.position.maxScrollExtent;
+    final norm = (targetPage / (_events.length - 1)).clamp(0.0, 1.0);
+    ctrl.jumpTo(norm * maxExtent);
+  }
+
+  void _animateTo(int idx) {
+    final ctrl = _pageCtrl;
+    if (ctrl == null || !ctrl.hasClients) return;
+    ctrl.animateToPage(
+      idx,
+      duration: const Duration(milliseconds: 440),
+      curve: AppAnimations.expressiveSpringCurve,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = AppColors.primaryText(isDark);
+    final secondaryText = AppColors.secondaryText(isDark);
     final report = _report;
     final error = _error;
 
     if (error != null) {
       return CimeSubPage(
         title: 'Analyse neige',
+        pinnedTitle: true,
         body: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
               error,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                color: AppColors.secondaryText(isDark),
-              ),
+              style: TextStyle(fontSize: 15, color: secondaryText),
             ),
           ),
         ),
       );
     }
 
-    if (report == null) {
+    if (report == null || _events.isEmpty || _pageCtrl == null) {
       return CimeSubPage(
         title: 'Analyse neige',
+        pinnedTitle: true,
         body: Center(
-          child: CimeLoader(
-            size: 36,
-            color: AppColors.primaryText(isDark),
-          ),
+          child: CimeLoader(size: 36, color: primaryText),
         ),
       );
     }
 
+    final topInset = MediaQuery.paddingOf(context).top;
+    final surface = isDark ? AppColors.darkSurface : AppColors.pureWhite;
+
     return CimeSubPage(
       title: 'Analyse neige',
-      children: SnowAnalysisSections.buildAll(context, report),
+      pinnedTitle: true,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          SizedBox(height: topInset + 66),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const dateBlockH = 56.0;
+                const dateToHourGap = 6.0;
+                const hourWheelH = 36.0;
+                const hourToShapeGap = 16.0;
+                const shapeH = 312.0;
+                const shapeToBentoGap = 14.0;
+                const bentoH = 178.0;
+                const totalH = dateBlockH +
+                    dateToHourGap +
+                    hourWheelH +
+                    hourToShapeGap +
+                    shapeH +
+                    shapeToBentoGap +
+                    bentoH;
+                final topPad = math.max(0.0, (constraints.maxHeight - totalH) * 0.5);
+                final hourTop = topPad + dateBlockH + dateToHourGap;
+                final shapeTop = hourTop + hourWheelH + hourToShapeGap;
+
+                return Stack(
+                  children: <Widget>[
+                    // Grande forme M3 Expressive primaire fixe au centre
+                    Positioned(
+                      top: shapeTop,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: SnowMorphingShape(
+                          events: _events,
+                          page: _page,
+                          bareThresholdCm: report.config.bareSnowThresholdCm,
+                          selectedHour: _selectedHour,
+                        ),
+                      ),
+                    ),
+                    // Date en haut + Bento en bas glissant ensemble horizontalement
+                    Positioned.fill(
+                      child: PageView.builder(
+                        controller: _pageCtrl,
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: _events.length,
+                        itemBuilder: (context, index) {
+                          return _SnowDaySlide(
+                            event: _events[index],
+                            dayOffsetFromToday: index - _todayIdx,
+                            selectedHour: _selectedHour,
+                            topPad: topPad,
+                            middleSpacerH: dateToHourGap +
+                                hourWheelH +
+                                hourToShapeGap +
+                                shapeH +
+                                shapeToBentoGap,
+                            surface: surface,
+                            primaryText: primaryText,
+                            secondaryText: secondaryText,
+                          );
+                        },
+                      ),
+                    ),
+                    // Roue d'heures flottante sans fond, pleine largeur avec fondu aux bords
+                    Positioned(
+                      top: hourTop,
+                      left: 0,
+                      right: 0,
+                      child: SnowHourWheelPicker(
+                        selectedHour: _selectedHour,
+                        onHourChanged: (h) => setState(() => _selectedHour = h),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+
+          // Sélecteur Bas / Milieu / Sommet pour un tracé ou une piste
+          if (_bandReports.length == 3)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimensions.screenMargin,
+                0,
+                AppDimensions.screenMargin,
+                6,
+              ),
+              child: CimeSegmentedControl<int>(
+                height: 44.0,
+                options: <CimeSegmentOption<int>>[
+                  for (var i = 0; i < _bandLabels.length; i++)
+                    CimeSegmentOption<int>(value: i, label: _bandLabels[i]),
+                ],
+                selected: _selectedBand,
+                onSelected: _selectBand,
+              ),
+            ),
+
+          // Points de navigation en bas
+          SnowTimelineScrubber(
+            itemCount: _events.length,
+            page: _page,
+            barHeights: _barHeights,
+            onScrubPage: _scrubTo,
+            onJumpToIndex: _animateTo,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _SnowDaySlide extends StatelessWidget {
+  const _SnowDaySlide({
+    required this.event,
+    required this.dayOffsetFromToday,
+    required this.selectedHour,
+    required this.topPad,
+    required this.middleSpacerH,
+    required this.surface,
+    required this.primaryText,
+    required this.secondaryText,
+  });
+
+  final SnowTimelineEvent event;
+  final int dayOffsetFromToday;
+  final int selectedHour;
+  final double topPad;
+  final double middleSpacerH;
+  final Color surface;
+  final Color primaryText;
+  final Color secondaryText;
+
+  @override
+  Widget build(BuildContext context) {
+    final pillRadius = BorderRadius.circular(999);
+    final snap = event.snapshotForHour(selectedHour);
+    final tempValue = '${(snap?.tempC ?? event.tempC).round()}°C';
+    final windValue = '${(snap?.windKmh ?? event.windKmh).round()} km/h';
+    final weatherValue = snap?.weather.label ?? _weatherLabel(event);
+    final heading = switch (dayOffsetFromToday) {
+      0 => 'Aujourd’hui',
+      1 => 'Demain',
+      -1 => 'Hier',
+      _ => event.weekdayFull,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimensions.screenMargin,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: <Widget>[
+          SizedBox(height: topPad),
+          // Date tout en haut : jour en gros gras, date réelle plus petite en dessous
+          Text(
+            heading,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 30,
+              height: 1.1,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.8,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            event.formattedDate,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: secondaryText,
+            ),
+          ),
+          // Espace réservé pour la roue d'heures + la grande forme fixe
+          SizedBox(height: middleSpacerH),
+
+          // Tuiles Bento full-rounded en dessous (2 × 2)
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _BentoTile(
+                  surface: surface,
+                  value: weatherValue,
+                  label: 'Météo',
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  radius: pillRadius,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _BentoTile(
+                  surface: surface,
+                  value: event.depthEvolutionLabel,
+                  label: event.title == 'Conditions stables'
+                      ? 'Stable'
+                      : event.type.label,
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  radius: pillRadius,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _BentoTile(
+                  surface: surface,
+                  value: tempValue,
+                  label: 'Température',
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  radius: pillRadius,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _BentoTile(
+                  surface: surface,
+                  value: windValue,
+                  label: 'Vent',
+                  primaryText: primaryText,
+                  secondaryText: secondaryText,
+                  radius: pillRadius,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+  static String _weatherLabel(SnowTimelineEvent event) {
+    return switch (event.type) {
+      SnowTimelineEventType.snowfall => 'Neige',
+      SnowTimelineEventType.rainOnSnow => 'Pluie',
+      SnowTimelineEventType.windEvent => 'Vent fort',
+      SnowTimelineEventType.meltCycle => 'Ensoleillé',
+      SnowTimelineEventType.refreezeCrust => 'Ciel dégagé',
+      SnowTimelineEventType.qualityShift ||
+      SnowTimelineEventType.currentState =>
+        _defaultWeatherFor(event),
+    };
+  }
+
+  static String _defaultWeatherFor(SnowTimelineEvent event) {
+    if (event.windKmh >= 35) return 'Venteux';
+    final lo = event.minTempC;
+    final hi = event.maxTempC;
+    if (lo != null && hi != null && (hi - lo) >= 5.0) return 'Ensoleillé';
+    return 'Nuageux';
+  }
+}
+
+final class _BentoTile extends StatelessWidget {
+  const _BentoTile({
+    required this.surface,
+    required this.value,
+    required this.label,
+    required this.primaryText,
+    required this.secondaryText,
+    required this.radius,
+  });
+
+  final Color surface;
+  final String value;
+  final String label;
+  final Color primaryText;
+  final Color secondaryText;
+  final BorderRadius radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      decoration: BoxDecoration(color: surface, borderRadius: radius),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: secondaryText,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

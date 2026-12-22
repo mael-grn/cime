@@ -29,7 +29,19 @@ final class _PendingTileWrite {
   final bool isDownloaded;
 }
 
-/// Cache 2 niveaux (L1 LRU RAM + L2 SQLite WAL avec écritures batchées).
+final class _PendingTileRead {
+  _PendingTileRead(this.layer, this.z, this.x, this.y);
+
+  final String layer;
+  final int z;
+  final int x;
+  final int y;
+  final Completer<Uint8List?> completer = Completer<Uint8List?>();
+  bool isCancelled = false;
+}
+
+/// Cache 2 niveaux (L1 LRU RAM + L2 SQLite WAL avec file de lecture LIFO annulable
+/// et écritures batchées différées hors lecture active).
 final class TileCacheService {
   TileCacheService({
     required LocalDatabase database,
@@ -39,12 +51,15 @@ final class TileCacheService {
         _httpClient = httpClient,
         _memoryCache = memoryCache ?? TileMemoryCache();
 
-  static const int _batchFlushThreshold = 25;
-  static const Duration _batchFlushDelay = Duration(milliseconds: 400);
+  static const int _batchFlushThreshold = 60;
+  static const Duration _batchFlushDelay = Duration(milliseconds: 1400);
+  static const int _maxConcurrentReads = 2;
 
   final LocalDatabase _db;
   final HttpTileClient _httpClient;
   final TileMemoryCache _memoryCache;
+  final List<_PendingTileRead> _readQueue = <_PendingTileRead>[];
+  int _activeReads = 0;
   final List<_PendingTileWrite> _writeQueue = <_PendingTileWrite>[];
   Timer? _flushTimer;
 
@@ -53,8 +68,57 @@ final class TileCacheService {
     return _memoryCache.get(TileMemoryCache.keyOf(layer, z, x, y));
   }
 
-  Future<Uint8List?> getTile(String layer, int z, int x, int y) async {
+  Future<Uint8List?> getTile(
+    String layer,
+    int z,
+    int x,
+    int y, {
+    Future<void>? cancelLoading,
+  }) {
     final memKey = TileMemoryCache.keyOf(layer, z, x, y);
+    final memHit = _memoryCache.get(memKey);
+    if (memHit != null) return Future<Uint8List?>.value(memHit);
+
+    final job = _PendingTileRead(layer, z, x, y);
+    cancelLoading?.then((_) {
+      job.isCancelled = true;
+      if (_readQueue.remove(job) && !job.completer.isCompleted) {
+        job.completer.complete(null);
+      }
+    });
+
+    _readQueue.add(job);
+    _pumpReadQueue();
+    return job.completer.future;
+  }
+
+  void _pumpReadQueue() {
+    while (_activeReads < _maxConcurrentReads && _readQueue.isNotEmpty) {
+      // LIFO : les tuiles actuellement visibles à l'écran passent en premier.
+      final job = _readQueue.removeLast();
+      if (job.isCancelled) {
+        if (!job.completer.isCompleted) job.completer.complete(null);
+        continue;
+      }
+
+      _activeReads++;
+      _readFromSqlite(job).then(
+        (bytes) {
+          if (!job.completer.isCompleted) job.completer.complete(bytes);
+        },
+        onError: (Object err, StackTrace st) {
+          if (!job.completer.isCompleted) job.completer.complete(null);
+        },
+      ).whenComplete(() {
+        _activeReads--;
+        _pumpReadQueue();
+      });
+    }
+  }
+
+  Future<Uint8List?> _readFromSqlite(_PendingTileRead job) async {
+    if (job.isCancelled) return null;
+    final memKey = TileMemoryCache.keyOf(job.layer, job.z, job.x, job.y);
     final memHit = _memoryCache.get(memKey);
     if (memHit != null) return memHit;
 
@@ -63,7 +127,7 @@ final class TileCacheService {
       'tiles',
       columns: const <String>['data'],
       where: 'layer = ? AND z = ? AND x = ? AND y = ?',
-      whereArgs: <Object>[layer, z, x, y],
+      whereArgs: <Object>[job.layer, job.z, job.x, job.y],
       limit: 1,
     );
     if (rows.isEmpty) return null;

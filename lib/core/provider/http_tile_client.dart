@@ -14,6 +14,7 @@ final class _TileJob {
   final Future<void>? cancelLoading;
   final Completer<Uint8List> completer = Completer<Uint8List>();
   bool isCancelled = false;
+  bool slotReleased = false;
 }
 
 /// Client HTTP/2 & QUIC natif avec file de priorité LIFO, annulation hors écran
@@ -22,7 +23,7 @@ final class HttpTileClient {
   HttpTileClient({http.Client? client})
       : _client = client ?? _createNativeClient();
 
-  static const int _maxConcurrentRequests = 8;
+  static const int _maxConcurrentRequests = 12;
 
   final http.Client _client;
   final List<_TileJob> _queue = <_TileJob>[];
@@ -55,8 +56,21 @@ final class HttpTileClient {
 
     cancelLoading?.then((_) {
       job.isCancelled = true;
-      if (_queue.remove(job) && !job.completer.isCompleted) {
-        job.completer.completeError(const TileCancelledException());
+      if (_queue.remove(job)) {
+        if (!job.completer.isCompleted) {
+          job.completer.completeError(const TileCancelledException());
+        }
+        return;
+      }
+      // Si la requête est déjà en vol, on libère immédiatement son slot pour ne pas
+      // faire attendre les nouvelles tuiles visibles à l'écran.
+      if (!job.slotReleased) {
+        job.slotReleased = true;
+        if (_activeRequests > 0) _activeRequests--;
+        if (!job.completer.isCompleted) {
+          job.completer.completeError(const TileCancelledException());
+        }
+        _pumpQueue();
       }
     });
 
@@ -89,7 +103,10 @@ final class HttpTileClient {
           }
         },
       ).whenComplete(() {
-        _activeRequests--;
+        if (!job.slotReleased) {
+          job.slotReleased = true;
+          if (_activeRequests > 0) _activeRequests--;
+        }
         _pumpQueue();
       });
     }

@@ -59,28 +59,35 @@ SkiHitResult? hitTestSkiFeature({
     return SkiLiftHit(bestLift);
   }
 
-  // 2. Test des pistes (rubans + polygones de surface damée)
-  SkiPiste? bestPiste;
-  var bestPisteDist = double.infinity;
+  // 2. Test des pistes (priorité aux polygones de surface damée si le tap est dedans,
+  //    pour éviter qu'une ligne centrale superposée n'écrase la pleine largeur damée).
+  SkiPiste? bestAreaPiste;
+  var bestAreaPerim = double.infinity;
+  SkiPiste? bestLinePiste;
+  var bestLineDist = double.infinity;
   for (final piste in candidates.pistes) {
     if (piste.isArea) {
       if (_pointInPolygonPx(tapPx, piste.points, camera)) {
-        if (0.0 < bestPisteDist) {
-          bestPisteDist = 0.0;
-          bestPiste = piste;
+        final perim = piste.lengthMeters > 0
+            ? piste.lengthMeters
+            : SkiPiste.computeLengthMeters(piste.points);
+        if (perim < bestAreaPerim) {
+          bestAreaPerim = perim;
+          bestAreaPiste = piste;
         }
       }
       continue;
     }
     final threshold = math.max(18.0, piste.halfWidthPx(metersPerPx) + 6.0);
     final d = _distanceToPolylinePx(tapPx, piste.points, camera);
-    if (d <= threshold && d < bestPisteDist) {
-      bestPisteDist = d;
-      bestPiste = piste;
+    if (d <= threshold && d < bestLineDist) {
+      bestLineDist = d;
+      bestLinePiste = piste;
     }
   }
 
-  if (bestPiste != null) return SkiPisteHit(bestPiste);
+  if (bestAreaPiste != null) return SkiPisteHit(bestAreaPiste);
+  if (bestLinePiste != null) return SkiPisteHit(bestLinePiste);
   if (bestLift != null) return SkiLiftHit(bestLift);
   return null;
 }

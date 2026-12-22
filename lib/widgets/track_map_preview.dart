@@ -131,13 +131,23 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
                           polylines: <Polyline>[
                             Polyline(
                               points: points,
-                              strokeWidth: widget.compact ? 5.6 : 6.8,
+                              strokeWidth: widget.compact ? 6.2 : 7.4,
                               color: AppColors.pureWhite.withAlpha(235),
                             ),
                             Polyline(
                               points: points,
-                              strokeWidth: widget.compact ? 3.4 : 4.2,
-                              color: AppColors.electricCobalt,
+                              strokeWidth: widget.compact ? 4.4 : 5.4,
+                              color: widget.track.isActivity
+                                  ? AppColors.deepMidnightBlue
+                                  : AppColors.electricCobalt,
+                            ),
+                            Polyline(
+                              points: points,
+                              strokeWidth: widget.compact ? 1.6 : 2.0,
+                              color: AppColors.pureWhite.withAlpha(235),
+                              pattern: StrokePattern.dashed(
+                                segments: const <double>[5.0, 6.0],
+                              ),
                             ),
                           ],
                         ),

@@ -45,6 +45,17 @@ final class SnowController extends ChangeNotifier {
   int _inspectRequestSeq = 0;
   String? _activeLoadSectorKey;
   SnowAlgorithmConfig _algorithmConfig = SnowAlgorithmConfig.defaults;
+  static const Duration _pointCacheTtl = Duration(minutes: 15);
+  static const int _maxCachedPoints = 40;
+  final Map<String, ({SnowAnalysisReport report, DateTime cachedAt})>
+      _pointReportCache =
+      <String, ({SnowAnalysisReport report, DateTime cachedAt})>{};
+  final Map<String, ({SnowPointEstimate estimate, DateTime cachedAt})>
+      _pointEstimateCache =
+      <String, ({SnowPointEstimate estimate, DateTime cachedAt})>{};
+
+  String _pointCacheKey(double lat, double lng) =>
+      '${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}';
 
   bool get isVisible => _isVisible;
   SnowOverlayMode get mode => _mode;
@@ -54,6 +65,7 @@ final class SnowController extends ChangeNotifier {
   double get riskOpacity => _riskOpacity;
   bool get isRiskLoading => _isRiskLoading;
   BeraBulletin? get currentBera => _currentBera;
+  bool get isBeraRateLimited => _meteoFranceService.isRateLimited;
   String? get errorMessage => _errorMessage;
   SnowLookupTable? get currentTable => _currentTable;
   SnowPointEstimate? get inspectedPoint => _inspectedPoint;
@@ -71,6 +83,8 @@ final class SnowController extends ChangeNotifier {
         ? (lat: existingTable.centerLat, lng: existingTable.centerLng)
         : null;
     _sectorTables.clear();
+    _pointReportCache.clear();
+    _pointEstimateCache.clear();
     _currentTable = null;
     _inspectedPoint = null;
     _inspectedReport = null;
@@ -154,6 +168,15 @@ final class SnowController extends ChangeNotifier {
       _isRiskLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Récupère le BERA officiel du massif le plus proche d'un point (cache SQLite / offline-first)
+  /// sans modifier l'état d'affichage de la couche risque sur la carte.
+  Future<BeraBulletin?> fetchBeraForLocation({
+    required double lat,
+    required double lng,
+  }) {
+    return _meteoFranceService.fetchBera(lat: lat, lng: lng);
   }
 
   void clearInspectedPoint() {
@@ -295,25 +318,104 @@ final class SnowController extends ChangeNotifier {
     }
   }
 
-  /// Retourne le rapport V4 exact (réutilise le cache de l'appui long pour une
-  /// cohérence à 100 % entre la bulle et la page d'analyse, sans double calcul).
+  /// Retourne le rapport V4 exact (réutilise le cache mémoire par point pour
+  /// éviter tout recalcul à la réouverture d'une page ou d'un tracé).
   Future<SnowAnalysisReport> analyzePointDetailed(
     SnowPointEstimate estimate,
   ) async {
+    final key = _pointCacheKey(estimate.lat, estimate.lng);
+    final entry = _pointReportCache[key];
+    if (entry != null &&
+        DateTime.now().difference(entry.cachedAt) < _pointCacheTtl &&
+        entry.report.config == _algorithmConfig) {
+      return entry.report;
+    }
     final cached = _inspectedReport;
     if (cached != null &&
         (cached.lat - estimate.lat).abs() < 1e-6 &&
         (cached.lng - estimate.lng).abs() < 1e-6 &&
         cached.config == _algorithmConfig) {
+      _putReportCache(key, cached);
       return cached;
     }
-    return _computePointReport(
+    final report = await _computePointReport(
       lat: estimate.lat,
       lng: estimate.lng,
       elevationM: estimate.elevationM,
       slopeDeg: estimate.slopeDeg,
       aspectDeg: estimate.aspectDeg,
     );
+    _putReportCache(key, report);
+    return report;
+  }
+
+  /// Estime la qualité de neige et le risque BERA d'un point (ex. fiche Carnet)
+  /// sans modifier la bulle d'inspection active sur la carte (avec cache 15 min).
+  Future<SnowPointEstimate?> estimatePoint({
+    required double lat,
+    required double lng,
+    int zoom = 13,
+  }) async {
+    final key = _pointCacheKey(lat, lng);
+    final entry = _pointEstimateCache[key];
+    if (entry != null &&
+        DateTime.now().difference(entry.cachedAt) < _pointCacheTtl) {
+      return entry.estimate;
+    }
+    final existing = _inspectedPoint;
+    if (existing != null &&
+        (existing.lat - lat).abs() < 1e-6 &&
+        (existing.lng - lng).abs() < 1e-6) {
+      _putEstimateCache(key, existing);
+      return existing;
+    }
+
+    try {
+      final terrain = await _demService.samplePoint(
+        lat: lat,
+        lng: lng,
+        zoom: zoom,
+      );
+      if (terrain == null) return null;
+
+      final report = await _computePointReport(
+        lat: lat,
+        lng: lng,
+        elevationM: terrain.elevationM,
+        slopeDeg: terrain.slopeDeg,
+        aspectDeg: terrain.aspectDeg,
+      );
+      _inspectedReport = report;
+      _putReportCache(key, report);
+      final estimate = SnowPointEstimate(
+        lat: lat,
+        lng: lng,
+        elevationM: terrain.elevationM,
+        slopeDeg: terrain.slopeDeg,
+        aspectDeg: terrain.aspectDeg,
+        profile: report.finalProfile,
+        bera: report.bera,
+      );
+      _putEstimateCache(key, estimate);
+      return estimate;
+    } catch (e, st) {
+      debugPrint('SnowController.estimatePoint error: $e\n$st');
+      return null;
+    }
+  }
+
+  void _putReportCache(String key, SnowAnalysisReport report) {
+    if (_pointReportCache.length >= _maxCachedPoints) {
+      _pointReportCache.remove(_pointReportCache.keys.first);
+    }
+    _pointReportCache[key] = (report: report, cachedAt: DateTime.now());
+  }
+
+  void _putEstimateCache(String key, SnowPointEstimate estimate) {
+    if (_pointEstimateCache.length >= _maxCachedPoints) {
+      _pointEstimateCache.remove(_pointEstimateCache.keys.first);
+    }
+    _pointEstimateCache[key] = (estimate: estimate, cachedAt: DateTime.now());
   }
 
   Future<SnowAnalysisReport> _computePointReport({

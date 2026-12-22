@@ -1,14 +1,29 @@
 import 'dart:math' as math;
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
+import 'package:cime/models/bera_bulletin.dart';
+import 'package:cime/models/freeride_avalanche_assessment.dart';
 import 'package:cime/models/ski_feature.dart';
 import 'package:cime/services/dem_tile_service.dart';
+import 'package:cime/utils/cime_haptics.dart';
+import 'package:cime/utils/freeride_risk_utils.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/utils/ski_hit_test.dart';
+import 'package:cime/models/snow_route_sample.dart';
+import 'package:cime/views/map/freeride_risk_page.dart';
+import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
+import 'package:cime/widgets/elevation_profile_chart.dart';
+import 'package:cime/widgets/freeride_risk_summary_card.dart';
+
+typedef BeraFetcher = Future<BeraBulletin?> Function({
+  required double lat,
+  required double lng,
+});
 
 /// Popup détaillée affichée au clic sur une piste de ski ou une remontée mécanique.
 final class SkiFeatureInfoSheet extends StatefulWidget {
@@ -16,15 +31,18 @@ final class SkiFeatureInfoSheet extends StatefulWidget {
     super.key,
     required this.hit,
     required this.demService,
+    this.fetchBera,
   });
 
   final SkiHitResult hit;
   final DemTileService demService;
+  final BeraFetcher? fetchBera;
 
   static Future<void> show(
     BuildContext context, {
     required SkiHitResult hit,
     required DemTileService demService,
+    BeraFetcher? fetchBera,
   }) {
     return CimeBottomSheet.show<void>(
       context,
@@ -33,6 +51,7 @@ final class SkiFeatureInfoSheet extends StatefulWidget {
       builder: (_) => SkiFeatureInfoSheet(
         hit: hit,
         demService: demService,
+        fetchBera: fetchBera,
       ),
     );
   }
@@ -44,16 +63,191 @@ final class SkiFeatureInfoSheet extends StatefulWidget {
 final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
   double? _startElevM;
   double? _endElevM;
+  List<double> _pisteProfileElevs = const <double>[];
+  List<double> _pisteProfileSlopes = const <double>[];
+  FreerideAvalancheAssessment? _freerideAssessment;
+  bool _isLoadingRisk = false;
+
+  bool get _isFreeridePiste => switch (widget.hit) {
+        SkiPisteHit(:final piste) =>
+          piste.difficulty == SkiPisteDifficulty.freeride,
+        SkiLiftHit() => false,
+      };
 
   @override
   void initState() {
     super.initState();
-    _loadElevations();
+    switch (widget.hit) {
+      case SkiPisteHit(:final piste):
+        _startElevM = piste.startElevM;
+        _endElevM = piste.endElevM;
+        if (piste.freerideSamples.length >= 2) {
+          _pisteProfileElevs = piste.freerideSamples
+              .map((s) => s.elevationM)
+              .toList(growable: false);
+          _pisteProfileSlopes = piste.freerideSamples
+              .map((s) => s.slopeDeg)
+              .toList(growable: false);
+        }
+      case SkiLiftHit(:final lift):
+        _startElevM = lift.startElevM;
+        _endElevM = lift.endElevM;
+    }
+
+    if (_isFreeridePiste) {
+      _isLoadingRisk = true;
+      _loadFreerideTerrainAndRisk();
+    } else if (widget.hit is SkiPisteHit) {
+      final piste = (widget.hit as SkiPisteHit).piste;
+      if (!piste.isArea && _pisteProfileElevs.length < 2) {
+        _loadPisteProfile(piste);
+      } else if (_startElevM == null || _endElevM == null) {
+        _loadElevations();
+      }
+    } else if (_startElevM == null || _endElevM == null) {
+      _loadElevations();
+    }
+  }
+
+  Future<void> _loadPisteProfile(SkiPiste piste) async {
+    final lenM = piste.lengthMeters > 0
+        ? piste.lengthMeters
+        : SkiPiste.computeLengthMeters(piste.points);
+    final targetSamples = (lenM / 15.0).round().clamp(12, 64);
+    final sampled = FreerideRiskUtils.samplePistePoints(
+      piste,
+      maxSamples: targetSamples,
+    );
+    if (sampled.length < 2) return;
+    try {
+      final results = await widget.demService.samplePoints(
+        points: sampled
+            .map((p) => (lat: p.latitude, lng: p.longitude))
+            .toList(growable: false),
+      );
+      if (!mounted) return;
+      final elevs = <double>[];
+      final slopes = <double>[];
+      for (final r in results) {
+        if (r != null) {
+          elevs.add(r.elevationM);
+          slopes.add(r.slopeDeg);
+        }
+      }
+      if (elevs.length >= 2) {
+        setState(() {
+          _pisteProfileElevs = elevs;
+          _pisteProfileSlopes = slopes;
+          _startElevM ??= elevs.first;
+          _endElevM ??= elevs.last;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadFreerideTerrainAndRisk() async {
+    final hit = widget.hit;
+    if (hit is! SkiPisteHit) return;
+    final piste = hit.piste;
+    if (piste.points.isEmpty) {
+      if (mounted) setState(() => _isLoadingRisk = false);
+      return;
+    }
+
+    try {
+      final mid = piste.points[piste.points.length ~/ 2];
+      final fetcher = widget.fetchBera;
+      final beraFuture = fetcher != null
+          ? fetcher(lat: mid.latitude, lng: mid.longitude)
+              .catchError((Object _) => null)
+          : Future<BeraBulletin?>.value(null);
+
+      // Utilise les échantillons MNT pré-calculés en local (0 appel réseau DEM).
+      if (piste.freerideSamples.isNotEmpty) {
+        final bera = await beraFuture;
+        if (!mounted) return;
+        final assessment = FreerideRiskUtils.evaluate(
+          samples: piste.freerideSamples,
+          bera: bera,
+        );
+        setState(() {
+          _freerideAssessment = assessment;
+          _isLoadingRisk = false;
+        });
+        return;
+      }
+
+      // Fallback réseau DEM uniquement si l'asset ne contient pas encore les échantillons.
+      final sampledCoords = FreerideRiskUtils.samplePistePoints(piste);
+      final demResults = await widget.demService.samplePoints(
+        points: sampledCoords
+            .map((p) => (lat: p.latitude, lng: p.longitude))
+            .toList(growable: false),
+      );
+      final bera = await beraFuture;
+      if (!mounted) return;
+
+      final validSamples = demResults.whereType<TerrainSample>().toList(
+            growable: false,
+          );
+      final assessment = FreerideRiskUtils.evaluate(
+        samples: validSamples,
+        bera: bera,
+      );
+
+      double? startElev = _startElevM;
+      double? endElev = _endElevM;
+      if (!piste.isArea &&
+          (startElev == null || endElev == null) &&
+          demResults.length >= 2) {
+        startElev ??= demResults.first?.elevationM;
+        endElev ??= demResults.last?.elevationM;
+      }
+
+      setState(() {
+        _startElevM = startElev;
+        _endElevM = endElev;
+        _freerideAssessment = assessment;
+        _isLoadingRisk = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _isLoadingRisk = false);
+    }
   }
 
   Future<void> _loadElevations() async {
-    final List<LatLng> pts = switch (widget.hit) {
-      SkiPisteHit(:final piste) => piste.isArea ? const <LatLng>[] : piste.points,
+    final hit = widget.hit;
+    if (hit is SkiPisteHit && hit.piste.isArea) {
+      final pts = hit.piste.points;
+      if (pts.length < 3) return;
+      try {
+        final step = math.max(1, pts.length ~/ 8);
+        final sampled = <({double lat, double lng})>[
+          for (var i = 0; i < pts.length; i += step)
+            (lat: pts[i].latitude, lng: pts[i].longitude),
+        ];
+        final results = await widget.demService.samplePoints(points: sampled);
+        if (!mounted) return;
+        double? minE;
+        double? maxE;
+        for (final r in results) {
+          if (r == null) continue;
+          final e = r.elevationM;
+          if (minE == null || e < minE) minE = e;
+          if (maxE == null || e > maxE) maxE = e;
+        }
+        if (minE != null && maxE != null) {
+          setState(() {
+            _startElevM = maxE;
+            _endElevM = minE;
+          });
+        }
+      } catch (_) {}
+      return;
+    }
+
+    final List<LatLng> pts = switch (hit) {
+      SkiPisteHit(:final piste) => piste.points,
       SkiLiftHit(:final lift) => lift.points,
     };
     if (pts.length < 2) return;
@@ -81,6 +275,13 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
         });
       }
     } catch (_) {}
+  }
+
+  String _formatArea(double areaM2) {
+    if (areaM2 >= 10000.0) {
+      return '${(areaM2 / 10000.0).toStringAsFixed(1).replaceAll('.', ',')} ha';
+    }
+    return '${areaM2.round()} m²';
   }
 
   @override
@@ -139,7 +340,7 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
       lowElev = null;
       dropM = null;
     }
-    final avgSlopePct = (dropM != null && lengthM > 10.0)
+    final avgSlopePct = (!piste.isArea && dropM != null && lengthM > 10.0)
         ? (dropM / lengthM * 100.0)
         : null;
 
@@ -175,6 +376,17 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
             ],
           ),
           const SizedBox(height: 16),
+          if (!piste.isArea && _pisteProfileElevs.length >= 2) ...<Widget>[
+            ElevationProfileChart(
+              elevationsM: _pisteProfileElevs,
+              slopesDeg: _pisteProfileSlopes,
+              totalDistanceMeters: lengthM,
+              accentColor: piste.difficulty.color,
+              descending: true,
+              backgroundColor: tileBg,
+            ),
+            const SizedBox(height: 12),
+          ],
           CimeGroupedColumn(
             tileColor: tileBg,
             outerRadius: 22,
@@ -219,6 +431,14 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                 label: piste.isArea ? 'Périmètre' : 'Longueur',
                 value: GeoUtils.formatDistance(lengthM),
               ),
+              if (piste.isArea)
+                _InfoRow(
+                  icon: Icons.crop_square_rounded,
+                  label: 'Surface damée',
+                  value: _formatArea(
+                    SkiPiste.computeAreaSquareMeters(piste.points),
+                  ),
+                ),
               if (highElev != null && lowElev != null)
                 _InfoRow(
                   icon: Icons.landscape_rounded,
@@ -253,6 +473,79 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                 ),
             ],
           ),
+          if (piste.points.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            CimeGroupedColumn(
+              tileColor: tileBg,
+              outerRadius: 22,
+              innerRadius: 6,
+              itemPadding: EdgeInsets.zero,
+              children: <Widget>[
+                CimeGroupedTapTile(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  onTap: () {
+                    CimeHaptics.selection();
+                    final samples = SnowRouteSample.fromLatLngs(piste.points);
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    SnowAnalysisPage.pushForRoute(
+                      nav.context,
+                      samples: samples,
+                    );
+                  },
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.ac_unit_rounded,
+                        size: 19,
+                        color: primaryText,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Analyse neige',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: primaryText,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 19,
+                        color: secondaryText,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (piste.difficulty == SkiPisteDifficulty.freeride) ...<Widget>[
+            const SizedBox(height: 12),
+            FreerideRiskSummaryCard(
+              assessment: _freerideAssessment,
+              isLoading: _isLoadingRisk,
+              isRateLimited: AppScope.of(context).snowController.isBeraRateLimited,
+              tileColor: tileBg,
+              onTap: _freerideAssessment == null
+                  ? null
+                  : () {
+                      final data = _freerideAssessment;
+                      if (data == null) return;
+                      CimeHaptics.selection();
+                      FreerideRiskPage.push(
+                        context,
+                        pisteTitle: title,
+                        assessment: data,
+                      );
+                    },
+            ),
+          ],
         ],
       ),
     );

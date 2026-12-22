@@ -18,6 +18,15 @@ final class MeteoFranceService {
 
   final LocalDatabase _db;
   final http.Client _client;
+  final Map<int, Future<BeraBulletin?>> _inFlightBera =
+      <int, Future<BeraBulletin?>>{};
+  int _rateLimitedUntilMs = 0;
+
+  static const int _rateLimitCooldownMs = 60 * 1000;
+
+  /// `true` pendant 1 minute après un HTTP 429 / 503 de Météo-France.
+  bool get isRateLimited =>
+      DateTime.now().toUtc().millisecondsSinceEpoch < _rateLimitedUntilMs;
 
   /// Récupère le BERA officiel du massif le plus proche (cache SQLite 6 h / offline-first).
   Future<BeraBulletin?> fetchBera({
@@ -28,6 +37,22 @@ final class MeteoFranceService {
     final massif = MeteoFranceConfig.nearestMassif(lat, lng);
     if (massif == null) return null;
 
+    final existing = _inFlightBera[massif.id];
+    if (existing != null) return existing;
+
+    final future = _fetchBeraInternal(massif, offlineOnly: offlineOnly);
+    _inFlightBera[massif.id] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightBera.remove(massif.id);
+    }
+  }
+
+  Future<BeraBulletin?> _fetchBeraInternal(
+    BeraMassif massif, {
+    required bool offlineOnly,
+  }) async {
     final cached = await _loadCachedBera(massif);
     if (offlineOnly || !MeteoFranceConfig.hasDpbraKey) return cached?.bulletin;
 
@@ -35,6 +60,9 @@ final class MeteoFranceService {
     if (cached != null &&
         nowMs - cached.updatedAtMs < MeteoFranceConfig.beraFreshness.inMilliseconds) {
       return cached.bulletin;
+    }
+    if (nowMs < _rateLimitedUntilMs) {
+      return cached?.bulletin;
     }
 
     try {
@@ -55,6 +83,10 @@ final class MeteoFranceService {
           )
           .timeout(MeteoFranceConfig.requestTimeout);
 
+      if (response.statusCode == 429 || response.statusCode == 503) {
+        _rateLimitedUntilMs = nowMs + _rateLimitCooldownMs;
+        return cached?.bulletin;
+      }
       if (response.statusCode != 200) return cached?.bulletin;
       final parsed = BeraBulletin.parseXml(
         response.body,

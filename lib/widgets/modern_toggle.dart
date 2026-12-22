@@ -4,21 +4,26 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/bottom_wave_fill.dart';
+import 'package:cime/widgets/cime_loader.dart';
+import 'package:cime/widgets/deep_blue_relief.dart';
 
 /// Toggle officiel Cîme :
 /// - Remplissage organique depuis le bas (`BottomWaveFill`)
 /// - Large pouce pilule liquide élastique au toucher (`66 × 36`)
 /// - Glissement au doigt fluide avec activation dès l'arrivée en bout de course
-/// - Repères techniques `|` / `○` gravés dans la piste.
+/// - Repères techniques `|` / `○` gravés dans la piste
+/// - Morphing en cercle `36 × 36` avec `CimeLoader` lorsque [isLoading] est actif.
 final class ModernToggle extends StatefulWidget {
   const ModernToggle({
     super.key,
     required this.value,
     required this.onChanged,
+    this.isLoading = false,
   });
 
   final bool value;
   final ValueChanged<bool> onChanged;
+  final bool isLoading;
 
   @override
   State<ModernToggle> createState() => _ModernToggleState();
@@ -95,95 +100,115 @@ final class _ModernToggleState extends State<ModernToggle> {
         ? Alignment(_dragFraction * 2.0 - 1.0, 0.0)
         : (value ? Alignment.centerRight : Alignment.centerLeft);
 
+    final isLoading = widget.isLoading;
+    final trackBg =
+        isDark ? AppColors.darkToggleTrack : AppColors.toggleTrackLight;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () {
-        if (!_dragging) setState(() => _pressed = false);
-      },
+      onTapDown: isLoading ? null : (_) => setState(() => _pressed = true),
+      onTapCancel: isLoading
+          ? null
+          : () {
+              if (!_dragging) setState(() => _pressed = false);
+            },
       onTapUp: (_) {
-        setState(() => _pressed = false);
+        if (_pressed) setState(() => _pressed = false);
         _emitChange(!widget.value);
       },
-      onHorizontalDragStart: _onHorizontalDragStart,
-      onHorizontalDragUpdate: _onHorizontalDragUpdate,
-      onHorizontalDragEnd: _onHorizontalDragEnd,
-      onHorizontalDragCancel: _onHorizontalDragEnd,
+      onHorizontalDragStart: isLoading ? null : _onHorizontalDragStart,
+      onHorizontalDragUpdate: isLoading ? null : _onHorizontalDragUpdate,
+      onHorizontalDragEnd: isLoading ? null : _onHorizontalDragEnd,
+      onHorizontalDragCancel: isLoading ? null : _onHorizontalDragEnd,
       child: SizedBox(
         width: 66,
         height: 36,
-        child: ClipRRect(
-          borderRadius: radius,
-          child: DecoratedBox(
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            curve: _curve,
+            width: isLoading ? 36 : 66,
+            height: 36,
             decoration: BoxDecoration(
               borderRadius: radius,
-              color: isDark ? AppColors.darkToggleTrack : AppColors.toggleTrackLight,
+              color: isLoading ? DeepBlueRelief.colorFor(isDark) : trackBg,
             ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                Positioned.fill(
-                  child: BottomWaveFill(
-                    isActive: value,
-                    duration: _fillDuration,
-                    curve: _curve,
-                  ),
-                ),
-                // Repère « I » (ON) gravé à gauche
-                Positioned(
-                  left: 12,
-                  child: AnimatedOpacity(
-                    opacity: value ? 0.92 : 0.0,
-                    duration: const Duration(milliseconds: 220),
-                    child: Container(
-                      width: 2.2,
-                      height: 11,
-                      decoration: BoxDecoration(
+            child: ClipRRect(
+              borderRadius: radius,
+              child: isLoading
+                  ? const Center(
+                      child: CimeLoader(
+                        size: 18,
                         color: AppColors.pureWhite,
-                        borderRadius: BorderRadius.circular(2),
                       ),
-                    ),
-                  ),
-                ),
-                // Repère « O » (OFF) gravé à droite
-                Positioned(
-                  right: 10,
-                  child: AnimatedOpacity(
-                    opacity: value ? 0.0 : 0.55,
-                    duration: const Duration(milliseconds: 220),
-                    child: Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.primaryText(isDark),
-                          width: 2.0,
+                    )
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: BottomWaveFill(
+                            isActive: value,
+                            duration: _fillDuration,
+                            curve: _curve,
+                          ),
                         ),
-                      ),
+                        // Repère « I » (ON) gravé à gauche
+                        Positioned(
+                          left: 12,
+                          child: AnimatedOpacity(
+                            opacity: value ? 0.92 : 0.0,
+                            duration: const Duration(milliseconds: 220),
+                            child: Container(
+                              width: 2.2,
+                              height: 11,
+                              decoration: BoxDecoration(
+                                color: AppColors.pureWhite,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Repère « O » (OFF) gravé à droite
+                        Positioned(
+                          right: 10,
+                          child: AnimatedOpacity(
+                            opacity: value ? 0.0 : 0.55,
+                            duration: const Duration(milliseconds: 220),
+                            child: Container(
+                              width: 10,
+                              height: 10,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.primaryText(isDark),
+                                  width: 2.0,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Pouce pilule liquide élastique
+                        Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: AnimatedAlign(
+                            duration:
+                                _dragging ? Duration.zero : _slideDuration,
+                            curve: _curve,
+                            alignment: thumbAlignment,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOut,
+                              width: _pressed ? 42 : 36,
+                              height: _pressed ? 28 : 30,
+                              decoration: BoxDecoration(
+                                color: AppColors.pureWhite,
+                                borderRadius: radius,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-                // Pouce pilule liquide élastique
-                Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: AnimatedAlign(
-                    duration: _dragging ? Duration.zero : _slideDuration,
-                    curve: _curve,
-                    alignment: thumbAlignment,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeOut,
-                      width: _pressed ? 42 : 36,
-                      height: _pressed ? 28 : 30,
-                      decoration: BoxDecoration(
-                        color: AppColors.pureWhite,
-                        borderRadius: radius,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
@@ -44,6 +45,7 @@ final class CimeSubPage extends StatefulWidget {
     this.body,
     this.onBack,
     this.slivers,
+    this.pinnedTitle = false,
   });
 
   final String title;
@@ -52,6 +54,7 @@ final class CimeSubPage extends StatefulWidget {
   final Widget? body;
   final VoidCallback? onBack;
   final List<Widget>? slivers;
+  final bool pinnedTitle;
 
   /// Ouvre une sous-page globale avec la transition native Material 3.
   static Future<T?> push<T>(
@@ -67,7 +70,6 @@ final class CimeSubPage extends StatefulWidget {
 
 final class _CimeSubPageState extends State<CimeSubPage> {
   static const double _headerHeight = 66.0;
-  static const double _fadeTail = 28.0;
   static const double _titleTopGap = 64.0;
   static const double _titleBottomGap = 30.0;
   static const double _expandedTitleBoxHeight = 44.0;
@@ -80,6 +82,22 @@ final class _CimeSubPageState extends State<CimeSubPage> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+  }
+
+  SystemUiOverlayStyle _overlayStyleFor(bool isDark) => SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    SystemChrome.setSystemUIOverlayStyle(_overlayStyleFor(isDark));
   }
 
   void _onScroll() {
@@ -108,7 +126,9 @@ final class _CimeSubPageState extends State<CimeSubPage> {
     final customBody = widget.body;
     final trailingWidget = widget.trailing;
 
-    final t = (_scrollOffset / _collapseDistance).clamp(0.0, 1.0);
+    final t = widget.pinnedTitle
+        ? 1.0
+        : (_scrollOffset / _collapseDistance).clamp(0.0, 1.0);
 
     final expandedTop = viewPadding.top + _headerHeight + _titleTopGap;
     final collapsedTop = viewPadding.top + (_headerHeight - 26.0) * 0.5;
@@ -138,9 +158,11 @@ final class _CimeSubPageState extends State<CimeSubPage> {
     final contentTopPad =
         expandedTop + _expandedTitleBoxHeight + _titleBottomGap;
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: Stack(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _overlayStyleFor(isDark),
+      child: Scaffold(
+        backgroundColor: bgColor,
+        body: Stack(
         children: <Widget>[
           Positioned.fill(
             child: customBody ??
@@ -166,28 +188,14 @@ final class _CimeSubPageState extends State<CimeSubPage> {
                         children: widget.children,
                       )),
           ),
-          // En-tête fixe avec dégradé de haut en bas (couleur de fond -> transparent)
+          // En-tête fixe 100 % opaque à bordure nette
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: viewPadding.top + _headerHeight + _fadeTail,
+            height: viewPadding.top + _headerHeight,
             child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const <double>[0.0, 0.62, 0.84, 1.0],
-                    colors: <Color>[
-                      bgColor,
-                      bgColor.withAlpha(0xF2),
-                      bgColor.withAlpha(0x99),
-                      bgColor.withAlpha(0x00),
-                    ],
-                  ),
-                ),
-              ),
+              child: ColoredBox(color: bgColor),
             ),
           ),
           // Boutons fixes (retour à gauche, actions éventuelles à droite)
@@ -231,6 +239,7 @@ final class _CimeSubPageState extends State<CimeSubPage> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
