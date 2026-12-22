@@ -246,7 +246,7 @@ final class _TrackMapInfoSheetState extends State<TrackMapInfoSheet> {
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      Icons.collections_bookmark_rounded,
+                      Icons.folder_rounded,
                       size: 19,
                       color: primaryText,
                     ),

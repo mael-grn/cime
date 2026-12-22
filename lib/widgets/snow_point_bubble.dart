@@ -569,7 +569,7 @@ final class _BubbleCard extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.collections_bookmark_rounded,
+                                      Icons.folder_rounded,
                                       size: 15,
                                       color: primaryText,
                                     ),

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
@@ -44,7 +45,7 @@ final class _PillNavBarState extends State<PillNavBar> {
 
   IconData _iconFor(AppTab tab) => switch (tab) {
         AppTab.map => Icons.map_rounded,
-        AppTab.tracks => Icons.collections_bookmark_rounded,
+        AppTab.tracks => Icons.folder_rounded,
         AppTab.settings => Icons.settings_rounded,
       };
 
@@ -130,12 +131,22 @@ final class _PillNavBarState extends State<PillNavBar> {
     final unselectedWidth = isCompact ? 48.0 : 59.0;
     final itemHeight = isCompact ? 42.0 : 54.0;
     final selectedIndex = widget.currentTab.index;
-    final selectedWidth = isCompact
+    final rawSelectedWidth = isCompact
         ? 48.0
         : 44.0 +
             23.0 +
             10.0 +
             _measureLabelWidth(widget.currentTab.label, textScaler);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final trailingReserve = widget.trailingAction != null ? 68.0 : 0.0;
+    final maxBarWidth =
+        screenW - AppDimensions.screenMargin * 2 - trailingReserve;
+    final maxSelectedWidth = math.max(
+      unselectedWidth,
+      maxBarWidth - pad * 2 - (AppTab.values.length - 1) * unselectedWidth,
+    );
+    final selectedWidth =
+        isCompact ? 48.0 : math.min(rawSelectedWidth, maxSelectedWidth);
     final totalBarWidth =
         pad * 2 + selectedWidth + (AppTab.values.length - 1) * unselectedWidth;
 
@@ -359,7 +370,7 @@ final class _PillNavItemState extends State<_PillNavItem> {
                       child: Text(
                         widget.label,
                         maxLines: 1,
-                        overflow: TextOverflow.clip,
+                        overflow: TextOverflow.ellipsis,
                         softWrap: false,
                         style: const TextStyle(
                           fontSize: 14,
