@@ -304,18 +304,91 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
 
   @override
   Widget build(BuildContext context) {
+    final isFolder = widget.node is CarnetFolderComposite;
+    final primaryText = AppColors.primaryText(widget.isDark);
+    final mutedText = AppColors.secondaryText(widget.isDark);
+    final folderBg = widget.isDark
+        ? AppColors.pureWhite.withAlpha(0x14)
+        : AppColors.pureWhite;
+    final folderIconBg = widget.isDark
+        ? AppColors.pureWhite.withAlpha(0x18)
+        : AppColors.inkBlack.withAlpha(0x08);
+    final folderBorder = widget.isDark
+        ? AppColors.pureWhite.withAlpha(0x18)
+        : AppColors.inkBlack.withAlpha(0x0D);
     final fallbackBg = widget.isDark
         ? AppColors.pureWhite.withAlpha(0x12)
         : AppColors.inkBlack.withAlpha(0x0A);
 
     final previewTrack = _previewTrack();
     final (title, typeTag) = _labels();
-    final mapChild = previewTrack != null
-        ? StaticTrackThumbnail(
-            key: ValueKey<String>('pinned_thumb_${previewTrack.id}'),
-            track: previewTrack,
+    final Widget baseChild = isFolder
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: folderBg,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: folderBorder, width: 1.0),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: folderIconBg,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Icon(
+                    Icons.folder_rounded,
+                    size: 32,
+                    color: primaryText,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: primaryText,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: folderIconBg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    typeTag,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: mutedText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           )
-        : ColoredBox(color: fallbackBg);
+        : (previewTrack != null
+            ? StaticTrackThumbnail(
+                key: ValueKey<String>('pinned_thumb_${previewTrack.id}'),
+                track: previewTrack,
+              )
+            : ColoredBox(color: fallbackBg));
 
     return GestureDetector(
       onLongPress: () {
@@ -331,81 +404,85 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
           aspectRatio: 1.0,
           child: AnimatedBuilder(
             animation: _morph,
-            child: mapChild,
+            child: baseChild,
             builder: (context, mapChild) {
               final clamped = _morph.value.clamp(0.0, 1.0);
               final checkT = ((clamped - 0.18) / 0.82).clamp(0.0, 1.0);
 
               return ClipPath(
                 clipBehavior: Clip.antiAlias,
-                clipper: _CircleToExpressiveClipper(morphT: clamped),
+                clipper: isFolder && clamped <= 0.002
+                    ? const _RoundedSquareClipper(radius: 30)
+                    : _CircleToExpressiveClipper(morphT: clamped),
                 child: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
                     ?mapChild,
-                    Opacity(
-                      opacity: (1.0 - clamped).clamp(0.0, 1.0),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: <Widget>[
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: <double>[0.42, 1.0],
-                                colors: <Color>[
-                                  Colors.transparent,
-                                  Color(0xBD000000),
-                                ],
+                    if (!isFolder)
+                      Opacity(
+                        opacity: (1.0 - clamped).clamp(0.0, 1.0),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: <double>[0.42, 1.0],
+                                  colors: <Color>[
+                                    Colors.transparent,
+                                    Color(0xBD000000),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          Positioned(
-                            left: 16,
-                            right: 16,
-                            bottom: 14,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.2,
-                                    color: AppColors.pureWhite,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.pureWhite.withAlpha(0x2E),
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    typeTag,
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: 14,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    title,
                                     maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
                                       color: AppColors.pureWhite,
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          AppColors.pureWhite.withAlpha(0x2E),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      typeTag,
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                     ColoredBox(
                       color: _selectedGreen.withAlpha((clamped * 255).round()),
                     ),
@@ -431,6 +508,27 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
       ),
     );
   }
+}
+
+final class _RoundedSquareClipper extends CustomClipper<Path> {
+  const _RoundedSquareClipper({required this.radius});
+
+  final double radius;
+
+  @override
+  Path getClip(Size size) {
+    return Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Offset.zero & size,
+          Radius.circular(radius),
+        ),
+      );
+  }
+
+  @override
+  bool shouldReclip(_RoundedSquareClipper oldClipper) =>
+      oldClipper.radius != radius;
 }
 
 /// Morphing fluide d'un cercle parfait (`morphT = 0`) vers la forme
