@@ -315,30 +315,9 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
               children: <Widget>[
                 CimeLoader(size: 36, color: primaryText),
                 const SizedBox(height: 18),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    final offset = Tween<Offset>(
-                      begin: const Offset(0, 0.28),
-                      end: Offset.zero,
-                    ).animate(animation);
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(position: offset, child: child),
-                    );
-                  },
-                  child: Text(
-                    _statusMessage,
-                    key: ValueKey<String>(_statusMessage),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: secondaryText,
-                    ),
-                  ),
+                _StatusTicker(
+                  message: _statusMessage,
+                  color: primaryText,
                 ),
               ],
             ),
@@ -668,6 +647,104 @@ final class _BentoTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Affiche un message d'état avec transition séquentielle (sortie puis entrée)
+/// afin que deux textes ne se superposent jamais.
+final class _StatusTicker extends StatefulWidget {
+  const _StatusTicker({
+    required this.message,
+    required this.color,
+  });
+
+  final String message;
+  final Color color;
+
+  @override
+  State<_StatusTicker> createState() => _StatusTickerState();
+}
+
+final class _StatusTickerState extends State<_StatusTicker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late String _displayed;
+  String? _pending;
+  bool _exiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayed = widget.message;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      reverseDuration: const Duration(milliseconds: 140),
+      value: 1.0,
+    )..addStatusListener(_onStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant _StatusTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.message == _displayed && !_exiting) {
+      _pending = null;
+      return;
+    }
+    _pending = widget.message;
+    if (!_exiting) {
+      _exiting = true;
+      _ctrl.reverse();
+    }
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _exiting) {
+      final next = _pending;
+      _pending = null;
+      _exiting = false;
+      if (next != null && mounted) {
+        setState(() => _displayed = next);
+        _ctrl.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.removeStatusListener(_onStatus);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, child) {
+        final t = _ctrl.value;
+        final curved = _exiting
+            ? Curves.easeInCubic.transform(t)
+            : Curves.easeOutCubic.transform(t);
+        final dy = _exiting ? (1.0 - curved) * -6.0 : (1.0 - curved) * 8.0;
+        return Opacity(
+          opacity: curved.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: child,
+          ),
+        );
+      },
+      child: Text(
+        _displayed,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: widget.color,
+        ),
       ),
     );
   }
