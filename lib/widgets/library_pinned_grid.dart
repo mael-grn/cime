@@ -8,10 +8,10 @@ import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/static_track_thumbnail.dart';
 
-/// Grille 2×2 d'éléments épinglés (max 4, sans titre, masquée si vide) :
-/// tuiles rondes avec aperçu carte isolé dans un `RepaintBoundary`, nom + tag
-/// de type en bas, et morphing Material 3 Expressive vert avec check à la sélection.
-final class LibraryPinnedGrid extends StatelessWidget {
+/// Grille 2×2 d'éléments épinglés (max 4, sans titre, masquée si vide) avec
+/// vraies animations d'entrée (épinglage) et de sortie (désépinglage) :
+/// les éléments désépinglés restent montés le temps de jouer leur animation inverse.
+final class LibraryPinnedGrid extends StatefulWidget {
   const LibraryPinnedGrid({
     super.key,
     required this.nodes,
@@ -26,56 +26,113 @@ final class LibraryPinnedGrid extends StatelessWidget {
   final ValueChanged<CarnetNode> onToggleSelect;
 
   @override
+  State<LibraryPinnedGrid> createState() => _LibraryPinnedGridState();
+}
+
+final class _LibraryPinnedGridState extends State<LibraryPinnedGrid>
+    with TickerProviderStateMixin {
+  final List<String> _order = <String>[];
+  final Map<String, CarnetNode> _nodeMap = <String, CarnetNode>{};
+  final Map<String, AnimationController> _controllers =
+      <String, AnimationController>{};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final node in widget.nodes.take(4)) {
+      _order.add(node.id);
+      _nodeMap[node.id] = node;
+      _controllers[node.id] = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 360),
+        reverseDuration: const Duration(milliseconds: 280),
+        value: 1.0,
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryPinnedGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final incoming = widget.nodes.take(4).toList(growable: false);
+    final incomingIds = <String>{for (final n in incoming) n.id};
+
+    // Ajouts / mises à jour
+    for (final node in incoming) {
+      _nodeMap[node.id] = node;
+      final existingCtrl = _controllers[node.id];
+      if (existingCtrl == null) {
+        final ctrl = AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 360),
+          reverseDuration: const Duration(milliseconds: 280),
+          value: 0.0,
+        );
+        _controllers[node.id] = ctrl;
+        _order.add(node.id);
+        ctrl.forward();
+      } else if (existingCtrl.status == AnimationStatus.reverse ||
+          existingCtrl.status == AnimationStatus.dismissed) {
+        existingCtrl.forward();
+      }
+    }
+
+    // Suppressions (joue la sortie avant de retirer du layout)
+    for (final id in _order.toList(growable: false)) {
+      if (!incomingIds.contains(id)) {
+        final ctrl = _controllers[id];
+        if (ctrl != null && ctrl.status != AnimationStatus.reverse) {
+          ctrl.reverse().then((_) {
+            if (!mounted) return;
+            if (!widget.nodes.any((n) => n.id == id)) {
+              setState(() {
+                _order.remove(id);
+                _nodeMap.remove(id);
+                _controllers.remove(id)?.dispose();
+              });
+            }
+          });
+        }
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final ctrl in _controllers.values) {
+      ctrl.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final items = nodes.take(4).toList(growable: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final visibleIds = _order.where(_nodeMap.containsKey).toList(growable: false);
 
     Widget content;
-    if (items.isEmpty) {
+    if (visibleIds.isEmpty) {
       content = const SizedBox.shrink(key: ValueKey<String>('pinned_empty'));
     } else {
       final rows = <Widget>[];
-      for (var i = 0; i < items.length; i += 2) {
+      for (var i = 0; i < visibleIds.length; i += 2) {
         if (i > 0) rows.add(const SizedBox(height: 16));
-        final first = items[i];
-        final second = (i + 1 < items.length) ? items[i + 1] : null;
+        final firstId = visibleIds[i];
+        final secondId = (i + 1 < visibleIds.length) ? visibleIds[i + 1] : null;
         rows.add(
           Row(
             children: <Widget>[
-              Expanded(
-                child: _PinnedPresenceMorph(
-                  key: ValueKey<String>('pinned_presence_${first.id}'),
-                  child: _PinnedCircleTile(
-                    key: ValueKey<String>('pinned_tile_${first.id}'),
-                    node: first,
-                    isDark: isDark,
-                    isSelected: selectedIds.contains(first.id),
-                    onTap: () => onTapNode(first),
-                    onLongPress: () => onToggleSelect(first),
-                  ),
-                ),
-              ),
+              Expanded(child: _buildAnimatedSlot(firstId, isDark)),
               const SizedBox(width: 16),
               Expanded(
-                child: second != null
-                    ? _PinnedPresenceMorph(
-                        key: ValueKey<String>('pinned_presence_${second.id}'),
-                        child: _PinnedCircleTile(
-                          key: ValueKey<String>('pinned_tile_${second.id}'),
-                          node: second,
-                          isDark: isDark,
-                          isSelected: selectedIds.contains(second.id),
-                          onTap: () => onTapNode(second),
-                          onLongPress: () => onToggleSelect(second),
-                        ),
-                      )
+                child: secondId != null
+                    ? _buildAnimatedSlot(secondId, isDark)
                     : const SizedBox.shrink(),
               ),
             ],
           ),
         );
       }
-
       content = Padding(
         key: const ValueKey<String>('pinned_grid'),
         padding: const EdgeInsets.fromLTRB(
@@ -95,55 +152,40 @@ final class LibraryPinnedGrid extends StatelessWidget {
       duration: const Duration(milliseconds: 340),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          final slide = Tween<Offset>(
-            begin: const Offset(0, -0.06),
-            end: Offset.zero,
-          ).animate(animation);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(position: slide, child: child),
-          );
-        },
-        child: content,
-      ),
+      child: content,
     );
   }
-}
 
-/// Animation d'apparition/déplacement + morphisme d'échelle/glissement
-/// lorsqu'un élément est épinglé ou désépinglé.
-final class _PinnedPresenceMorph extends StatelessWidget {
-  const _PinnedPresenceMorph({super.key, required this.child});
+  Widget _buildAnimatedSlot(String id, bool isDark) {
+    final node = _nodeMap[id];
+    final ctrl = _controllers[id];
+    if (node == null || ctrl == null) return const SizedBox.shrink();
 
-  final Widget child;
+    final tile = _PinnedCircleTile(
+      key: ValueKey<String>('pinned_tile_$id'),
+      node: node,
+      isDark: isDark,
+      isSelected: widget.selectedIds.contains(id),
+      onTap: () => widget.onTapNode(node),
+      onLongPress: () => widget.onToggleSelect(node),
+    );
 
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, inner) {
-        final clamped = t.clamp(0.0, 1.0);
-        final scale = 0.72 + 0.28 * clamped;
-        final dy = (1.0 - clamped) * 28.0;
+    return AnimatedBuilder(
+      animation: ctrl,
+      child: tile,
+      builder: (context, child) {
+        final t = Curves.easeOutCubic.transform(ctrl.value.clamp(0.0, 1.0));
         return Opacity(
-          opacity: clamped,
+          opacity: t,
           child: Transform.translate(
-            offset: Offset(0, dy),
+            offset: Offset(0, (1.0 - t) * 28.0),
             child: Transform.scale(
-              scale: scale,
-              child: inner,
+              scale: 0.68 + 0.32 * t,
+              child: child,
             ),
           ),
         );
       },
-      child: child,
     );
   }
 }
@@ -265,95 +307,91 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
                 clipBehavior: Clip.antiAlias,
                 clipper: _CircleToExpressiveClipper(morphT: clamped),
                 child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      ?mapChild,
-                      // Dégradé bas + nom et tag (s'estompent lors de la sélection)
-                      Opacity(
-                        opacity: (1.0 - clamped).clamp(0.0, 1.0),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: <Widget>[
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  stops: <double>[0.42, 1.0],
-                                  colors: <Color>[
-                                    Colors.transparent,
-                                    Color(0xBD000000),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              left: 16,
-                              right: 16,
-                              bottom: 14,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                      color: AppColors.pureWhite,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          AppColors.pureWhite.withAlpha(0x2E),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      typeTag,
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.pureWhite,
-                                      ),
-                                    ),
-                                  ),
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    ?mapChild,
+                    Opacity(
+                      opacity: (1.0 - clamped).clamp(0.0, 1.0),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: <Widget>[
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: <double>[0.42, 1.0],
+                                colors: <Color>[
+                                  Colors.transparent,
+                                  Color(0xBD000000),
                                 ],
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                      // Voile vert + check Material 3 Expressive
-                      ColoredBox(
-                        color: _selectedGreen
-                            .withAlpha((clamped * 255).round()),
-                      ),
-                      Center(
-                        child: Opacity(
-                          opacity: checkT,
-                          child: Transform.scale(
-                            scale: 0.55 + 0.45 * checkT,
-                            child: const Icon(
-                              Icons.check_rounded,
-                              size: 42,
-                              color: AppColors.pureWhite,
+                          ),
+                          Positioned(
+                            left: 16,
+                            right: 16,
+                            bottom: 14,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: AppColors.pureWhite,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.pureWhite.withAlpha(0x2E),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    typeTag,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ColoredBox(
+                      color: _selectedGreen.withAlpha((clamped * 255).round()),
+                    ),
+                    Center(
+                      child: Opacity(
+                        opacity: checkT,
+                        child: Transform.scale(
+                          scale: 0.55 + 0.45 * checkT,
+                          child: const Icon(
+                            Icons.check_rounded,
+                            size: 42,
+                            color: AppColors.pureWhite,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                );
+                    ),
+                  ],
+                ),
+              );
             },
           ),
         ),
@@ -381,7 +419,6 @@ final class _CircleToExpressiveClipper extends CustomClipper<Path> {
     final path = Path();
     for (int i = 0; i <= samples; i++) {
       final theta = (i / samples) * math.pi * 2.0;
-      // 12 lobes doux (amplitude 0.068 pour des vagues rondes, sans pointes)
       final rTo = 0.922 + 0.068 * math.cos(12.0 * theta);
       final r = baseR * (1.0 + (rTo - 1.0) * morphT);
       final x = center.dx + r * math.cos(theta);
