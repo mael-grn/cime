@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/models/elevation_point.dart';
@@ -31,8 +34,12 @@ final class TrackController extends ChangeNotifier {
 
   String _lastNotifMetricsKey = '';
 
+  static const int maxPinnedItems = 4;
+  static const String _pinnedSettingKey = 'library_pinned_ids';
+
   final List<Track> _tracks;
   final List<CarnetFolder> _folders = <CarnetFolder>[];
+  final List<String> _pinnedIds = <String>[];
   String? _currentFolderId;
   final List<ElevationPoint> _recordingPoints = <ElevationPoint>[];
   StreamSubscription<ElevationPoint>? _gpsSub;
@@ -60,7 +67,70 @@ final class TrackController extends ChangeNotifier {
 
   List<Track> get tracks => List<Track>.unmodifiable(_tracks);
   List<CarnetFolder> get folders => List<CarnetFolder>.unmodifiable(_folders);
+  List<String> get pinnedIds => List<String>.unmodifiable(_pinnedIds);
   String? get currentFolderId => _currentFolderId;
+
+  bool isPinned(String id) => _pinnedIds.contains(id);
+
+  /// Charge les identifiants épinglés depuis SQLite (`app_settings`).
+  Future<void> loadPinnedIds() async {
+    try {
+      final db = await LocalDatabase.instance.database;
+      final rows = await db.query(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: <Object>[_pinnedSettingKey],
+        limit: 1,
+      );
+      if (rows.isEmpty) return;
+      final raw = rows.first['value'] as String?;
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List<Object?>) {
+        _pinnedIds
+          ..clear()
+          ..addAll(decoded.whereType<String>().take(maxPinnedItems));
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  /// Épingle ou désépingle un élément (max 4). Retourne `false` si déjà plein.
+  bool togglePin(String id) {
+    if (_pinnedIds.contains(id)) {
+      _pinnedIds.remove(id);
+      _persistPinnedIds();
+      notifyListeners();
+      return true;
+    }
+    if (_pinnedIds.length >= maxPinnedItems) {
+      return false;
+    }
+    _pinnedIds.add(id);
+    _persistPinnedIds();
+    notifyListeners();
+    return true;
+  }
+
+  void unpin(String id) {
+    if (!_pinnedIds.remove(id)) return;
+    _persistPinnedIds();
+    notifyListeners();
+  }
+
+  Future<void> _persistPinnedIds() async {
+    try {
+      final db = await LocalDatabase.instance.database;
+      await db.insert(
+        'app_settings',
+        <String, Object?>{
+          'key': _pinnedSettingKey,
+          'value': jsonEncode(_pinnedIds),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
+  }
 
   void openFolder(String folderId) {
     if (_currentFolderId == folderId) return;

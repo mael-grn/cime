@@ -13,6 +13,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/carnet_folder_card.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/library_pinned_grid.dart';
 import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
 import 'package:cime/widgets/track_summary_card.dart';
 import 'package:cime/widgets/tracks_selection_bar.dart';
@@ -20,7 +21,9 @@ import 'package:cime/widgets/tracks_selection_bar.dart';
 /// Sous-page affichant l'intégralité du contenu de la Bibliothèque
 /// (dossiers, sous-dossiers, activités, tracés et points enregistrés).
 final class LibraryAllContentPage extends StatefulWidget {
-  const LibraryAllContentPage({super.key});
+  const LibraryAllContentPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static Future<void> push(BuildContext context) {
     return CimeSubPage.push<void>(
@@ -124,11 +127,46 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
   }
 
   List<CarnetNode> _currentVisibleNodes(TrackController ctrl) {
-    return CarnetNode.buildChildren(
+    final all = CarnetNode.buildChildren(
       folders: ctrl.folders,
       tracks: ctrl.tracks,
       parentId: ctrl.currentFolderId,
     );
+    if (ctrl.currentFolderId != null) return all;
+    // Un élément épinglé n'apparaît plus dans la liste principale.
+    return all.where((n) => !ctrl.isPinned(n.id)).toList(growable: false);
+  }
+
+  List<CarnetNode> _pinnedNodes(TrackController ctrl) {
+    final allRoot = CarnetNode.buildChildren(
+      folders: ctrl.folders,
+      tracks: ctrl.tracks,
+      parentId: null,
+    );
+    final byId = <String, CarnetNode>{for (final n in allRoot) n.id: n};
+    return <CarnetNode>[
+      for (final id in ctrl.pinnedIds)
+        ?byId[id],
+    ];
+  }
+
+  void _togglePinSelected() {
+    final scope = AppScope.of(context);
+    final ctrl = scope.trackController;
+    final ids = _selectedIds.toList(growable: false);
+    var hitLimit = false;
+    for (final id in ids) {
+      if (!ctrl.togglePin(id)) {
+        hitLimit = true;
+        break;
+      }
+    }
+    _clearSelection();
+    if (hitLimit && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Maximum 4 éléments épinglés.')),
+      );
+    }
   }
 
   List<CarnetNode> _selectedNodes(TrackController ctrl) {
@@ -293,18 +331,17 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
     final settingsController = scope.settingsController;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return CimeSubPage(
-      title: 'Tout le contenu',
-      pinnedTitle: true,
-      body: ListenableBuilder(
+    final body = ListenableBuilder(
         listenable: Listenable.merge(<Listenable>[
           mapController,
           settingsController,
+          scope.trackController,
         ]),
         builder: (context, _) {
           final viewPadding = MediaQuery.viewPaddingOf(context);
-          final topPadding = viewPadding.top + 68.0;
-          final bottomPadding = viewPadding.bottom + 40.0;
+          final topPadding = viewPadding.top + (widget.embedded ? 18.0 : 68.0);
+          final bottomPadding =
+              viewPadding.bottom + (widget.embedded ? 110.0 : 40.0);
 
           final ctrl = scope.trackController;
           final currentFolderId = ctrl.currentFolderId;
@@ -312,6 +349,8 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
               ? null
               : ctrl.folders.where((f) => f.id == currentFolderId).firstOrNull;
           final visibleNodes = _currentVisibleNodes(ctrl);
+          final pinnedNodes =
+              currentFolderId == null ? _pinnedNodes(ctrl) : const <CarnetNode>[];
 
           return PopScope(
             canPop: _selectedIds.isEmpty && currentFolderId == null,
@@ -470,13 +509,37 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
                           scrollCacheExtent:
                               const ScrollCacheExtent.pixels(600),
                           slivers: <Widget>[
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                0,
-                                topPadding,
-                                0,
-                                bottomPadding,
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: topPadding),
+                                child: LibraryPinnedGrid(
+                                  nodes: pinnedNodes,
+                                  onUnpinNode: (node) =>
+                                      ctrl.unpin(node.id),
+                                  onTapNode: (node) {
+                                    switch (node) {
+                                      case CarnetFolderComposite(:final folder):
+                                        ctrl.openFolder(folder.id);
+                                      case CarnetTrackLeaf(:final track):
+                                        TrackDetailPage.push(
+                                          context,
+                                          track: track,
+                                          mapController: scope.mapController,
+                                          onOpenOnMap: () {
+                                            scope.mapController
+                                                .focusOnTrack(track);
+                                            scope.navigationController
+                                                .selectTab(AppTab.map);
+                                          },
+                                          onDelete: () => _deleteTrack(track),
+                                        );
+                                    }
+                                  },
+                                ),
                               ),
+                            ),
+                            SliverPadding(
+                              padding: EdgeInsets.only(bottom: bottomPadding),
                               sliver: SliverList.builder(
                         itemCount: visibleNodes.length,
                         itemBuilder: (context, index) {
@@ -597,6 +660,9 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
                         onHideFromMap: _hideSelectedFromMap,
                         onAddToFolder: _addSelectedToFolder,
                         onDelete: _deleteSelected,
+                        onTogglePin: _togglePinSelected,
+                        isPinned: _selectedIds.isNotEmpty &&
+                            _selectedIds.every(ctrl.isPinned),
                         onClose: _clearSelection,
                       ),
                     ),
@@ -604,7 +670,17 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
           ),
           );
         },
-      ),
+      );
+    if (widget.embedded) {
+      return ColoredBox(
+        color: AppColors.scaffoldBg(isDark),
+        child: body,
+      );
+    }
+    return CimeSubPage(
+      title: 'Tout le contenu',
+      pinnedTitle: true,
+      body: body,
     );
   }
 }

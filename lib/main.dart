@@ -121,6 +121,7 @@ final class _CimeAppState extends State<CimeApp> {
       );
     _offlineController = OfflineController(cacheService: _tileCacheService);
     _offlineController.refresh();
+    _trackController.loadPinnedIds();
     _snowController = SnowController(
       weatherService: _openMeteoService,
       demService: _demTileService,

@@ -20,6 +20,8 @@ final class TracksSelectionBar extends StatelessWidget {
     required this.onDelete,
     required this.onClose,
     this.showFolderAction = true,
+    this.onTogglePin,
+    this.isPinned = false,
   });
 
   final bool visible;
@@ -29,6 +31,8 @@ final class TracksSelectionBar extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onClose;
   final bool showFolderAction;
+  final VoidCallback? onTogglePin;
+  final bool isPinned;
 
   static const double _barHeight = 70.0;
   static const double _btnSize = 50.0;
@@ -89,6 +93,20 @@ final class TracksSelectionBar extends StatelessWidget {
                             iconSize: 22,
                             icon: Icons.create_new_folder_rounded,
                             onTap: onAddToFolder,
+                          ),
+                        ),
+                      ],
+                      if (onTogglePin != null) ...<Widget>[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: isPinned ? 'Désépingler' : 'Épingler',
+                          child: CimeCloseButton(
+                            size: _btnSize,
+                            iconSize: 22,
+                            icon: isPinned
+                                ? Icons.push_pin_rounded
+                                : Icons.push_pin_outlined,
+                            onTap: onTogglePin!,
                           ),
                         ),
                       ],
