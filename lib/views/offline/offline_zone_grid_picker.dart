@@ -120,7 +120,7 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
           options: MapOptions(
             initialCenter: widget.initialCenter,
             initialZoom: 11.2,
-            minZoom: 8.5,
+            minZoom: 10.2,
             maxZoom: 13.5,
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.drag |
