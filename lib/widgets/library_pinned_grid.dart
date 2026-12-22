@@ -109,50 +109,83 @@ final class _LibraryPinnedGridState extends State<LibraryPinnedGrid>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final visibleIds = _order.where(_nodeMap.containsKey).toList(growable: false);
+    final activeIds = visibleIds
+        .where((id) {
+          final ctrl = _controllers[id];
+          return ctrl != null && ctrl.status != AnimationStatus.reverse;
+        })
+        .toList(growable: false);
 
-    Widget content;
     if (visibleIds.isEmpty) {
-      content = const SizedBox.shrink(key: ValueKey<String>('pinned_empty'));
-    } else {
-      final rows = <Widget>[];
-      for (var i = 0; i < visibleIds.length; i += 2) {
-        if (i > 0) rows.add(const SizedBox(height: 16));
-        final firstId = visibleIds[i];
-        final secondId = (i + 1 < visibleIds.length) ? visibleIds[i + 1] : null;
-        rows.add(
-          Row(
-            children: <Widget>[
-              Expanded(child: _buildAnimatedSlot(firstId, isDark)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: secondId != null
-                    ? _buildAnimatedSlot(secondId, isDark)
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
-        );
-      }
-      content = Padding(
-        key: const ValueKey<String>('pinned_grid'),
-        padding: const EdgeInsets.fromLTRB(
-          AppDimensions.screenMargin + 4,
-          4,
-          AppDimensions.screenMargin + 4,
-          42,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: rows,
-        ),
+      return const AnimatedSize(
+        duration: Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: SizedBox.shrink(),
       );
     }
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 340),
+    const gap = 16.0;
+    const hPad = AppDimensions.screenMargin + 4;
+    final activeIndexMap = <String, int>{
+      for (var i = 0; i < activeIds.length; i++) activeIds[i]: i,
+    };
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final usableW = math.max(0.0, constraints.maxWidth - hPad * 2);
+        final cellSize = math.max(0.0, (usableW - gap) * 0.5);
+        final activeRows =
+            activeIds.isEmpty ? 0 : ((activeIds.length + 1) ~/ 2);
+        final targetHeight = activeRows == 0
+            ? 0.0
+            : (activeRows * cellSize) + ((activeRows - 1) * gap) + 4 + 42;
+
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          height: targetHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              for (var i = 0; i < visibleIds.length; i++)
+                _buildPositionedSlot(
+                  id: visibleIds[i],
+                  slotIndex: activeIndexMap[visibleIds[i]] ?? i,
+                  cellSize: cellSize,
+                  gap: gap,
+                  hPad: hPad,
+                  isDark: isDark,
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPositionedSlot({
+    required String id,
+    required int slotIndex,
+    required double cellSize,
+    required double gap,
+    required double hPad,
+    required bool isDark,
+  }) {
+    final row = slotIndex ~/ 2;
+    final col = slotIndex % 2;
+    final left = hPad + col * (cellSize + gap);
+    final top = 4.0 + row * (cellSize + gap);
+
+    return AnimatedPositioned(
+      key: ValueKey<String>('pinned_pos_$id'),
+      duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: content,
+      left: left,
+      top: top,
+      width: cellSize,
+      height: cellSize,
+      child: _buildAnimatedSlot(id, isDark),
     );
   }
 

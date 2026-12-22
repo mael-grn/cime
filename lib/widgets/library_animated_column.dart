@@ -106,12 +106,28 @@ final class _LibraryAnimatedColumnState<T>
   @override
   Widget build(BuildContext context) {
     final ids = _order.where(_itemMap.containsKey).toList(growable: false);
-    final count = ids.length;
+    final activeIds = ids
+        .where((id) {
+          final ctrl = _controllers[id];
+          return ctrl != null && ctrl.status != AnimationStatus.reverse;
+        })
+        .toList(growable: false);
+    final activeCount = activeIds.length;
+    final activeIndexMap = <String, int>{
+      for (var i = 0; i < activeCount; i++) activeIds[i]: i,
+    };
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        for (var i = 0; i < count; i++) _buildRow(context, ids[i], i, count),
+        for (var i = 0; i < ids.length; i++)
+          _buildRow(
+            context,
+            ids[i],
+            activeIndexMap[ids[i]] ?? i,
+            activeIndexMap.containsKey(ids[i]) ? activeCount : ids.length,
+          ),
       ],
     );
   }
