@@ -37,7 +37,7 @@ final class CarnetOfflineZonesStrip extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
           child: Text(
-            'Zones hors-ligne',
+            'Contenus épinglés',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,

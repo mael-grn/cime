@@ -1,623 +1,176 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
-import 'package:cime/controllers/navigation_controller.dart';
-import 'package:cime/controllers/track_controller.dart';
-import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
-import 'package:cime/dialogs/confirm_delete_carnet_dialog.dart';
-import 'package:cime/dialogs/delete_track_dialog.dart';
-import 'package:cime/dialogs/folder_picker_dialog.dart';
-import 'package:cime/models/carnet_node.dart';
-import 'package:cime/models/track.dart';
-import 'package:cime/views/tracks/track_detail_page.dart';
-import 'package:cime/widgets/carnet_folder_card.dart';
+import 'package:cime/utils/cime_haptics.dart';
+import 'package:cime/views/tracks/library_all_content_page.dart';
 import 'package:cime/widgets/carnet_offline_zones_strip.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
-import 'package:cime/widgets/track_summary_card.dart';
-import 'package:cime/widgets/tracks_selection_bar.dart';
 
-/// Vue des traces & activités triées du plus récent au plus ancien.
-/// Utilise `AnimatedList` pour insérer avec animation en haut toute nouvelle
-/// activité terminée ou trace GPX importée, en poussant les autres vers le bas.
-final class TracksView extends StatefulWidget {
+/// Page principale « Bibliothèque » :
+/// - En-tête standard « Bibliothèque » en haut
+/// - Carrousel horizontal des contenus épinglés (zones hors-ligne téléchargées)
+/// - Gros bouton « Voir tout le contenu » ouvrant la liste complète (dossiers, sous-dossiers, tracés, points).
+final class TracksView extends StatelessWidget {
   const TracksView({super.key});
-
-  @override
-  State<TracksView> createState() => _TracksViewState();
-}
-
-final class _TracksViewState extends State<TracksView> {
-  final GlobalKey<SliverAnimatedListState> _listKey =
-      GlobalKey<SliverAnimatedListState>();
-  final List<Track> _items = <Track>[];
-  final Set<String> _selectedIds = <String>{};
-  TrackController? _controller;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final ctrl = AppScope.of(context).trackController;
-    if (_controller != ctrl) {
-      _controller?.removeListener(_syncFromController);
-      _controller = ctrl;
-      _items
-        ..clear()
-        ..addAll(ctrl.tracks);
-      ctrl.addListener(_syncFromController);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.removeListener(_syncFromController);
-    super.dispose();
-  }
-
-  void _syncFromController() {
-    final ctrl = _controller;
-    if (ctrl == null || !mounted) return;
-    final latest = ctrl.tracks;
-    final wasEmpty = _items.isEmpty;
-
-    // 1. Nouvelles entrées insérées en haut (ordre chronologique inversé)
-    final existingIds = _items.map((t) => t.id).toSet();
-    final added = latest.where((t) => !existingIds.contains(t.id)).toList();
-    for (var i = added.length - 1; i >= 0; i--) {
-      _items.insert(0, added[i]);
-      _listKey.currentState?.insertItem(
-        0,
-        duration: const Duration(milliseconds: 620),
-      );
-    }
-
-    // 2. Entrées supprimées ailleurs
-    final latestIds = latest.map((t) => t.id).toSet();
-    for (var i = _items.length - 1; i >= 0; i--) {
-      if (!latestIds.contains(_items[i].id)) {
-        final removed = _items.removeAt(i);
-        _listKey.currentState?.removeItem(
-          i,
-          (context, animation) => _buildRemovedItem(removed, animation),
-          duration: const Duration(milliseconds: 340),
-        );
-      }
-    }
-
-    // 3. Synchronise les métadonnées modifiées (ex. dossier assigné)
-    final byId = <String, Track>{for (final t in latest) t.id: t};
-    var metadataChanged = false;
-    for (var i = 0; i < _items.length; i++) {
-      final updated = byId[_items[i].id];
-      if (updated != null && updated.folderName != _items[i].folderName) {
-        _items[i] = updated;
-        metadataChanged = true;
-      }
-    }
-
-    if (wasEmpty != _items.isEmpty || metadataChanged || mounted) {
-      setState(() {});
-    }
-  }
-
-  void _toggleSelection(String trackId) {
-    setState(() {
-      if (!_selectedIds.remove(trackId)) {
-        _selectedIds.add(trackId);
-      }
-    });
-    AppScope.of(context).navigationController.setSelectionMode(
-          _selectedIds.isNotEmpty,
-        );
-  }
-
-  void _clearSelection() {
-    if (_selectedIds.isEmpty) return;
-    setState(() => _selectedIds.clear());
-    AppScope.of(context).navigationController.setSelectionMode(false);
-  }
-
-  List<CarnetNode> _currentVisibleNodes(TrackController ctrl) {
-    return CarnetNode.buildChildren(
-      folders: ctrl.folders,
-      tracks: ctrl.tracks,
-      parentId: ctrl.currentFolderId,
-    );
-  }
-
-  List<CarnetNode> _selectedNodes(TrackController ctrl) {
-    return _currentVisibleNodes(ctrl)
-        .where((n) => _selectedIds.contains(n.id))
-        .toList(growable: false);
-  }
-
-  void _showSelectedOnMap() {
-    final scope = AppScope.of(context);
-    final tracks = <Track>[
-      for (final node in _selectedNodes(scope.trackController))
-        ...node.allTracks,
-    ];
-    scope.mapController.showTracks(tracks);
-    _clearSelection();
-  }
-
-  void _hideSelectedFromMap() {
-    final scope = AppScope.of(context);
-    final trackIds = <String>[
-      for (final node in _selectedNodes(scope.trackController))
-        for (final t in node.allTracks) t.id,
-    ];
-    scope.mapController.hideTracks(trackIds);
-    _clearSelection();
-  }
-
-  Future<void> _addSelectedToFolder() async {
-    final scope = AppScope.of(context);
-    final ctrl = scope.trackController;
-    final selectedTrackIds = _selectedNodes(ctrl)
-        .whereType<CarnetTrackLeaf>()
-        .map((l) => l.track.id)
-        .toList(growable: false);
-    if (selectedTrackIds.isEmpty) {
-      _clearSelection();
-      return;
-    }
-
-    final candidateFolders = ctrl.folders
-        .where((f) => f.id != ctrl.currentFolderId)
-        .toList(growable: false);
-
-    final result = await FolderPickerDialog.show(
-      context,
-      folders: candidateFolders,
-      showRootOption: ctrl.currentFolderId != null,
-    );
-    if (result == null || !mounted) return;
-
-    String? targetFolderId;
-    if (!result.isRoot) {
-      targetFolderId = result.existingFolderId;
-      final newName = result.newFolderName;
-      if (targetFolderId == null && newName != null) {
-        final created = ctrl.createFolder(newName);
-        targetFolderId = created?.id;
-      }
-      if (targetFolderId == null) return;
-    }
-
-    ctrl.moveTracksToFolder(
-      trackIds: selectedTrackIds,
-      targetFolderId: targetFolderId,
-    );
-    _clearSelection();
-  }
-
-  Future<void> _deleteSelected() async {
-    if (_selectedIds.isEmpty) return;
-    final scope = AppScope.of(context);
-    final nodes = _selectedNodes(scope.trackController);
-    if (nodes.isEmpty) return;
-
-    final folderIds = nodes
-        .whereType<CarnetFolderComposite>()
-        .map((f) => f.id)
-        .toList(growable: false);
-    final leafTrackIds = nodes
-        .whereType<CarnetTrackLeaf>()
-        .map((l) => l.track.id)
-        .toList(growable: false);
-    final allAffectedTrackIds = <String>{
-      for (final node in nodes)
-        for (final t in node.allTracks) t.id,
-    };
-
-    final confirmed = await ConfirmDeleteCarnetDialog.show(
-      context,
-      folderCount: folderIds.length,
-      trackCount: allAffectedTrackIds.length,
-    );
-    if (!confirmed || !mounted) return;
-
-    _clearSelection();
-    scope.mapController.hideTracks(allAffectedTrackIds);
-    if (folderIds.isNotEmpty) {
-      scope.trackController.removeFolders(folderIds);
-    }
-    if (leafTrackIds.isNotEmpty) {
-      scope.trackController.removeTracks(leafTrackIds);
-    }
-  }
-
-  Future<bool> _deleteTrack(Track track) async {
-    final confirmed = await DeleteTrackDialog.show(context, track: track);
-    if (!confirmed || !mounted) return false;
-
-    final index = _items.indexWhere((t) => t.id == track.id);
-    if (index == -1) return false;
-
-    final scope = AppScope.of(context);
-    final removed = _items.removeAt(index);
-    if (_items.isEmpty) {
-      setState(() {});
-    }
-    _listKey.currentState?.removeItem(
-      index,
-      (context, animation) => _buildRemovedItem(removed, animation),
-      duration: const Duration(milliseconds: 440),
-    );
-    scope.mapController.hideTrack(track.id);
-    scope.trackController.removeTrack(track.id);
-    return true;
-  }
-
-  Widget _buildRemovedItem(Track track, Animation<double> animation) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: AppAnimations.appleCurve,
-    );
-    return SizeTransition(
-      sizeFactor: curved,
-      alignment: Alignment.topCenter,
-      child: FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
-          alignment: Alignment.center,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDimensions.screenMargin,
-              0,
-              AppDimensions.screenMargin,
-              14,
-            ),
-            child: TrackSummaryCard(
-              track: track,
-              onTap: () {},
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
-    final mapController = scope.mapController;
-    final settingsController = scope.settingsController;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText = AppColors.primaryText(isDark);
+    final mutedText = AppColors.secondaryText(isDark);
+    final cardBg = isDark
+        ? AppColors.pureWhite.withAlpha(0x0E)
+        : AppColors.inkBlack.withAlpha(0x05);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
 
     return ColoredBox(
       color: AppColors.scaffoldBg(isDark),
-      child: ListenableBuilder(
-        listenable: Listenable.merge(<Listenable>[
-          mapController,
-          settingsController,
-        ]),
-        builder: (context, _) {
-          final viewPadding = MediaQuery.viewPaddingOf(context);
-          final topPadding = viewPadding.top + 18.0;
-          final bottomPadding = viewPadding.bottom + 100.0;
-
-          final ctrl = scope.trackController;
-          final currentFolderId = ctrl.currentFolderId;
-          final currentFolder = currentFolderId == null
-              ? null
-              : ctrl.folders.where((f) => f.id == currentFolderId).firstOrNull;
-          final visibleNodes = _currentVisibleNodes(ctrl);
-
-          return PopScope(
-            canPop: _selectedIds.isEmpty && currentFolderId == null,
-            onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
-              if (_selectedIds.isNotEmpty) {
-                _clearSelection();
-              } else {
-                ctrl.popFolder();
-              }
-            },
-            child: Stack(
-            children: <Widget>[
-              ScrollNavFadeWrapper(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 320),
-                  switchInCurve: AppAnimations.appleCurve,
-                  switchOutCurve: AppAnimations.appleReverseCurve,
-                  layoutBuilder: (currentChild, previousChildren) {
-                    return Stack(
-                      alignment: Alignment.topCenter,
-                      children: <Widget>[
-                        ...previousChildren,
-                        if (currentChild != null) currentChild,
-                      ],
-                    );
-                  },
-                  transitionBuilder: (child, animation) {
-                    final isFolderChild =
-                        child.key != const ValueKey<String>('__root__');
-                    final beginOffset = isFolderChild
-                        ? const Offset(1.0, 0.0)
-                        : const Offset(-0.32, 0.0);
-                    return SlideTransition(
-                      position: Tween<Offset>(
-                        begin: beginOffset,
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: FadeTransition(
-                        opacity: animation,
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: currentFolder != null
-                      ? CimeSubPage(
-                          key: ValueKey<String>(currentFolder.id),
-                          title: currentFolder.name,
-                          onBack: () {
-                            _clearSelection();
-                            ctrl.popFolder();
-                          },
-                          slivers: <Widget>[
-                            SliverPadding(
-                              padding: EdgeInsets.only(bottom: bottomPadding),
-                              sliver: SliverList.builder(
-                                itemCount: visibleNodes.length,
-                                itemBuilder: (context, index) {
-                                  final node = visibleNodes[index];
-                                  final count = visibleNodes.length;
-                                  final topR = Radius.circular(
-                                    index == 0 ? 24.0 : 6.0,
-                                  );
-                                  final bottomR = Radius.circular(
-                                    index == count - 1 ? 24.0 : 6.0,
-                                  );
-                                  final itemRadius = BorderRadius.only(
-                                    topLeft: topR,
-                                    topRight: topR,
-                                    bottomLeft: bottomR,
-                                    bottomRight: bottomR,
-                                  );
-                                  return RepaintBoundary(
-                                    child: Padding(
-                                      padding: EdgeInsets.fromLTRB(
-                                        AppDimensions.screenMargin,
-                                        0,
-                                        AppDimensions.screenMargin,
-                                        index < count - 1 ? 3.5 : 0,
-                                      ),
-                                      child: switch (node) {
-                                        CarnetFolderComposite() =>
-                                          CarnetFolderCard(
-                                            key: ValueKey<String>(node.id),
-                                            folder: node,
-                                            borderRadius: itemRadius,
-                                            isSelected:
-                                                _selectedIds.contains(node.id),
-                                            onLongPress: () =>
-                                                _toggleSelection(node.id),
-                                            onTap: () {
-                                              if (_selectedIds.isNotEmpty) {
-                                                _toggleSelection(node.id);
-                                                return;
-                                              }
-                                              ctrl.openFolder(node.id);
-                                            },
-                                          ),
-                                        CarnetTrackLeaf(:final track) =>
-                                          TrackSummaryCard(
-                                            key: ValueKey<String>(track.id),
-                                            track: track,
-                                            borderRadius: itemRadius,
-                                            isSelected:
-                                                _selectedIds.contains(track.id),
-                                            onLongPress: () =>
-                                                _toggleSelection(track.id),
-                                            onTap: () {
-                                              if (_selectedIds.isNotEmpty) {
-                                                _toggleSelection(track.id);
-                                                return;
-                                              }
-                                              TrackDetailPage.push(
-                                                context,
-                                                track: track,
-                                                mapController:
-                                                    scope.mapController,
-                                                onOpenOnMap: () {
-                                                  scope.mapController
-                                                      .focusOnTrack(track);
-                                                  scope.navigationController
-                                                      .selectTab(AppTab.map);
-                                                },
-                                                onDelete: () =>
-                                                    _deleteTrack(track),
-                                              );
-                                            },
-                                          ),
-                                      },
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                            if (visibleNodes.isEmpty)
-                              SliverToBoxAdapter(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 48),
-                                  child: Center(
-                                    child: Text(
-                                      'Dossier vide',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.secondaryText(isDark),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        )
-                      : CustomScrollView(
-                          key: const ValueKey<String>('__root__'),
-                          scrollCacheExtent:
-                              const ScrollCacheExtent.pixels(600),
-                          slivers: <Widget>[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.only(top: topPadding),
-                                child: ListenableBuilder(
-                                  listenable: scope.offlineController,
-                                  builder: (context, _) {
-                                    final regions =
-                                        scope.offlineController.regions;
-                                    if (regions.isEmpty) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    return Padding(
-                                      padding: const EdgeInsets.only(bottom: 12),
-                                      child: CarnetOfflineZonesStrip(
-                                        regions: regions,
-                                        onOpenRegion: (region) {
-                                          scope.navigationController
-                                              .enterOfflineRegion(region);
-                                        },
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: EdgeInsets.only(bottom: bottomPadding),
-                              sliver: SliverList.builder(
-                        itemCount: visibleNodes.length,
-                        itemBuilder: (context, index) {
-                          final node = visibleNodes[index];
-                          final count = visibleNodes.length;
-                          final topR = Radius.circular(index == 0 ? 24.0 : 6.0);
-                          final bottomR = Radius.circular(
-                            index == count - 1 ? 24.0 : 6.0,
-                          );
-                          final itemRadius = BorderRadius.only(
-                            topLeft: topR,
-                            topRight: topR,
-                            bottomLeft: bottomR,
-                            bottomRight: bottomR,
-                          );
-                          return RepaintBoundary(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                AppDimensions.screenMargin,
-                                0,
-                                AppDimensions.screenMargin,
-                                index < count - 1 ? 3.5 : 0,
-                              ),
-                              child: switch (node) {
-                                CarnetFolderComposite() => CarnetFolderCard(
-                                    key: ValueKey<String>(node.id),
-                                    folder: node,
-                                    borderRadius: itemRadius,
-                                    isSelected: _selectedIds.contains(node.id),
-                                    onLongPress: () =>
-                                        _toggleSelection(node.id),
-                                    onTap: () {
-                                      if (_selectedIds.isNotEmpty) {
-                                        _toggleSelection(node.id);
-                                        return;
-                                      }
-                                      ctrl.openFolder(node.id);
-                                    },
-                                  ),
-                                CarnetTrackLeaf(:final track) =>
-                                  TrackSummaryCard(
-                                    key: ValueKey<String>(track.id),
-                                    track: track,
-                                    borderRadius: itemRadius,
-                                    isSelected:
-                                        _selectedIds.contains(track.id),
-                                    onLongPress: () =>
-                                        _toggleSelection(track.id),
-                                    onTap: () {
-                                      if (_selectedIds.isNotEmpty) {
-                                        _toggleSelection(track.id);
-                                        return;
-                                      }
-                                      TrackDetailPage.push(
-                                        context,
-                                        track: track,
-                                        mapController: scope.mapController,
-                                        onOpenOnMap: () {
-                                          scope.mapController
-                                              .focusOnTrack(track);
-                                          scope.navigationController
-                                              .selectTab(AppTab.map);
-                                        },
-                                        onDelete: () => _deleteTrack(track),
-                                      );
-                                    },
-                                  ),
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    if (visibleNodes.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(36, 0, 36, 110),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: <Widget>[
-                                Text(
-                                  'Aucune activité',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primaryText(isDark),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                const Text(
-                                  'Démarre une activité ou importe manuellement un GPX.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.4,
-                                    color: AppColors.neutralGray,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+      child: ScrollNavFadeWrapper(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            0,
+            viewPadding.top + 18,
+            0,
+            viewPadding.bottom + 110,
+          ),
+          children: <Widget>[
+            // Titre standard de page
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.screenMargin,
+              ),
+              child: Text(
+                'Bibliothèque',
+                style: TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                  color: primaryText,
                 ),
               ),
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: TracksSelectionBar(
-                        visible: _selectedIds.isNotEmpty,
-                        showFolderAction: !_selectedNodes(ctrl)
-                            .any((n) => n is CarnetFolderComposite),
-                        onShowOnMap: _showSelectedOnMap,
-                        onHideFromMap: _hideSelectedFromMap,
-                        onAddToFolder: _addSelectedToFolder,
-                        onDelete: _deleteSelected,
-                        onClose: _clearSelection,
+            ),
+            const SizedBox(height: 22),
+            // Contenus épinglés en scroll horizontal
+            ListenableBuilder(
+              listenable: scope.offlineController,
+              builder: (context, _) {
+                final regions = scope.offlineController.regions;
+                if (regions.isNotEmpty) {
+                  return CarnetOfflineZonesStrip(
+                    regions: regions,
+                    onOpenRegion: (region) {
+                      scope.navigationController.enterOfflineRegion(region);
+                    },
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimensions.screenMargin,
+                      ),
+                      child: Text(
+                        'Contenus épinglés',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: mutedText,
+                        ),
                       ),
                     ),
-            ],
-          ),
-          );
-        },
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimensions.screenMargin,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.push_pin_outlined,
+                              size: 18,
+                              color: mutedText,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Aucun contenu épinglé. Télécharge une zone hors-ligne avec « + ».',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: mutedText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 26),
+            // Gros bouton « Voir tout le contenu »
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimensions.screenMargin,
+              ),
+              child: ListenableBuilder(
+                listenable: scope.trackController,
+                builder: (context, _) {
+                  final tracksCount = scope.trackController.tracks.length;
+                  final foldersCount = scope.trackController.folders.length;
+                  final summary = foldersCount > 0
+                      ? '$tracksCount élément(s) · $foldersCount dossier(s)'
+                      : '$tracksCount élément(s)';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      CimePillButton(
+                        variant: CimeButtonVariant.primary,
+                        height: 54,
+                        onPressed: () {
+                          CimeHaptics.selection();
+                          LibraryAllContentPage.push(context);
+                        },
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(Icons.folder_open_rounded, size: 20),
+                            SizedBox(width: 10),
+                            Text('Voir tout le contenu'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        summary,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: mutedText,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
