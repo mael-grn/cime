@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:cime/core/config/meteo_france_config.dart';
 import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/models/bera_bulletin.dart';
@@ -251,8 +252,10 @@ final class SnowController extends ChangeNotifier {
     }
   }
 
-  /// Estime l'enneigement et la qualité sur un point précis (appui long sur la carte).
-  /// Affiche immédiatement la bulle en état de chargement pendant la récupération.
+  /// Estime rapidement la hauteur de neige sur un point précis (appui long sur la carte)
+  /// à partir de la table du secteur (comme le gradient), sans lancer l'analyse V4 complète
+  /// ni les appels Nivôse / BERA / horizon. L'analyse V4 complète se lance à l'ouverture
+  /// de `SnowAnalysisPage`.
   Future<void> inspectPoint({
     required double lat,
     required double lng,
@@ -287,42 +290,42 @@ final class SnowController extends ChangeNotifier {
       return;
     }
 
-    try {
-      final report = await _computePointReport(
-        lat: lat,
-        lng: lng,
-        elevationM: terrain.elevationM,
-        slopeDeg: terrain.slopeDeg,
-        aspectDeg: terrain.aspectDeg,
-      );
+    final sector = OpenMeteoConfig.sectorFor(lat, lng);
+    var table = _sectorTables[sector.key] ??
+        (_currentTable?.sectorKey == sector.key ? _currentTable : null);
+    if (table == null) {
+      await ensureSectorLoaded(lat: lat, lng: lng);
       if (reqId != _inspectRequestSeq) return;
-
-      _pendingInspectLocation = null;
-      _inspectedReport = report;
-      _inspectedPoint = SnowPointEstimate(
-        lat: lat,
-        lng: lng,
-        elevationM: terrain.elevationM,
-        slopeDeg: terrain.slopeDeg,
-        aspectDeg: terrain.aspectDeg,
-        profile: report.finalProfile,
-        bera: report.bera,
-      );
-      notifyListeners();
-    } catch (e, st) {
-      debugPrint('SnowController.inspectPoint V4 error: $e\n$st');
-      if (reqId == _inspectRequestSeq) {
-        _pendingInspectLocation = null;
-        notifyListeners();
-      }
+      table = _sectorTables[sector.key] ?? _currentTable;
     }
+
+    final profile = table != null
+        ? table.lookup(
+            elevationM: terrain.elevationM,
+            slopeDeg: terrain.slopeDeg,
+            aspectDeg: terrain.aspectDeg,
+          )
+        : SnowProfile.bare;
+
+    _pendingInspectLocation = null;
+    _inspectedPoint = SnowPointEstimate(
+      lat: lat,
+      lng: lng,
+      elevationM: terrain.elevationM,
+      slopeDeg: terrain.slopeDeg,
+      aspectDeg: terrain.aspectDeg,
+      profile: profile,
+      bera: _currentBera,
+    );
+    notifyListeners();
   }
 
   /// Retourne le rapport V4 exact (réutilise le cache mémoire par point pour
   /// éviter tout recalcul à la réouverture d'une page ou d'un tracé).
   Future<SnowAnalysisReport> analyzePointDetailed(
-    SnowPointEstimate estimate,
-  ) async {
+    SnowPointEstimate estimate, {
+    ValueChanged<String>? onStatus,
+  }) async {
     final key = _pointCacheKey(estimate.lat, estimate.lng);
     final entry = _pointReportCache[key];
     if (entry != null &&
@@ -344,6 +347,7 @@ final class SnowController extends ChangeNotifier {
       elevationM: estimate.elevationM,
       slopeDeg: estimate.slopeDeg,
       aspectDeg: estimate.aspectDeg,
+      onStatus: onStatus,
     );
     _putReportCache(key, report);
     return report;
@@ -355,6 +359,7 @@ final class SnowController extends ChangeNotifier {
     required double lat,
     required double lng,
     int zoom = 13,
+    ValueChanged<String>? onStatus,
   }) async {
     final key = _pointCacheKey(lat, lng);
     final entry = _pointEstimateCache[key];
@@ -365,12 +370,14 @@ final class SnowController extends ChangeNotifier {
     final existing = _inspectedPoint;
     if (existing != null &&
         (existing.lat - lat).abs() < 1e-6 &&
-        (existing.lng - lng).abs() < 1e-6) {
+        (existing.lng - lng).abs() < 1e-6 &&
+        existing.bera != null) {
       _putEstimateCache(key, existing);
       return existing;
     }
 
     try {
+      onStatus?.call('Lecture du relief local (MNT)…');
       final terrain = await _demService.samplePoint(
         lat: lat,
         lng: lng,
@@ -384,6 +391,7 @@ final class SnowController extends ChangeNotifier {
         elevationM: terrain.elevationM,
         slopeDeg: terrain.slopeDeg,
         aspectDeg: terrain.aspectDeg,
+        onStatus: onStatus,
       );
       _inspectedReport = report;
       _putReportCache(key, report);
@@ -424,14 +432,57 @@ final class SnowController extends ChangeNotifier {
     required double elevationM,
     required double slopeDeg,
     required double aspectDeg,
+    ValueChanged<String>? onStatus,
   }) async {
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
+    final pending = <String>[
+      'Météo saisonnière (Open-Meteo)…',
+      'Profil d\'ancrage (Open-Meteo)…',
+      if (MeteoFranceConfig.hasDpobsKey) 'Balises Nivôse (Météo-France)…',
+      if (MeteoFranceConfig.hasDpbraKey) 'Bulletin BERA (Météo-France)…',
+      'Calcul du masque d\'horizon…',
+    ];
+
+    void emitPending() {
+      if (onStatus == null || pending.isEmpty) return;
+      onStatus(pending.first);
+    }
+
+    Future<T> tracked<T>(String label, Future<T> future) {
+      return future.whenComplete(() {
+        pending.remove(label);
+        emitPending();
+      });
+    }
+
+    emitPending();
     final results = await Future.wait<Object?>(<Future<Object?>>[
-      _weatherService.fetchSeasonHours(lat: sector.lat, lng: sector.lng),
-      _weatherService.fetchSnowAnchors(lat: sector.lat, lng: sector.lng),
-      _meteoFranceService.fetchNivoseAnchors(lat: lat, lng: lng),
-      _meteoFranceService.fetchBera(lat: lat, lng: lng),
-      _demService.sampleHorizonProfile(lat: lat, lng: lng),
+      tracked(
+        'Météo saisonnière (Open-Meteo)…',
+        _weatherService.fetchSeasonHours(lat: sector.lat, lng: sector.lng),
+      ),
+      tracked(
+        'Profil d\'ancrage (Open-Meteo)…',
+        _weatherService.fetchSnowAnchors(lat: sector.lat, lng: sector.lng),
+      ),
+      if (MeteoFranceConfig.hasDpobsKey)
+        tracked(
+          'Balises Nivôse (Météo-France)…',
+          _meteoFranceService.fetchNivoseAnchors(lat: lat, lng: lng),
+        )
+      else
+        _meteoFranceService.fetchNivoseAnchors(lat: lat, lng: lng),
+      if (MeteoFranceConfig.hasDpbraKey)
+        tracked(
+          'Bulletin BERA (Météo-France)…',
+          _meteoFranceService.fetchBera(lat: lat, lng: lng),
+        )
+      else
+        _meteoFranceService.fetchBera(lat: lat, lng: lng),
+      tracked(
+        'Calcul du masque d\'horizon…',
+        _demService.sampleHorizonProfile(lat: lat, lng: lng),
+      ),
     ]);
     final hours = results[0] as List<WeatherHour>;
     final nwpAnchors = results[1] as List<SnowAnchorPoint>;
@@ -441,6 +492,7 @@ final class SnowController extends ChangeNotifier {
 
     final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
 
+    onStatus?.call('Simulation du manteau neigeux…');
     return compute(
       SnowAlgorithm.analyzePoint,
       SnowPointAnalysisInput(

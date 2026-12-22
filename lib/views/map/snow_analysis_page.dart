@@ -60,6 +60,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
   int _selectedBand = 0;
   SnowAnalysisReport? _report;
   String? _error;
+  String _statusMessage = 'Préparation de l\'analyse…';
   bool _started = false;
 
   List<SnowTimelineEvent> _events = const <SnowTimelineEvent>[];
@@ -85,14 +86,24 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
     super.dispose();
   }
 
+  void _updateStatus(String message) {
+    if (!mounted || _statusMessage == message) return;
+    setState(() => _statusMessage = message);
+  }
+
   Future<void> _loadAnalysis() async {
     final snowController = AppScope.of(context).snowController;
     try {
       final samples = widget.routeSamples;
       if (samples != null && samples.isNotEmpty) {
+        _updateStatus('Analyse des 3 altitudes du tracé…');
         final estimates = await Future.wait<SnowPointEstimate?>(
           samples.map(
-            (s) => snowController.estimatePoint(lat: s.lat, lng: s.lng),
+            (s) => snowController.estimatePoint(
+              lat: s.lat,
+              lng: s.lng,
+              onStatus: _updateStatus,
+            ),
           ),
         );
         final validEstimates = estimates.whereType<SnowPointEstimate>().toList();
@@ -100,7 +111,12 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
           throw StateError('No valid route estimates');
         }
         final reports = await Future.wait<SnowAnalysisReport>(
-          validEstimates.map(snowController.analyzePointDetailed),
+          validEstimates.map(
+            (e) => snowController.analyzePointDetailed(
+              e,
+              onStatus: _updateStatus,
+            ),
+          ),
         );
         reports.sort((a, b) => a.elevationM.compareTo(b.elevationM));
         if (!mounted) return;
@@ -111,7 +127,10 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
 
       final est = widget.estimate;
       if (est == null) throw StateError('Missing estimate');
-      final report = await snowController.analyzePointDetailed(est);
+      final report = await snowController.analyzePointDetailed(
+        est,
+        onStatus: _updateStatus,
+      );
       if (!mounted) return;
       _applyReport(report);
     } catch (_) {
@@ -289,7 +308,41 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
         title: 'Analyse neige',
         pinnedTitle: true,
         body: Center(
-          child: CimeLoader(size: 36, color: primaryText),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                CimeLoader(size: 36, color: primaryText),
+                const SizedBox(height: 18),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final offset = Tween<Offset>(
+                      begin: const Offset(0, 0.28),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: offset, child: child),
+                    );
+                  },
+                  child: Text(
+                    _statusMessage,
+                    key: ValueKey<String>(_statusMessage),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: secondaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
