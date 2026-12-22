@@ -669,18 +669,32 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
               ),
                     Align(
                       alignment: Alignment.bottomCenter,
-                      child: TracksSelectionBar(
-                        visible: _selectedIds.isNotEmpty,
-                        showFolderAction: !_selectedNodes(ctrl)
-                            .any((n) => n is CarnetFolderComposite),
-                        onShowOnMap: _showSelectedOnMap,
-                        onHideFromMap: _hideSelectedFromMap,
-                        onAddToFolder: _addSelectedToFolder,
-                        onDelete: _deleteSelected,
-                        onTogglePin: _togglePinSelected,
-                        isPinned: _selectedIds.isNotEmpty &&
-                            _selectedIds.every(ctrl.isPinned),
-                        onClose: _clearSelection,
+                      child: Builder(
+                        builder: (context) {
+                          final selectedNodes = _selectedNodes(ctrl);
+                          final selectedTracks = selectedNodes
+                              .expand((n) => n.allTracks)
+                              .toList(growable: false);
+                          final allVisible = selectedTracks.isNotEmpty &&
+                              selectedTracks.every(
+                                (t) => mapController.isTrackVisible(t.id),
+                              );
+                          return TracksSelectionBar(
+                            visible: _selectedIds.isNotEmpty,
+                            allVisible: allVisible,
+                            showFolderAction: !selectedNodes
+                                .any((n) => n is CarnetFolderComposite),
+                            onToggleVisibility: allVisible
+                                ? _hideSelectedFromMap
+                                : _showSelectedOnMap,
+                            onAddToFolder: _addSelectedToFolder,
+                            onDelete: _deleteSelected,
+                            onTogglePin: _togglePinSelected,
+                            isPinned: _selectedIds.isNotEmpty &&
+                                _selectedIds.every(ctrl.isPinned),
+                            onClose: _clearSelection,
+                          );
+                        },
                       ),
                     ),
             ],
