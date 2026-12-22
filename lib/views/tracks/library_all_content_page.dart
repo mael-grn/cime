@@ -155,8 +155,20 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
     final scope = AppScope.of(context);
     final ctrl = scope.trackController;
     final ids = _selectedIds.toList(growable: false);
+    if (ids.isEmpty) return;
+
+    final allPinned = ids.every(ctrl.isPinned);
+    if (allPinned) {
+      for (final id in ids) {
+        ctrl.unpin(id);
+      }
+      return;
+    }
+
+    // Mix ou aucun épinglé : épingle tous les éléments non encore épinglés (max 4).
     var hitLimit = false;
     for (final id in ids) {
+      if (ctrl.isPinned(id)) continue;
       if (!ctrl.togglePin(id)) {
         hitLimit = true;
         break;
@@ -676,19 +688,26 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
                               selectedTracks.every(
                                 (t) => mapController.isTrackVisible(t.id),
                               );
+                          final allPinned = _selectedIds.isNotEmpty &&
+                              _selectedIds.every(ctrl.isPinned);
+                          final hasFolderOrPinned = selectedNodes.any(
+                            (n) =>
+                                n is CarnetFolderComposite ||
+                                ctrl.isPinned(n.id),
+                          );
                           return TracksSelectionBar(
                             visible: _selectedIds.isNotEmpty,
                             allVisible: allVisible,
-                            showFolderAction: !selectedNodes
-                                .any((n) => n is CarnetFolderComposite),
+                            showFolderAction: !hasFolderOrPinned,
                             onToggleVisibility: allVisible
                                 ? _hideSelectedFromMap
                                 : _showSelectedOnMap,
                             onAddToFolder: _addSelectedToFolder,
                             onDelete: _deleteSelected,
-                            onTogglePin: _togglePinSelected,
-                            isPinned: _selectedIds.isNotEmpty &&
-                                _selectedIds.every(ctrl.isPinned),
+                            onTogglePin: currentFolderId == null
+                                ? _togglePinSelected
+                                : null,
+                            isPinned: allPinned,
                             onClose: _clearSelection,
                           );
                         },
