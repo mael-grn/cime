@@ -125,8 +125,7 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
             interactionOptions: const InteractionOptions(
               flags: InteractiveFlag.drag |
                   InteractiveFlag.pinchZoom |
-                  InteractiveFlag.pinchMove |
-                  InteractiveFlag.doubleTapZoom,
+                  InteractiveFlag.pinchMove,
             ),
             onTap: (_, latLng) {
               if (!widget.enabled) return;
