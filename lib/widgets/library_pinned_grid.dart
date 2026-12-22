@@ -316,13 +316,9 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
   Widget build(BuildContext context) {
     final isFolder = widget.node is CarnetFolderComposite;
     final primaryText = AppColors.primaryText(widget.isDark);
-    final mutedText = AppColors.secondaryText(widget.isDark);
     final folderBg = widget.isDark
         ? AppColors.pureWhite.withAlpha(0x14)
         : AppColors.pureWhite;
-    final folderIconBg = widget.isDark
-        ? AppColors.pureWhite.withAlpha(0x18)
-        : AppColors.inkBlack.withAlpha(0x08);
     final folderBorder = widget.isDark
         ? AppColors.pureWhite.withAlpha(0x18)
         : AppColors.inkBlack.withAlpha(0x0D);
@@ -367,26 +363,6 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.2,
                           color: primaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: folderIconBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          typeTag,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: mutedText,
-                          ),
                         ),
                       ),
                     ],
