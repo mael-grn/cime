@@ -7,7 +7,7 @@ import 'package:cime/models/carnet_node.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
-import 'package:cime/widgets/track_map_preview.dart';
+import 'package:cime/widgets/static_track_thumbnail.dart';
 
 /// Grille 2×2 d'éléments épinglés (max 4, sans titre, masquée si vide) :
 /// tuiles rondes avec aperçu carte isolé dans un `RepaintBoundary`, nom + tag
@@ -241,19 +241,12 @@ final class _PinnedCircleTile extends StatelessWidget {
                 ),
               );
             },
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: previewTrack != null
-                    ? TrackMapPreview(
-                        key: ValueKey<String>('pinned_map_${previewTrack.id}'),
-                        track: previewTrack,
-                        compact: true,
-                        clipCompact: false,
-                        aspectRatio: null,
-                      )
-                    : ColoredBox(color: fallbackBg),
-              ),
-            ),
+            child: previewTrack != null
+                ? StaticTrackThumbnail(
+                    key: ValueKey<String>('pinned_thumb_${previewTrack.id}'),
+                    track: previewTrack,
+                  )
+                : ColoredBox(color: fallbackBg),
           ),
         ),
       ),

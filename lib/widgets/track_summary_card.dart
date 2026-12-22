@@ -6,7 +6,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/cime_section_card.dart';
 import 'package:cime/widgets/cime_selectable_card.dart';
-import 'package:cime/widgets/track_map_preview.dart';
+import 'package:cime/widgets/static_track_thumbnail.dart';
 
 /// Tuile de l'onglet Traces avec hauteur fixe :
 /// - Aperçu cartographique Plan IGN + tracé prenant 1/3 de la largeur à gauche
@@ -57,12 +57,9 @@ final class TrackSummaryCard extends StatelessWidget {
                   aspectRatio: 1.0,
                   child: _SelectableTrackPreview(
                     isSelected: isSelected,
-                    child: TrackMapPreview(
+                    child: StaticTrackThumbnail(
+                      key: ValueKey<String>('card_thumb_${track.id}'),
                       track: track,
-                      borderRadius: 14,
-                      aspectRatio: null,
-                      compact: true,
-                      clipCompact: false,
                     ),
                   ),
                 ),
