@@ -44,7 +44,7 @@ final class TrackThumbnailService {
   Future<File> _fileFor(String trackId) async {
     final dir = await _thumbDir();
     final safeId = trackId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    return File(p.join(dir.path, '$safeId.png'));
+    return File(p.join(dir.path, '${safeId}_v2.png'));
   }
 
   /// Retourne la miniature depuis la RAM, puis le disque, sinon la génère une fois.
@@ -128,75 +128,90 @@ final class TrackThumbnailService {
 
     final centerLat = (minLat + maxLat) * 0.5;
     final centerLng = (minLng + maxLng) * 0.5;
-    final spanDeg = math.max(maxLat - minLat, maxLng - minLng);
 
-    final int zoom;
-    if (pts.length <= 1 || spanDeg < 0.012) {
-      zoom = 13;
-    } else if (spanDeg < 0.03) {
-      zoom = 12;
-    } else if (spanDeg < 0.08) {
-      zoom = 11;
-    } else {
-      zoom = 10;
-    }
-
-    final centerWorld = _latLngToWorldTile(centerLat, centerLng, zoom);
-    final tileX = centerWorld.$1.floor();
-    final tileY = centerWorld.$2.floor();
-
-    // Charge la tuile Plan IGN (RAM -> SQLite -> réseau uniquement si absente).
-    Uint8List? tileBytes =
-        cacheService.getMemoryTile(LayerType.planIgn.id, zoom, tileX, tileY) ??
-            await cacheService.getTile(LayerType.planIgn.id, zoom, tileX, tileY);
-    if (tileBytes == null) {
-      try {
-        final url = IgnConfig.buildWmtsUrl(
-          layer: LayerType.planIgn.id,
-          format: LayerType.planIgn.format,
-          z: zoom,
-          x: tileX,
-          y: tileY,
-        );
-        tileBytes = await httpClient.fetchTileBytes(url);
-        cacheService.queueTileSave(
-          LayerType.planIgn.id,
-          zoom,
-          tileX,
-          tileY,
-          tileBytes,
-        );
-      } catch (_) {
-        return null;
+    // Choisit le zoom exact pour que le tracé occupe ~65 % du carré 256×256.
+    const size = 256.0;
+    int zoom = 14;
+    if (pts.length > 1) {
+      for (var z = 16; z >= 9; z--) {
+        final nw = _latLngToWorldTile(maxLat, minLng, z);
+        final se = _latLngToWorldTile(minLat, maxLng, z);
+        final pxW = (se.$1 - nw.$1).abs() * size;
+        final pxH = (se.$2 - nw.$2).abs() * size;
+        if (math.max(pxW, pxH) <= size * 0.68) {
+          zoom = z;
+          break;
+        }
+        zoom = z;
       }
     }
 
-    final codec = await ui.instantiateImageCodec(tileBytes);
-    final frame = await codec.getNextFrame();
-    final bgImage = frame.image;
+    final centerWorld = _latLngToWorldTile(centerLat, centerLng, zoom);
+    final minTileX = (centerWorld.$1 - 0.5).floor();
+    final maxTileX = (centerWorld.$1 + 0.5).floor();
+    final minTileY = (centerWorld.$2 - 0.5).floor();
+    final maxTileY = (centerWorld.$2 + 0.5).floor();
 
-    const size = 256.0;
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder, const ui.Rect.fromLTWH(0, 0, size, size));
 
-    // Dessine la tuile IGN sur le canvas 256×256.
-    canvas.drawImageRect(
-      bgImage,
-      ui.Rect.fromLTWH(
-        0,
-        0,
-        bgImage.width.toDouble(),
-        bgImage.height.toDouble(),
-      ),
-      const ui.Rect.fromLTWH(0, 0, size, size),
-      ui.Paint()..filterQuality = ui.FilterQuality.medium,
-    );
-    bgImage.dispose();
+    // Dessine les 1 à 4 tuiles couvrant le cadre exactement centré sur le tracé.
+    var drewAnyTile = false;
+    for (var ty = minTileY; ty <= maxTileY; ty++) {
+      for (var tx = minTileX; tx <= maxTileX; tx++) {
+        Uint8List? tileBytes =
+            cacheService.getMemoryTile(LayerType.planIgn.id, zoom, tx, ty) ??
+                await cacheService.getTile(LayerType.planIgn.id, zoom, tx, ty);
+        if (tileBytes == null) {
+          try {
+            final url = IgnConfig.buildWmtsUrl(
+              layer: LayerType.planIgn.id,
+              format: LayerType.planIgn.format,
+              z: zoom,
+              x: tx,
+              y: ty,
+            );
+            tileBytes = await httpClient.fetchTileBytes(url);
+            cacheService.queueTileSave(
+              LayerType.planIgn.id,
+              zoom,
+              tx,
+              ty,
+              tileBytes,
+            );
+          } catch (_) {
+            continue;
+          }
+        }
+        final codec = await ui.instantiateImageCodec(tileBytes);
+        final frame = await codec.getNextFrame();
+        final tileImg = frame.image;
+        final dstX = (size * 0.5) + (tx - centerWorld.$1) * size;
+        final dstY = (size * 0.5) + (ty - centerWorld.$2) * size;
+        canvas.drawImageRect(
+          tileImg,
+          ui.Rect.fromLTWH(
+            0,
+            0,
+            tileImg.width.toDouble(),
+            tileImg.height.toDouble(),
+          ),
+          ui.Rect.fromLTWH(dstX, dstY, size, size),
+          ui.Paint()..filterQuality = ui.FilterQuality.medium,
+        );
+        tileImg.dispose();
+        drewAnyTile = true;
+      }
+    }
+    if (!drewAnyTile) return null;
 
-    // Projette et dessine le tracé ou le point par-dessus.
+    // Projette chaque point exactement par rapport au centre du canvas (128, 128).
     ui.Offset toPixel(ElevationPoint pt) {
       final w = _latLngToWorldTile(pt.lat, pt.lng, zoom);
-      return ui.Offset((w.$1 - tileX) * size, (w.$2 - tileY) * size);
+      return ui.Offset(
+        (size * 0.5) + (w.$1 - centerWorld.$1) * size,
+        (size * 0.5) + (w.$2 - centerWorld.$2) * size,
+      );
     }
 
     if (pts.length == 1) {
