@@ -1174,6 +1174,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             key: const ValueKey<String>('snow_point_bubble'),
                             estimate: inspectedSnow,
                             loadingLocation: pendingSnowLoc,
+                            isDepthLoading: snowState.isInspectedDepthLoading,
                             mode: snowState.mode,
                             pointTitle: _inspectedSavedPoint?.name,
                             onOpenAnalysis: inspectedSnow != null

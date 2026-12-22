@@ -21,6 +21,7 @@ final class SnowPointBubble extends StatefulWidget {
     required this.loadingLocation,
     required this.mode,
     required this.onDismiss,
+    this.isDepthLoading = false,
     this.pointTitle,
     this.onOpenAnalysis,
     this.onOpenRiskEvaluation,
@@ -32,6 +33,7 @@ final class SnowPointBubble extends StatefulWidget {
   final ({double lat, double lng})? loadingLocation;
   final SnowOverlayMode mode;
   final VoidCallback onDismiss;
+  final bool isDepthLoading;
   final String? pointTitle;
   final VoidCallback? onOpenAnalysis;
   final VoidCallback? onOpenRiskEvaluation;
@@ -185,7 +187,6 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
 
     Color dotColor = AppColors.neutralGray;
     String depthText = '';
-    String qualityLabel = '';
     String elevationText = '';
     String slopeText = '';
     String aspectText = '';
@@ -193,19 +194,16 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
 
     if (estimate != null) {
       final profile = estimate.profile;
-      final hasSnow = profile.depthCm >= 5.0;
+      final hasSnow = !widget.isDepthLoading && profile.depthCm >= 5.0;
       depthText = hasSnow ? '~${profile.depthCm.round()} cm' : '< 5 cm';
 
-      if (!hasSnow) {
+      if (widget.isDepthLoading || !hasSnow) {
         dotColor = AppColors.neutralGray;
-      } else if (widget.mode == SnowOverlayMode.depth) {
+      } else {
         final c = SnowLookupTable.depthToRgba(profile.depthCm);
         dotColor = Color.fromARGB(255, c.$1, c.$2, c.$3);
-      } else {
-        dotColor = profile.quality.color;
       }
 
-      qualityLabel = profile.quality.label;
       elevationText = '${estimate.elevationM.round()} m';
       slopeText = '${estimate.slopeDeg.round()}°';
       aspectText = estimate.aspectCardinal;
@@ -252,10 +250,10 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
                         alignment: Alignment.bottomCenter,
                         child: _BubbleCard(
                           isLoading: isLoading,
+                          isDepthLoading: widget.isDepthLoading,
                           pointTitle: widget.pointTitle,
                           dotColor: dotColor,
                           depthText: depthText,
-                          qualityLabel: qualityLabel,
                           elevationText: elevationText,
                           slopeText: slopeText,
                           aspectText: aspectText,
@@ -283,10 +281,10 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
 final class _BubbleCard extends StatelessWidget {
   const _BubbleCard({
     required this.isLoading,
+    required this.isDepthLoading,
     required this.pointTitle,
     required this.dotColor,
     required this.depthText,
-    required this.qualityLabel,
     required this.elevationText,
     required this.slopeText,
     required this.aspectText,
@@ -305,10 +303,10 @@ final class _BubbleCard extends StatelessWidget {
   static const double _pointerHeight = 14.0;
 
   final bool isLoading;
+  final bool isDepthLoading;
   final String? pointTitle;
   final Color dotColor;
   final String depthText;
-  final String qualityLabel;
   final String elevationText;
   final String slopeText;
   final String aspectText;
@@ -429,27 +427,43 @@ final class _BubbleCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          depthText,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.5,
-                            height: 1.1,
-                            color: primaryText,
-                          ),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          layoutBuilder: (currentChild, previousChildren) {
+                            return Stack(
+                              alignment: Alignment.centerLeft,
+                              children: <Widget>[
+                                ...previousChildren,
+                                ?currentChild,
+                              ],
+                            );
+                          },
+                          child: isDepthLoading
+                              ? SizedBox(
+                                  key: const ValueKey<String>('depth_loading'),
+                                  height: 24,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: CimeLoader(
+                                      size: 18,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                )
+                              : Text(
+                                  depthText,
+                                  key: ValueKey<String>(depthText),
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.5,
+                                    height: 1.1,
+                                    color: primaryText,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  qualityLabel,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: primaryText,
                   ),
                 ),
                 const SizedBox(height: 12),

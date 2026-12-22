@@ -42,6 +42,7 @@ final class SnowController extends ChangeNotifier {
   SnowLookupTable? _currentTable;
   SnowPointEstimate? _inspectedPoint;
   SnowAnalysisReport? _inspectedReport;
+  bool _isInspectedDepthLoading = false;
   ({double lat, double lng})? _pendingInspectLocation;
   int _inspectRequestSeq = 0;
   String? _activeLoadSectorKey;
@@ -70,6 +71,7 @@ final class SnowController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   SnowLookupTable? get currentTable => _currentTable;
   SnowPointEstimate? get inspectedPoint => _inspectedPoint;
+  bool get isInspectedDepthLoading => _isInspectedDepthLoading;
   ({double lat, double lng})? get pendingInspectLocation =>
       _pendingInspectLocation;
   bool get isInspectingPoint => _pendingInspectLocation != null;
@@ -181,10 +183,15 @@ final class SnowController extends ChangeNotifier {
   }
 
   void clearInspectedPoint() {
-    if (_inspectedPoint == null && _pendingInspectLocation == null) return;
+    if (_inspectedPoint == null &&
+        _pendingInspectLocation == null &&
+        !_isInspectedDepthLoading) {
+      return;
+    }
     _inspectRequestSeq++;
     _inspectedPoint = null;
     _inspectedReport = null;
+    _isInspectedDepthLoading = false;
     _pendingInspectLocation = null;
     notifyListeners();
   }
@@ -264,6 +271,7 @@ final class SnowController extends ChangeNotifier {
     final reqId = ++_inspectRequestSeq;
     _inspectedPoint = null;
     _inspectedReport = null;
+    _isInspectedDepthLoading = false;
     _pendingInspectLocation = (lat: lat, lng: lng);
     notifyListeners();
 
@@ -291,30 +299,51 @@ final class SnowController extends ChangeNotifier {
     }
 
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
-    var table = _sectorTables[sector.key] ??
+    final cachedTable = _sectorTables[sector.key] ??
         (_currentTable?.sectorKey == sector.key ? _currentTable : null);
-    if (table == null) {
-      await ensureSectorLoaded(lat: lat, lng: lng);
-      if (reqId != _inspectRequestSeq) return;
-      table = _sectorTables[sector.key] ?? _currentTable;
-    }
 
-    final profile = table != null
-        ? table.lookup(
-            elevationM: terrain.elevationM,
-            slopeDeg: terrain.slopeDeg,
-            aspectDeg: terrain.aspectDeg,
-          )
-        : SnowProfile.bare;
-
+    // Affiche immédiatement la bulle avec ALT / PENTE / EXPO et la hauteur si la table
+    // du secteur est déjà en mémoire ; sinon un loader compact remplace juste le nombre.
     _pendingInspectLocation = null;
+    _isInspectedDepthLoading = cachedTable == null;
     _inspectedPoint = SnowPointEstimate(
       lat: lat,
       lng: lng,
       elevationM: terrain.elevationM,
       slopeDeg: terrain.slopeDeg,
       aspectDeg: terrain.aspectDeg,
-      profile: profile,
+      profile: cachedTable != null
+          ? cachedTable.lookup(
+              elevationM: terrain.elevationM,
+              slopeDeg: terrain.slopeDeg,
+              aspectDeg: terrain.aspectDeg,
+            )
+          : SnowProfile.bare,
+      bera: _currentBera,
+    );
+    notifyListeners();
+
+    if (cachedTable != null) return;
+
+    await ensureSectorLoaded(lat: lat, lng: lng);
+    if (reqId != _inspectRequestSeq) return;
+
+    final loadedTable = _sectorTables[sector.key] ??
+        (_currentTable?.sectorKey == sector.key ? _currentTable : null);
+    _isInspectedDepthLoading = false;
+    _inspectedPoint = SnowPointEstimate(
+      lat: lat,
+      lng: lng,
+      elevationM: terrain.elevationM,
+      slopeDeg: terrain.slopeDeg,
+      aspectDeg: terrain.aspectDeg,
+      profile: loadedTable != null
+          ? loadedTable.lookup(
+              elevationM: terrain.elevationM,
+              slopeDeg: terrain.slopeDeg,
+              aspectDeg: terrain.aspectDeg,
+            )
+          : SnowProfile.bare,
       bera: _currentBera,
     );
     notifyListeners();
