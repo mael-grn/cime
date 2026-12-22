@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/models/carnet_node.dart';
@@ -139,17 +138,16 @@ final class _PinnedCircleTile extends StatelessWidget {
           aspectRatio: 1.0,
           child: TweenAnimationBuilder<double>(
             tween: Tween<double>(end: isSelected ? 1.0 : 0.0),
-            duration: AppAnimations.expressiveDefaultDuration,
+            duration: const Duration(milliseconds: 360),
             curve: Curves.easeOutCubic,
             builder: (context, t, mapChild) {
               final clamped = t.clamp(0.0, 1.0);
-              final checkT = ((clamped - 0.15) / 0.85).clamp(0.0, 1.0);
+              final checkT = ((clamped - 0.18) / 0.82).clamp(0.0, 1.0);
 
-              return RepaintBoundary(
-                child: ClipPath(
-                  clipBehavior: Clip.antiAliasWithSaveLayer,
-                  clipper: _CircleToExpressiveClipper(morphT: clamped),
-                  child: Stack(
+              return ClipPath(
+                clipBehavior: Clip.antiAlias,
+                clipper: _CircleToExpressiveClipper(morphT: clamped),
+                child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
                       ?mapChild,
@@ -238,8 +236,7 @@ final class _PinnedCircleTile extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
-              );
+                );
             },
             child: previewTrack != null
                 ? StaticTrackThumbnail(
@@ -255,7 +252,8 @@ final class _PinnedCircleTile extends StatelessWidget {
 }
 
 /// Morphing fluide d'un cercle parfait (`morphT = 0`) vers la forme
-/// Material 3 Expressive à 12 lobes (`morphT = 1`).
+/// Material 3 Expressive à 12 lobes (`morphT = 1`), échantillonné finement
+/// pour un contour parfaitement lisse sans facettes ni angles.
 final class _CircleToExpressiveClipper extends CustomClipper<Path> {
   const _CircleToExpressiveClipper({required this.morphT});
 
@@ -266,14 +264,14 @@ final class _CircleToExpressiveClipper extends CustomClipper<Path> {
     final center = Offset(size.width * 0.5, size.height * 0.5);
     final baseR = size.shortestSide * 0.5;
     if (morphT <= 0.002) {
-      return Path()
-        ..addOval(Rect.fromCircle(center: center, radius: baseR));
+      return Path()..addOval(Rect.fromCircle(center: center, radius: baseR));
     }
-    const int samples = 96;
+    const int samples = 240;
     final path = Path();
     for (int i = 0; i <= samples; i++) {
-      final theta = (i / samples) * math.pi * 2;
-      final rTo = 0.91 + 0.085 * math.cos(12.0 * theta);
+      final theta = (i / samples) * math.pi * 2.0;
+      // 12 lobes doux (amplitude 0.068 pour des vagues rondes, sans pointes)
+      final rTo = 0.922 + 0.068 * math.cos(12.0 * theta);
       final r = baseR * (1.0 + (rTo - 1.0) * morphT);
       final x = center.dx + r * math.cos(theta);
       final y = center.dy + r * math.sin(theta);
