@@ -13,6 +13,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/carnet_folder_card.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/library_animated_column.dart';
 import 'package:cime/widgets/library_pinned_grid.dart';
 import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
 import 'package:cime/widgets/track_summary_card.dart';
@@ -548,81 +549,87 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
                                 ),
                               ),
                             ),
-                            SliverPadding(
-                              padding: EdgeInsets.only(bottom: bottomPadding),
-                              sliver: SliverList.builder(
-                        itemCount: visibleNodes.length,
-                        itemBuilder: (context, index) {
-                          final node = visibleNodes[index];
-                          final count = visibleNodes.length;
-                          final topR = Radius.circular(index == 0 ? 24.0 : 6.0);
-                          final bottomR = Radius.circular(
-                            index == count - 1 ? 24.0 : 6.0,
-                          );
-                          final itemRadius = BorderRadius.only(
-                            topLeft: topR,
-                            topRight: topR,
-                            bottomLeft: bottomR,
-                            bottomRight: bottomR,
-                          );
-                          return RepaintBoundary(
-                            child: Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                AppDimensions.screenMargin,
-                                0,
-                                AppDimensions.screenMargin,
-                                index < count - 1 ? 3.5 : 0,
-                              ),
-                              child: switch (node) {
-                                CarnetFolderComposite() => CarnetFolderCard(
-                                    key: ValueKey<String>(node.id),
-                                    folder: node,
-                                    borderRadius: itemRadius,
-                                    isSelected: _selectedIds.contains(node.id),
-                                    onLongPress: () =>
-                                        _toggleSelection(node.id),
-                                    onTap: () {
-                                      if (_selectedIds.isNotEmpty) {
-                                        _toggleSelection(node.id);
-                                        return;
-                                      }
-                                      ctrl.openFolder(node.id);
-                                    },
-                                  ),
-                                CarnetTrackLeaf(:final track) =>
-                                  TrackSummaryCard(
-                                    key: ValueKey<String>(track.id),
-                                    track: track,
-                                    borderRadius: itemRadius,
-                                    isSelected:
-                                        _selectedIds.contains(track.id),
-                                    onLongPress: () =>
-                                        _toggleSelection(track.id),
-                                    onTap: () {
-                                      if (_selectedIds.isNotEmpty) {
-                                        _toggleSelection(track.id);
-                                        return;
-                                      }
-                                      TrackDetailPage.push(
-                                        context,
-                                        track: track,
-                                        mapController: scope.mapController,
-                                        onOpenOnMap: () {
-                                          scope.mapController
-                                              .focusOnTrack(track);
-                                          scope.navigationController
-                                              .selectTab(AppTab.map);
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: bottomPadding),
+                                child: LibraryAnimatedColumn<CarnetNode>(
+                                  items: visibleNodes,
+                                  idOf: (n) => n.id,
+                                  itemBuilder: (context, node, index, count) {
+                                    final topR =
+                                        Radius.circular(index == 0 ? 24.0 : 6.0);
+                                    final bottomR = Radius.circular(
+                                      index == count - 1 ? 24.0 : 6.0,
+                                    );
+                                    final itemRadius = BorderRadius.only(
+                                      topLeft: topR,
+                                      topRight: topR,
+                                      bottomLeft: bottomR,
+                                      bottomRight: bottomR,
+                                    );
+                                    return RepaintBoundary(
+                                      child: Padding(
+                                        padding: EdgeInsets.fromLTRB(
+                                          AppDimensions.screenMargin,
+                                          0,
+                                          AppDimensions.screenMargin,
+                                          index < count - 1 ? 3.5 : 0,
+                                        ),
+                                        child: switch (node) {
+                                          CarnetFolderComposite() =>
+                                            CarnetFolderCard(
+                                              key: ValueKey<String>(node.id),
+                                              folder: node,
+                                              borderRadius: itemRadius,
+                                              isSelected: _selectedIds
+                                                  .contains(node.id),
+                                              onLongPress: () =>
+                                                  _toggleSelection(node.id),
+                                              onTap: () {
+                                                if (_selectedIds.isNotEmpty) {
+                                                  _toggleSelection(node.id);
+                                                  return;
+                                                }
+                                                ctrl.openFolder(node.id);
+                                              },
+                                            ),
+                                          CarnetTrackLeaf(:final track) =>
+                                            TrackSummaryCard(
+                                              key: ValueKey<String>(track.id),
+                                              track: track,
+                                              borderRadius: itemRadius,
+                                              isSelected: _selectedIds
+                                                  .contains(track.id),
+                                              onLongPress: () =>
+                                                  _toggleSelection(track.id),
+                                              onTap: () {
+                                                if (_selectedIds.isNotEmpty) {
+                                                  _toggleSelection(track.id);
+                                                  return;
+                                                }
+                                                TrackDetailPage.push(
+                                                  context,
+                                                  track: track,
+                                                  mapController:
+                                                      scope.mapController,
+                                                  onOpenOnMap: () {
+                                                    scope.mapController
+                                                        .focusOnTrack(track);
+                                                    scope.navigationController
+                                                        .selectTab(AppTab.map);
+                                                  },
+                                                  onDelete: () =>
+                                                      _deleteTrack(track),
+                                                );
+                                              },
+                                            ),
                                         },
-                                        onDelete: () => _deleteTrack(track),
-                                      );
-                                    },
-                                  ),
-                              },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
                     if (visibleNodes.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,
