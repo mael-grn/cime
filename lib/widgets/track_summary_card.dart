@@ -260,11 +260,12 @@ final class _SelectableTrackPreview extends StatelessWidget {
         final checkT = ((clamped - 0.15) / 0.85).clamp(0.0, 1.0);
 
         return ClipPath(
+          clipBehavior: Clip.antiAliasWithSaveLayer,
           clipper: _SelectedShapeClipper(morphT: clamped),
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (mapChild != null) mapChild,
+              ?mapChild,
               if (clamped > 0.005)
                 ColoredBox(
                   color: _selectedGreen.withAlpha((clamped * 255).round()),

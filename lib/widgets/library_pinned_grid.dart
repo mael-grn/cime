@@ -147,99 +147,95 @@ final class _PinnedCircleTile extends StatelessWidget {
 
               return RepaintBoundary(
                 child: ClipPath(
-                  clipBehavior: Clip.antiAlias,
+                  clipBehavior: Clip.antiAliasWithSaveLayer,
                   clipper: _CircleToExpressiveClipper(morphT: clamped),
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
                       ?mapChild,
                       // Dégradé bas + nom et tag (s'estompent lors de la sélection)
-                      if (clamped < 0.99)
-                        Opacity(
-                          opacity: (1.0 - clamped).clamp(0.0, 1.0),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: <Widget>[
-                              const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    stops: <double>[0.42, 1.0],
-                                    colors: <Color>[
-                                      Colors.transparent,
-                                      Color(0xBD000000),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              Positioned(
-                                left: 16,
-                                right: 16,
-                                bottom: 14,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    Text(
-                                      title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.2,
-                                        color: AppColors.pureWhite,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            AppColors.pureWhite.withAlpha(0x2E),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        typeTag,
-                                        maxLines: 1,
-                                        style: const TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.pureWhite,
-                                        ),
-                                      ),
-                                    ),
+                      Opacity(
+                        opacity: (1.0 - clamped).clamp(0.0, 1.0),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: <double>[0.42, 1.0],
+                                  colors: <Color>[
+                                    Colors.transparent,
+                                    Color(0xBD000000),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      // Voile vert + check Material 3 Expressive
-                      if (clamped > 0.005)
-                        ColoredBox(
-                          color: _selectedGreen
-                              .withAlpha((clamped * 255).round()),
-                        ),
-                      if (checkT > 0.005)
-                        Center(
-                          child: Opacity(
-                            opacity: checkT,
-                            child: Transform.scale(
-                              scale: 0.55 + 0.45 * checkT,
-                              child: const Icon(
-                                Icons.check_rounded,
-                                size: 42,
-                                color: AppColors.pureWhite,
+                            ),
+                            Positioned(
+                              left: 16,
+                              right: 16,
+                              bottom: 14,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                      color: AppColors.pureWhite,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          AppColors.pureWhite.withAlpha(0x2E),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      typeTag,
+                                      maxLines: 1,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.pureWhite,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Voile vert + check Material 3 Expressive
+                      ColoredBox(
+                        color: _selectedGreen
+                            .withAlpha((clamped * 255).round()),
+                      ),
+                      Center(
+                        child: Opacity(
+                          opacity: checkT,
+                          child: Transform.scale(
+                            scale: 0.55 + 0.45 * checkT,
+                            child: const Icon(
+                              Icons.check_rounded,
+                              size: 42,
+                              color: AppColors.pureWhite,
                             ),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -249,6 +245,7 @@ final class _PinnedCircleTile extends StatelessWidget {
               child: RepaintBoundary(
                 child: previewTrack != null
                     ? TrackMapPreview(
+                        key: ValueKey<String>('pinned_map_${previewTrack.id}'),
                         track: previewTrack,
                         compact: true,
                         clipCompact: false,

@@ -220,7 +220,8 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
     final clipped = widget.compact
         ? (widget.clipCompact
             ? ClipPath(
-                clipper: _M3ExpressiveMapClipper(),
+                clipBehavior: Clip.antiAliasWithSaveLayer,
+                clipper: const _M3ExpressiveMapClipper(),
                 child: inner,
               )
             : inner)
