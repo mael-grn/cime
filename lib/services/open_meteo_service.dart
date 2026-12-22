@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -142,17 +143,39 @@ final class OpenMeteoService {
   }
 
   Future<List<WeatherHour>> _getAndParse(Uri uri) async {
-    final response = await _client
-        .get(uri, headers: const <String, String>{'User-Agent': IgnConfig.userAgent})
-        .timeout(OpenMeteoConfig.requestTimeout);
+    const maxAttempts = 2;
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        final response = await _client
+            .get(
+              uri,
+              headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
+            )
+            .timeout(OpenMeteoConfig.requestTimeout);
 
-    if (response.statusCode != 200) {
-      throw WeatherFetchException(
-        'Open-Meteo HTTP ${response.statusCode}',
-      );
+        if (response.statusCode == 200) {
+          return parseOpenMeteoJson(response.body);
+        }
+        final isTransient = response.statusCode == 429 ||
+            response.statusCode == 502 ||
+            response.statusCode == 503 ||
+            response.statusCode == 504;
+        if (isTransient && attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        throw WeatherFetchException(
+          'Open-Meteo HTTP ${response.statusCode}',
+        );
+      } on TimeoutException {
+        if (attempt < maxAttempts) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        rethrow;
+      }
     }
-
-    return parseOpenMeteoJson(response.body);
+    throw const WeatherFetchException('Échec de récupération météo Open-Meteo');
   }
 
   /// Récupère en un seul appel batch le profil vertical `snow_depth(z)` sur une grille 3×3

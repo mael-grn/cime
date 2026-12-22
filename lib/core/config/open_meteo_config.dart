@@ -20,7 +20,7 @@ abstract final class OpenMeteoConfig {
       'wind_direction_10m,'
       'cloud_cover';
 
-  static const Duration requestTimeout = Duration(seconds: 15);
+  static const Duration requestTimeout = Duration(seconds: 25);
   static const Duration cacheFreshness = Duration(hours: 3);
   static const Duration anchorsFreshness = Duration(hours: 2);
 
