@@ -36,9 +36,6 @@ final class TrackSummaryCard extends StatelessWidget {
     final secondaryText = AppColors.secondaryText(isDark);
 
     final title = track.massif.isNotEmpty ? track.massif : track.name;
-    final formattedDuration = track.duration != null
-        ? GeoUtils.formatDuration(track.duration ?? Duration.zero)
-        : null;
 
     return CimeSelectableCard(
       isSelected: isSelected,
@@ -72,48 +69,38 @@ final class TrackSummaryCard extends StatelessWidget {
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: <Widget>[
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: -0.25,
-                                      color: primaryText,
-                                    ),
-                                  ),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.25,
+                                  color: primaryText,
                                 ),
-                                const SizedBox(width: 6),
-                                TrackTypeTag(track: track),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              GeoUtils.formatDateShort(track.createdAt),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w400,
-                                color: secondaryText,
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            TrackTypeTag(track: track),
                           ],
                         ),
-                        _SummaryMetricsLine(
-                          track: track,
-                          formattedDuration: formattedDuration,
+                        const SizedBox(height: 5),
+                        Text(
+                          GeoUtils.formatDateShort(track.createdAt),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w400,
+                            color: secondaryText,
+                          ),
                         ),
                       ],
                     ),
@@ -161,73 +148,6 @@ final class TrackTypeTag extends StatelessWidget {
           color: fg,
         ),
       ),
-    );
-  }
-}
-
-final class _SummaryMetricsLine extends StatelessWidget {
-  const _SummaryMetricsLine({
-    required this.track,
-    required this.formattedDuration,
-  });
-
-  final Track track;
-  final String? formattedDuration;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final metricColor = AppColors.primaryText(isDark);
-    final metricStyle = TextStyle(
-      fontSize: 13.5,
-      fontWeight: FontWeight.w600,
-      letterSpacing: -0.15,
-      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-      color: metricColor,
-    );
-    final String first;
-    final String second;
-
-    if (track.isPoint) {
-      final pt = track.points.firstOrNull;
-      if (pt == null) return const SizedBox.shrink();
-      first = '${pt.lat.abs().toStringAsFixed(3)}°${pt.lat >= 0 ? 'N' : 'S'}';
-      second = '${pt.lng.abs().toStringAsFixed(3)}°${pt.lng >= 0 ? 'E' : 'O'}';
-    } else {
-      first = GeoUtils.formatDistance(track.distanceMeters);
-      second = formattedDuration ??
-          GeoUtils.formatElevation(track.elevationGainMeters);
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Flexible(
-          child: Text(
-            first,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: metricStyle,
-          ),
-        ),
-        Container(
-          width: 1.2,
-          height: 11,
-          margin: const EdgeInsets.symmetric(horizontal: 7),
-          decoration: BoxDecoration(
-            color: metricColor.withAlpha(0x45),
-            borderRadius: BorderRadius.circular(1),
-          ),
-        ),
-        Flexible(
-          child: Text(
-            second,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: metricStyle,
-          ),
-        ),
-      ],
     );
   }
 }

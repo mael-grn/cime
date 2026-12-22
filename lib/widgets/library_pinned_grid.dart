@@ -71,7 +71,7 @@ final class LibraryPinnedGrid extends StatelessWidget {
         AppDimensions.screenMargin + 4,
         4,
         AppDimensions.screenMargin + 4,
-        18,
+        28,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
