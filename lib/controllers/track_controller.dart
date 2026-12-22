@@ -90,13 +90,28 @@ final class TrackController extends ChangeNotifier {
         _pinnedIds
           ..clear()
           ..addAll(decoded.whereType<String>().take(maxPinnedItems));
+        _pruneOrphanPinnedIds();
         notifyListeners();
       }
     } catch (_) {}
   }
 
+  void _pruneOrphanPinnedIds() {
+    final validRootIds = <String>{
+      for (final f in _folders) f.id,
+      for (final t in _tracks)
+        if (t.folderId == null) t.id,
+    };
+    final before = _pinnedIds.length;
+    _pinnedIds.removeWhere((id) => !validRootIds.contains(id));
+    if (_pinnedIds.length != before) {
+      _persistPinnedIds();
+    }
+  }
+
   /// Épingle ou désépingle un élément (max 4). Retourne `false` si déjà plein.
   bool togglePin(String id) {
+    _pruneOrphanPinnedIds();
     if (_pinnedIds.contains(id)) {
       _pinnedIds.remove(id);
       _persistPinnedIds();

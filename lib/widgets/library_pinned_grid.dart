@@ -52,9 +52,19 @@ final class _LibraryPinnedGridState extends State<LibraryPinnedGrid>
   }
 
   @override
+  void reassemble() {
+    super.reassemble();
+    _syncNodes(widget.nodes);
+  }
+
+  @override
   void didUpdateWidget(covariant LibraryPinnedGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final incoming = widget.nodes.take(4).toList(growable: false);
+    _syncNodes(widget.nodes);
+  }
+
+  void _syncNodes(List<CarnetNode> nodes) {
+    final incoming = nodes.take(4).toList(growable: false);
     final incomingIds = <String>{for (final n in incoming) n.id};
 
     // Ajouts / mises à jour
