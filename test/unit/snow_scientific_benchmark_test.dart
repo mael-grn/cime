@@ -401,5 +401,34 @@ void main() {
       withNivoseDump.beraQualityCrossCheck,
       contains('Concordant avec le BERA'),
     );
+
+    // 3. Parsing BERA XML <ENNEIGEMENT> (Nord/Sud) + <NEIGEFRAICHE>
+    const sampleBeraXml = '''
+<BULLETINS_NEIGE_AVALANCHE DATEBULLETIN="2026-02-15T16:00:00">
+  <RISQUE RISQUEMAXI="3" RISQUE1="2" RISQUE2="3" ALTITUDE="2000" COMMENTAIRE="Risque marqué"/>
+  <PENTE N="true" NE="true" E="false" SE="false" S="false" SW="false" W="false" NW="true"/>
+  <QUALITE>Poudre fraîche en Nord, croûtée en Sud.</QUALITE>
+  <ENNEIGEMENT>
+    <NIVEAU ALTI="1500" N="65" S="20"/>
+    <NIVEAU ALTI="2000" N="145" S="90"/>
+    <NIVEAU ALTI="2500" N="220" S="155"/>
+  </ENNEIGEMENT>
+  <NEIGEFRAICHE>
+    <NEIGE24H DATE="2026-02-15" SS241="16"/>
+  </NEIGEFRAICHE>
+</BULLETINS_NEIGE_AVALANCHE>
+''';
+    final parsedBera = BeraBulletin.parseXml(
+      sampleBeraXml,
+      massifId: 10,
+      massifName: 'Vanoise',
+    );
+    expect(parsedBera, isNotNull);
+    expect(parsedBera!.snowLevels.length, 3);
+    expect(parsedBera.recentFreshSnow24hCm, closeTo(16.0, 0.1));
+    final northAnchors = parsedBera.anchorsForAspect(0.0);
+    final southAnchors = parsedBera.anchorsForAspect(180.0);
+    expect(northAnchors[1].depthCm, closeTo(145.0, 0.1));
+    expect(southAnchors[1].depthCm, closeTo(90.0, 0.1));
   });
 }

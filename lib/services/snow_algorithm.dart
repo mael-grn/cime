@@ -1347,10 +1347,11 @@ abstract final class SnowAlgorithm {
     }
 
     // Assimilation d'une chute fraîche récente confirmée par balise Nivôse proche
-    // (delta hauteur 24h >= +8 cm par T° froide) si le modèle météo l'a sous-estimée.
+    // (ou <NEIGEFRAICHE> du BERA officiel) si le modèle météo l'a sous-estimée.
     _assimilateNivoseFreshSnow(
       state: state,
       anchors: input.anchors,
+      beraFresh24hCm: input.bera?.recentFreshSnow24hCm,
       elevationM: input.elevationM,
       slopeHolding: holding,
       lastAirTempC: lastAirTempC,
@@ -1358,9 +1359,15 @@ abstract final class SnowAlgorithm {
 
     final rawPhysicalDepthCm = state.depthCm;
     final rawProfile = _toProfile(state, cfg);
-    final effectiveAnchors = input.anchors.isNotEmpty
-        ? input.anchors
-        : <SnowAnchorPoint>[?latestSeriesAnchor];
+    final beraAnchors = input.bera?.anchorsForAspect(input.aspectDeg) ??
+        const <SnowAnchorPoint>[];
+    final effectiveAnchors = <SnowAnchorPoint>[
+      if (input.anchors.isNotEmpty)
+        ...input.anchors
+      else if (beraAnchors.isEmpty && latestSeriesAnchor != null)
+        latestSeriesAnchor,
+      ...beraAnchors,
+    ];
     final calibrationApplied =
         cfg.enableAnchorCalibration && effectiveAnchors.isNotEmpty;
 
@@ -1372,7 +1379,7 @@ abstract final class SnowAlgorithm {
           centerLat: input.lat,
           centerLng: input.lng,
           hours: input.hours,
-          anchors: input.anchors,
+          anchors: effectiveAnchors,
           targetTimeUtc: nowUtc,
           config: cfg,
         ),
@@ -1916,16 +1923,17 @@ abstract final class SnowAlgorithm {
   }
 
   /// Assimile une chute fraîche 24h confirmée par une balise Nivôse proche
-  /// lorsque le forçage météo l'a sous-estimée.
+  /// ou par `<NEIGEFRAICHE>` du BERA lorsque le forçage météo l'a sous-estimée.
   static void _assimilateNivoseFreshSnow({
     required _SlopeState state,
     required List<SnowAnchorPoint> anchors,
+    double? beraFresh24hCm,
     required double elevationM,
     required double slopeHolding,
     required double lastAirTempC,
   }) {
     if (slopeHolding <= 0.1 || lastAirTempC > 1.0) return;
-    SnowAnchorPoint? nearest;
+    double? confirmedDeltaCm;
     var bestDz = double.infinity;
     for (final a in anchors) {
       final delta = a.depthDelta24hCm;
@@ -1933,11 +1941,17 @@ abstract final class SnowAlgorithm {
       final dz = (a.elevationM - elevationM).abs();
       if (dz <= 500.0 && dz < bestDz) {
         bestDz = dz;
-        nearest = a;
+        confirmedDeltaCm = delta;
       }
     }
-    if (nearest == null) return;
-    final confirmedFreshCm = nearest.depthDelta24hCm! * slopeHolding;
+    if (confirmedDeltaCm == null &&
+        beraFresh24hCm != null &&
+        beraFresh24hCm >= 8.0 &&
+        elevationM >= 1600.0) {
+      confirmedDeltaCm = beraFresh24hCm;
+    }
+    if (confirmedDeltaCm == null) return;
+    final confirmedFreshCm = confirmedDeltaCm * slopeHolding;
     if (state.recentSnowCm < confirmedFreshCm * 0.55) {
       final addedCm = confirmedFreshCm - state.recentSnowCm;
       state.recentSnowCm = confirmedFreshCm;

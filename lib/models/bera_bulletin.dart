@@ -1,4 +1,26 @@
+import 'dart:math' as math;
 import 'package:xml/xml.dart';
+import 'package:cime/models/weather_hour.dart';
+
+/// Hauteur de neige officielle BERA par tranche d'altitude et versant (Nord / Sud).
+final class BeraSnowLevel {
+  const BeraSnowLevel({
+    required this.elevationM,
+    required this.northDepthCm,
+    required this.southDepthCm,
+  });
+
+  final double elevationM;
+  final double northDepthCm;
+  final double southDepthCm;
+
+  /// Interpole la hauteur BERA selon l'orientation de la pente (0° = Nord, 180° = Sud).
+  double depthForAspect(double aspectDeg) {
+    final northWeight =
+        0.5 * (1.0 + math.cos(aspectDeg * math.pi / 180.0));
+    return southDepthCm + (northDepthCm - southDepthCm) * northWeight;
+  }
+}
 
 /// Bulletin d'Estimation du Risque d'Avalanche (BERA officiel Météo-France DPBRA).
 final class BeraBulletin {
@@ -14,6 +36,8 @@ final class BeraBulletin {
     this.riskComment = '',
     this.stabilitySummary = '',
     this.snowpackSummary = '',
+    this.snowLevels = const <BeraSnowLevel>[],
+    this.recentFreshSnow24hCm,
   });
 
   final int massifId;
@@ -27,6 +51,21 @@ final class BeraBulletin {
   final String riskComment;
   final String stabilitySummary;
   final String snowpackSummary;
+  final List<BeraSnowLevel> snowLevels;
+  final double? recentFreshSnow24hCm;
+
+  /// Convertit `<ENNEIGEMENT>` en points d'ancrage PAVA adaptés à l'orientation de la pente.
+  List<SnowAnchorPoint> anchorsForAspect(double aspectDeg) {
+    if (snowLevels.isEmpty) return const <SnowAnchorPoint>[];
+    return snowLevels
+        .map(
+          (lvl) => SnowAnchorPoint(
+            elevationM: lvl.elevationM,
+            depthCm: lvl.depthForAspect(aspectDeg),
+          ),
+        )
+        .toList(growable: false);
+  }
 
   String get riskLabel => switch (riskMax) {
         1 => '1 — Faible',
@@ -80,6 +119,8 @@ final class BeraBulletin {
 
       final stability = _extractText(root, 'STABILITE');
       final snowpack = _extractText(root, 'QUALITE');
+      final snowLevels = _extractSnowLevels(root);
+      final fresh24h = _extractRecentFreshSnow24hCm(root);
 
       return BeraBulletin(
         massifId: massifId,
@@ -93,10 +134,48 @@ final class BeraBulletin {
         riskComment: comment,
         stabilitySummary: stability,
         snowpackSummary: snowpack,
+        snowLevels: snowLevels,
+        recentFreshSnow24hCm: fresh24h,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  static List<BeraSnowLevel> _extractSnowLevels(XmlElement root) {
+    final levels = <BeraSnowLevel>[];
+    for (final el in root.findAllElements('NIVEAU')) {
+      final alti = double.tryParse(el.getAttribute('ALTI') ?? '');
+      final n = double.tryParse(el.getAttribute('N') ?? '');
+      final s = double.tryParse(el.getAttribute('S') ?? '');
+      if (alti == null || !alti.isFinite) continue;
+      if (n == null && s == null) continue;
+      final north = (n ?? s ?? 0.0).clamp(0.0, 800.0);
+      final south = (s ?? n ?? 0.0).clamp(0.0, 800.0);
+      levels.add(
+        BeraSnowLevel(
+          elevationM: alti,
+          northDepthCm: north,
+          southDepthCm: south,
+        ),
+      );
+    }
+    levels.sort((a, b) => a.elevationM.compareTo(b.elevationM));
+    return List<BeraSnowLevel>.unmodifiable(levels);
+  }
+
+  static double? _extractRecentFreshSnow24hCm(XmlElement root) {
+    double? latest;
+    for (final el in root.findAllElements('NEIGE24H')) {
+      final raw = el.getAttribute('SS241') ??
+          el.getAttribute('SS242') ??
+          el.getAttribute('VAL');
+      final parsed = double.tryParse(raw ?? '');
+      if (parsed != null && parsed.isFinite && parsed >= 0.0) {
+        latest = parsed;
+      }
+    }
+    return latest;
   }
 
   static String _extractText(XmlElement root, String tagName) {
