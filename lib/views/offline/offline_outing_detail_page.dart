@@ -101,6 +101,15 @@ final class _OfflineOutingDetailPageState
         final OfflineOuting? outing =
             scope.offlineController.outingById(widget.outingId);
         if (outing == null) {
+          if (_isDeleting) {
+            return const CimeSubPage(
+              title: 'Suppression…',
+              children: <Widget>[
+                SizedBox(height: 40),
+                Center(child: CimeLoader(size: 28)),
+              ],
+            );
+          }
           return CimeSubPage(
             title: 'Sortie hors ligne',
             children: <Widget>[
@@ -256,8 +265,8 @@ final class _OfflineOutingDetailPageState
                         setState(() => _isDeleting = true);
                         await scope.offlineController.deleteOuting(outing.id);
                         scope.snowController.clearPointCaches();
-                        if (context.mounted) {
-                          Navigator.of(context).pop();
+                        if (mounted) {
+                          Navigator.of(this.context).pop();
                         }
                       },
                 child: _isDeleting
