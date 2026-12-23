@@ -286,60 +286,43 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
     final report = _report;
     final error = _error;
 
-    if (error != null) {
-      return CimeSubPage(
-        title: 'Analyse neige',
-        pinnedTitle: true,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Text(
-              error,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 15, color: secondaryText),
-            ),
-          ),
-        ),
-      );
-    }
-
-    if (report == null || _events.isEmpty || _pageCtrl == null) {
-      return CimeSubPage(
-        title: 'Analyse neige',
-        pinnedTitle: true,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                CimeLoader(size: 36, color: primaryText),
-                const SizedBox(height: 18),
-                _StatusTicker(
-                  message: _statusMessage,
-                  color: primaryText,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     final topInset = MediaQuery.paddingOf(context).top;
     final surface = isDark ? AppColors.darkSurface : AppColors.pureWhite;
 
-    return CimeSubPage(
-      title: 'Analyse neige',
-      pinnedTitle: true,
-      trailing: report.isOfflinePack
-          ? Icon(
-              Icons.offline_pin_rounded,
-              size: 24,
-              color: primaryText,
-            )
-          : null,
-      body: Column(
+    final Widget bodyContent;
+    if (error != null) {
+      bodyContent = Center(
+        key: const ValueKey<String>('error'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Text(
+            error,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 15, color: secondaryText),
+          ),
+        ),
+      );
+    } else if (report == null || _events.isEmpty || _pageCtrl == null) {
+      bodyContent = Center(
+        key: const ValueKey<String>('loading'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              CimeLoader(size: 36, color: primaryText),
+              const SizedBox(height: 18),
+              _StatusTicker(
+                message: _statusMessage,
+                color: primaryText,
+              ),
+            ],
+          ),
+        ),
+      );
+    } else {
+      bodyContent = Column(
+        key: const ValueKey<String>('content'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           SizedBox(height: topInset + 66),
@@ -462,6 +445,33 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
             onJumpToIndex: _animateTo,
           ),
         ],
+      );
+    }
+
+    return CimeSubPage(
+      title: 'Analyse neige',
+      pinnedTitle: true,
+      trailing: (report != null && report.isOfflinePack)
+          ? Icon(
+              Icons.offline_pin_rounded,
+              size: 24,
+              color: primaryText,
+            )
+          : null,
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 360),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.95, end: 1.0).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: bodyContent,
       ),
     );
   }
