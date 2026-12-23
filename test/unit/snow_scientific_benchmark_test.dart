@@ -4,6 +4,7 @@ import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/snow_algorithm.dart';
+import 'package:cime/utils/dem_horizon_utils.dart';
 import 'snow_benchmark_harness.dart';
 
 const List<String> _fixturePaths = <String>[
@@ -275,5 +276,69 @@ void main() {
     );
     expect(calErr, lessThanOrEqualTo(rawErr + 1.0));
     expect(calErr, lessThan(15.0));
+
+    // 3. Dégradation solaire de la poudre (face Nord froide > face Sud ensoleillée)
+    final midWinterSun = DateTime.utc(2012, 2, 18, 15, 0);
+    final wfjNorth = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
+        sectorKey: wfj.id,
+        lat: wfj.lat,
+        lng: wfj.lng,
+        elevationM: wfj.elevationM,
+        slopeDeg: 30.0,
+        aspectDeg: 0.0,
+        hours: wfj.hours,
+        targetTimeUtc: midWinterSun,
+      ),
+    );
+    final wfjSouth = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
+        sectorKey: wfj.id,
+        lat: wfj.lat,
+        lng: wfj.lng,
+        elevationM: wfj.elevationM,
+        slopeDeg: 30.0,
+        aspectDeg: 180.0,
+        hours: wfj.hours,
+        targetTimeUtc: midWinterSun,
+      ),
+    );
+    expect(
+      wfjNorth.finalProfile.recentSnowCm,
+      greaterThanOrEqualTo(wfjSouth.finalProfile.recentSnowCm),
+      reason: 'La poudre fraîche doit se conserver plus longtemps en face Nord qu\'en face Sud',
+    );
+
+    // 4. Indice topographique de vent (TPI MNT : crête exposée > combe abritée)
+    const size = 64;
+    final ridgeGrid = Float32List(size * size);
+    final bowlGrid = Float32List(size * size);
+    for (var y = 0; y < size; y++) {
+      for (var x = 0; x < size; x++) {
+        final dist = ((x - 32) * (x - 32) + (y - 32) * (y - 32));
+        ridgeGrid[y * size + x] = 2500.0 - dist * 0.25;
+        bowlGrid[y * size + x] = 2400.0 + dist * 0.25;
+      }
+    }
+    final ridgeHorizon = DemHorizonUtils.computeFromGrid(
+      grid: ridgeGrid,
+      gridSize: size,
+      originPx: 32,
+      originPy: 32,
+      cellSizeM: 15.0,
+    );
+    final bowlHorizon = DemHorizonUtils.computeFromGrid(
+      grid: bowlGrid,
+      gridSize: size,
+      originPx: 32,
+      originPy: 32,
+      cellSizeM: 15.0,
+    );
+    expect(ridgeHorizon.tpiM, greaterThan(20.0));
+    expect(bowlHorizon.tpiM, lessThan(-20.0));
+    expect(
+      ridgeHorizon.windExposureFactor,
+      greaterThan(bowlHorizon.windExposureFactor + 0.4),
+    );
   });
 }

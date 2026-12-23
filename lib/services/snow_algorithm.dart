@@ -528,10 +528,14 @@ abstract final class SnowAlgorithm {
     state.totalSnowfallSweMm += snowSweMm;
     state.totalRainMm += rainMm;
 
-    // 1. Décroissance métamorphique physique de la neige fraîche (Arrhenius :
-    // demi-vie ~26 h à 0 °C, ~38 h à -5 °C, ~54 h à -10 °C).
-    final metaDecay = 0.026 * math.exp(0.07 * math.min(0.0, state.lastSurfaceTempC));
-    state.recentSnowCm *= (1.0 - metaDecay).clamp(0.90, 1.0);
+    // 1. Décroissance métamorphique physique de la neige fraîche (Arrhenius + soleil absorbé) :
+    // une poudre en face Sud ensoleillée s'alourdit/se tasse ~2-3× plus vite qu'à l'ombre.
+    final absorbedSwWm2 = (1.0 - state.albedo) * slopeRadWm2;
+    final solarDecayBoost = 1.0 + (absorbedSwWm2 / 55.0).clamp(0.0, 2.5);
+    final metaDecay = 0.026 *
+        math.exp(0.07 * math.min(0.0, state.lastSurfaceTempC)) *
+        solarDecayBoost;
+    state.recentSnowCm *= (1.0 - metaDecay).clamp(0.85, 1.0);
 
     // 2. Accumulation fraîche (sans seuil dur > 1.0 mm/h !).
     if (snowSweMm > 0.02) {
@@ -891,11 +895,13 @@ abstract final class SnowAlgorithm {
         state.depthCm = state.sweMm / (nextDensity / 100.0);
       }
 
-      // Tassement destructif propre à la pellicule 0-4 cm et à la sous-couche 4-25 cm.
+      // Tassement destructif propre à la pellicule 0-4 cm (accéléré par le soleil) et sous-couche.
+      final solarCompactBoost = 1.0 + (absorbedSwWm2 / 90.0).clamp(0.0, 1.2);
       if (state.surfaceDensityKgM3 < maxDensity) {
         final surfDestructive = 0.018 *
             math.exp(0.08 * snowT) *
-            math.max(0.0, 1.0 - state.surfaceDensityKgM3 / 225.0);
+            math.max(0.0, 1.0 - state.surfaceDensityKgM3 / 225.0) *
+            solarCompactBoost;
         final surfRate =
             (surfDestructive * wetBoost * facetBrake * cfg.compactionRateMultiplier)
                 .clamp(0.0, 0.05);
@@ -1271,11 +1277,13 @@ abstract final class SnowAlgorithm {
         phaseTempC,
         cfg.rainSnowThresholdC,
       );
+      final topoWindFactor = input.horizon?.windExposureFactor ?? 1.0;
       final localWindKmh = _altitudeWindKmh(
-        hour.windSpeedKmh,
-        input.elevationM,
-        hour.modelElevationM,
-      );
+            hour.windSpeedKmh,
+            input.elevationM,
+            hour.modelElevationM,
+          ) *
+          topoWindFactor;
       final windCos = _signedWindCosine(hour.windDirectionDeg, input.aspectDeg);
       final windDamp = 1.0 / (1.0 + 0.04 * localWindKmh);
 
@@ -1660,11 +1668,13 @@ abstract final class SnowAlgorithm {
         phaseTempC,
         cfg.rainSnowThresholdC,
       );
+      final topoWindFactor = input.horizon?.windExposureFactor ?? 1.0;
       final localWindKmh = _altitudeWindKmh(
-        hour.windSpeedKmh,
-        input.elevationM,
-        hour.modelElevationM,
-      );
+            hour.windSpeedKmh,
+            input.elevationM,
+            hour.modelElevationM,
+          ) *
+          topoWindFactor;
       final windCos = _signedWindCosine(hour.windDirectionDeg, input.aspectDeg);
 
       final prevRawDepth = state.depthCm;

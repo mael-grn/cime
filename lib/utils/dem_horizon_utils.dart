@@ -2,11 +2,14 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 /// Profil d'horizon topographique 360° (36 azimuts par pas de 10°) autour d'un point.
-/// Permet de calculer les ombres portées réelles du relief environnant et le SVF topographique.
+/// Permet de calculer les ombres portées réelles du relief environnant, le SVF
+/// et l'indice de position topographique (TPI) modulant l'exposition au vent (crête vs combe).
 final class HorizonProfile {
   const HorizonProfile({
     required this.horizonAnglesRad,
     required this.skyViewFactor,
+    this.tpiM = 0.0,
+    this.windExposureFactor = 1.0,
   });
 
   static const int binCount = 36; // pas de 10° (0° = N, 90° = E, 180° = S, 270° = O)
@@ -19,10 +22,18 @@ final class HorizonProfile {
       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ],
     skyViewFactor: 1.0,
+    tpiM: 0.0,
+    windExposureFactor: 1.0,
   );
 
   final List<double> horizonAnglesRad;
   final double skyViewFactor;
+
+  /// Topographic Position Index (m) : >0 sur crête/épaule, <0 en combe/vallon.
+  final double tpiM;
+
+  /// Facteur multiplicatif de vent local dérivé du relief (0.50 combe abritée .. 1.50 crête).
+  final double windExposureFactor;
 
   /// Retourne `true` si le soleil est masqué par le relief environnant (ombre portée).
   bool isShaded(double solarAzimuthRad, double solarElevationRad) {
@@ -75,12 +86,25 @@ abstract final class DemHorizonUtils {
 
     final angles = List<double>.filled(HorizonProfile.binCount, 0.0);
     var svfSum = 0.0;
+    final tpiStep = (150.0 / math.max(cellSizeM, 5.0)).round().clamp(3, 18);
+    var ringSum = 0.0;
+    var ringCount = 0;
 
     for (var bin = 0; bin < HorizonProfile.binCount; bin++) {
       final azRad = (bin * (360.0 / HorizonProfile.binCount)) * math.pi / 180.0;
       // En Web Mercator : +x = Est (sin az), +y = Sud (-cos az).
       final dx = math.sin(azRad);
       final dy = -math.cos(azRad);
+
+      final rPx = (originPx + dx * tpiStep).round();
+      final rPy = (originPy + dy * tpiStep).round();
+      if (rPx >= 0 && rPx < gridSize && rPy >= 0 && rPy < gridSize) {
+        final rz = grid[rPy * gridSize + rPx];
+        if (rz.isFinite && rz >= -500.0 && rz <= 9000.0) {
+          ringSum += rz;
+          ringCount++;
+        }
+      }
 
       var maxAngle = 0.0;
       for (var step = 2; step <= maxSteps; step++) {
@@ -105,6 +129,20 @@ abstract final class DemHorizonUtils {
     }
 
     final svf = (svfSum / HorizonProfile.binCount).clamp(0.15, 1.0);
-    return HorizonProfile(horizonAnglesRad: angles, skyViewFactor: svf);
+    final tpiM = ringCount > 0 ? z0 - (ringSum / ringCount) : 0.0;
+    final windExposure = windExposureFromTpi(tpiM, svf);
+    return HorizonProfile(
+      horizonAnglesRad: angles,
+      skyViewFactor: svf,
+      tpiM: tpiM,
+      windExposureFactor: windExposure,
+    );
+  }
+
+  /// Convertit l'indice TPI (m) et le SVF en facteur multiplicatif de vent local.
+  static double windExposureFromTpi(double tpiM, double skyViewFactor) {
+    final tpiTerm = (tpiM / 90.0).clamp(-0.40, 0.45);
+    final shelterTerm = (skyViewFactor - 0.85).clamp(-0.20, 0.08);
+    return (1.0 + tpiTerm + shelterTerm).clamp(0.50, 1.50);
   }
 }
