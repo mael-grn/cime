@@ -424,41 +424,35 @@ final class _BubbleCard extends StatelessWidget {
                               ),
                             ),
                           )
-                        : Text(
-                            depthText,
-                            key: ValueKey<String>(depthText),
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.5,
-                              height: 1.1,
-                              color: primaryText,
+                        : Row(
+                            key: ValueKey<String>(
+                              '$depthText|$isOfflinePack',
                             ),
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: <Widget>[
+                              Text(
+                                depthText,
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.5,
+                                  height: 1.1,
+                                  color: primaryText,
+                                ),
+                              ),
+                              if (isOfflinePack) ...<Widget>[
+                                const SizedBox(width: 7),
+                                Icon(
+                                  Icons.offline_pin_rounded,
+                                  size: 20,
+                                  color: primaryText,
+                                ),
+                              ],
+                            ],
                           ),
                   ),
                 ),
-                if (!isDepthLoading && isOfflinePack) ...<Widget>[
-                  const SizedBox(height: 5),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.offline_pin_rounded,
-                        size: 13,
-                        color: mutedText,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Données sortie hors ligne',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: mutedText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
