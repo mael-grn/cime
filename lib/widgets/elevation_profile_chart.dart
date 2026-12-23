@@ -237,73 +237,9 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
               _updateScrub(d.localPosition.dx, width, isStart: false),
           onHorizontalDragEnd: (_) => _clearScrub(),
           onHorizontalDragCancel: _clearScrub,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: <Widget>[
-              AnimatedSize(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                child: sample != null
-                    ? Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            Text(
-                              '${sample.slopeDeg.round()}°',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: primaryText,
-                              ),
-                            ),
-                            Text(
-                              '  ·  ',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: secondaryText,
-                              ),
-                            ),
-                            Text(
-                              GeoUtils.formatElevation(sample.elevM),
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: primaryText,
-                              ),
-                            ),
-                            if (widget.totalDistanceMeters > 10.0) ...<Widget>[
-                              Text(
-                                '  ·  ',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: secondaryText,
-                                ),
-                              ),
-                              Text(
-                                _formatDistanceKm(sample.distM),
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  fontFeatures: const <FontFeature>[
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                  color: secondaryText,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
               ClipRRect(
                 borderRadius: BorderRadius.circular(24),
                 child: DecoratedBox(
@@ -314,6 +250,7 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                             : AppColors.pureWhite),
                   ),
                   child: SizedBox(
+                    width: double.infinity,
                     height: widget.height + _extraTopMargin,
                     child: CustomPaint(
                       painter: _ElevationProfilePainter(
@@ -330,6 +267,88 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                   ),
                 ),
               ),
+              if (sample != null && frac != null)
+                Positioned(
+                  top: -42,
+                  left: (frac * width - 86).clamp(0.0, math.max(0.0, width - 172)),
+                  child: IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkSurface
+                            : AppColors.pureWhite,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: AppColors.inkBlack.withAlpha(
+                              isDark ? 0x55 : 0x1A,
+                            ),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            '${sample.slopeDeg.round()}°',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: primaryText,
+                            ),
+                          ),
+                          Text(
+                            ' · ',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: secondaryText,
+                            ),
+                          ),
+                          Text(
+                            GeoUtils.formatElevation(sample.elevM),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: primaryText,
+                            ),
+                          ),
+                          if (widget.totalDistanceMeters > 10.0) ...<Widget>[
+                            Text(
+                              ' · ',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: secondaryText,
+                              ),
+                            ),
+                            Text(
+                              _formatDistanceKm(sample.distM),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                fontFeatures: const <FontFeature>[
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: secondaryText,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
