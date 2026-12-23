@@ -1,11 +1,20 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:cime/core/config/meteo_france_config.dart';
+import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
 import 'package:cime/models/offline_region.dart';
+import 'package:cime/models/snow_algorithm_config.dart';
+import 'package:cime/services/download_notification_service.dart';
+import 'package:cime/services/meteo_france_service.dart';
+import 'package:cime/services/open_meteo_service.dart';
+import 'package:cime/services/snow_algorithm.dart';
+import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
 /// Contrôleur des zones cartographiques hors-ligne, des sorties préparées
@@ -17,6 +26,8 @@ final class OfflineController extends ChangeNotifier {
   static const String _outingsSettingsKey = 'offline_outings_v1';
 
   final TileCacheService _cacheService;
+  final Set<String> _cancelledOutingIds = <String>{};
+  final Map<String, String> _activeOutingRegionIds = <String, String>{};
 
   List<OfflineRegion> _regions = const <OfflineRegion>[];
   List<OfflineOuting> _outings = const <OfflineOuting>[];
@@ -172,9 +183,198 @@ final class OfflineController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void cancelOutingDownload(String outingId) {
+  Future<void> cancelOutingDownload(String outingId) async {
+    _cancelledOutingIds.add(outingId);
+    final regId =
+        _activeOutingRegionIds.remove(outingId) ?? outingById(outingId)?.regionId;
     _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
     notifyListeners();
+    await DownloadNotificationService.cancel();
+    if (regId != null) {
+      await _cacheService.deleteRegion(regId);
+    }
+    await refresh();
+  }
+
+  /// Lance le téléchargement complet d'une sortie hors-ligne en arrière-plan
+  /// (indépendant du cycle de vie de la page qui l'a déclenché).
+  Future<void> startOutingDownload({
+    required String trackId,
+    required String trackName,
+    required DateTime outingDate,
+    required List<GridSector> sectors,
+    required bool includeTomorrow,
+    required SnowAlgorithmConfig snowConfig,
+  }) async {
+    if (sectors.isEmpty) return;
+
+    var minLat = 90.0;
+    var maxLat = -90.0;
+    var minLng = 180.0;
+    var maxLng = -180.0;
+    for (final s in sectors) {
+      final b = s.bounds;
+      minLat = math.min(minLat, b.minLat);
+      maxLat = math.max(maxLat, b.maxLat);
+      minLng = math.min(minLng, b.minLng);
+      maxLng = math.max(maxLng, b.maxLng);
+    }
+    final centerLat = (minLat + maxLat) * 0.5;
+    final centerLng = (minLng + maxLng) * 0.5;
+
+    final outing = registerOutingDownload(
+      trackId: trackId,
+      trackName: trackName,
+      outingDate: outingDate,
+      sectors: sectors,
+    );
+    final regionId = 'reg_${DateTime.now().millisecondsSinceEpoch}';
+    _activeOutingRegionIds[outing.id] = regionId;
+
+    bool isCancelled() => _cancelledOutingIds.contains(outing.id);
+
+    await DownloadNotificationService.showProgress(
+      title: 'Téléchargement · $trackName',
+      subtitle: 'Cartes & calques',
+      progress: 0,
+    );
+
+    const layers = <LayerType>[
+      LayerType.planIgn,
+      LayerType.ortho,
+      LayerType.slopes,
+      LayerType.winterRoutes,
+      LayerType.skiResorts,
+    ];
+
+    var tileNet = 0;
+    var lastNotifPct = -1;
+    var currentProgress = 0.02;
+
+    try {
+      await _cacheService.downloadRegion(
+        id: regionId,
+        name: trackName,
+        minLat: minLat,
+        maxLat: maxLat,
+        minLng: minLng,
+        maxLng: maxLng,
+        minZoom: 12,
+        maxZoom: 16,
+        layers: layers,
+        includeDem: true,
+        isCancelled: isCancelled,
+        onRequestStats: (netReqs, _) => tileNet += netReqs,
+        onByteProgress: (completed, total, _) {
+          if (isCancelled()) return;
+          final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
+          currentProgress = math.max(currentProgress, ratio * 0.82);
+          updateOutingProgress(
+            outing.id,
+            progress: currentProgress,
+            statusText: 'Cartes & calques ($completed/$total)',
+          );
+          final pct = (currentProgress * 100).round();
+          if (pct >= lastNotifPct + 5) {
+            lastNotifPct = pct;
+            DownloadNotificationService.showProgress(
+              title: 'Téléchargement · $trackName',
+              subtitle: '$pct %',
+              progress: pct,
+            );
+          }
+        },
+      );
+
+      if (isCancelled()) {
+        await _cacheService.deleteRegion(regionId);
+        await refresh();
+        return;
+      }
+
+      final weather = OpenMeteoService();
+      final mf = MeteoFranceService();
+      final store4D = SnowTable4DStore();
+      final sec = OpenMeteoConfig.sectorFor(centerLat, centerLng);
+
+      if (MeteoFranceConfig.hasDpbraKey) {
+        updateOutingProgress(
+          outing.id,
+          progress: math.max(currentProgress, 0.85),
+          statusText: 'Bulletin BERA…',
+        );
+        await DownloadNotificationService.showProgress(
+          title: 'Téléchargement · $trackName',
+          subtitle: 'BERA',
+          progress: 85,
+        );
+        await mf.fetchBera(lat: centerLat, lng: centerLng);
+      }
+      if (isCancelled()) {
+        await _cacheService.deleteRegion(regionId);
+        await refresh();
+        return;
+      }
+
+      updateOutingProgress(
+        outing.id,
+        progress: math.max(currentProgress, 0.90),
+        statusText: 'Prévisions météo & neige…',
+      );
+      await DownloadNotificationService.showProgress(
+        title: 'Téléchargement · $trackName',
+        subtitle: 'Météo & neige',
+        progress: 90,
+      );
+
+      final hours = await weather.fetchSeasonHours(lat: sec.lat, lng: sec.lng);
+      await weather.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
+      if (MeteoFranceConfig.hasDpobsKey) {
+        await mf.fetchNivoseAnchors(lat: centerLat, lng: centerLng);
+      }
+      if (isCancelled()) {
+        await _cacheService.deleteRegion(regionId);
+        await refresh();
+        return;
+      }
+
+      final table4D = await compute(
+        SnowAlgorithm.simulate4D,
+        SnowTable4DInput(
+          sectorKey: sec.key,
+          centerLat: sec.lat,
+          centerLng: sec.lng,
+          hours: hours,
+          includeTomorrow: includeTomorrow,
+          config: snowConfig,
+        ),
+      );
+      await store4D.save(table4D);
+
+      if (isCancelled()) {
+        await _cacheService.deleteRegion(regionId);
+        await refresh();
+        return;
+      }
+
+      _activeOutingRegionIds.remove(outing.id);
+      await completeOutingDownload(outing.id, regionId: regionId);
+      await refresh();
+      await DownloadNotificationService.showComplete(
+        title: '$trackName prêt',
+        subtitle: '$tileNet tuiles téléchargées',
+      );
+    } catch (_) {
+      _activeOutingRegionIds.remove(outing.id);
+      _outings =
+          _outings.where((o) => o.id != outing.id).toList(growable: false);
+      notifyListeners();
+      await DownloadNotificationService.cancel();
+      await _cacheService.deleteRegion(regionId);
+      await refresh();
+    } finally {
+      _cancelledOutingIds.remove(outing.id);
+    }
   }
 
   Future<void> deleteOuting(String outingId) async {

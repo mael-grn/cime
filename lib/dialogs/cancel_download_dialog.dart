@@ -44,7 +44,7 @@ final class CancelDownloadDialog extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Les tuiles déjà téléchargées resteront en cache, mais le pack hors-ligne sera incomplet.',
+                "Tout ce qui a été téléchargé jusqu'à présent pour cette sortie sera supprimé.",
                 style: TextStyle(fontSize: 13.5, color: mutedColor),
               ),
               const SizedBox(height: 20),

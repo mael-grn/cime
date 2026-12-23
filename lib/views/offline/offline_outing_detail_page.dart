@@ -5,6 +5,7 @@ import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/cancel_download_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
@@ -168,6 +169,20 @@ final class OfflineOutingDetailPage extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              CimePillButton(
+                variant: CimeButtonVariant.secondary,
+                height: 44,
+                onPressed: () async {
+                  final ok = await CancelDownloadDialog.show(context);
+                  if (!ok || !context.mounted) return;
+                  await scope.offlineController.cancelOutingDownload(outing.id);
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('Annuler le téléchargement'),
               ),
             ],
             const SizedBox(height: 18),

@@ -1,35 +1,25 @@
-import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
+import 'dart:async';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/config/ign_config.dart';
-import 'package:cime/core/config/meteo_france_config.dart';
-import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/dialogs/cancel_download_dialog.dart';
 import 'package:cime/dialogs/offline_day_picker_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
-import 'package:cime/services/download_notification_service.dart';
-import 'package:cime/services/meteo_france_service.dart';
-import 'package:cime/services/open_meteo_service.dart';
-import 'package:cime/services/snow_algorithm.dart';
-import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/views/offline/offline_zone_grid_picker.dart';
 import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/expressive_wavy_progress_bar.dart';
 
-/// Page dédiée de téléchargement d'un pack hors-ligne :
-/// - Carte intégrée dans un encadré arrondi avec sélection par carrés réactifs
-/// - Indépendante des zones déjà téléchargées (pas de synchronisation/suppression croisée)
-/// - Barre de progression Material 3 Expressive ondulée pendant le téléchargement
-/// - Notification Android simplifiée persistante même hors de l'écran.
+/// Page de préparation d'une sortie hors-ligne :
+/// - Date de la sortie (Aujourd'hui / Demain si BERA publié ~16h)
+/// - Encadré carte IGN avec élément affiché et tuiles pré-sélectionnées
+/// - Lance le téléchargement en arrière-plan dans [OfflineController] puis revient
+///   sur la fiche de l'élément (où la sortie apparaît avec sa progression en direct).
 final class OfflinePackPage extends StatefulWidget {
   const OfflinePackPage({
     super.key,
@@ -65,12 +55,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
   late final bool _isTomorrowAvailable;
   late final LatLng _initialCenter;
   late final bool _isSkiResort;
-
-  bool _isDownloading = false;
-  bool _cancelRequested = false;
-  String? _activeOutingId;
-  double _progress = 0.0;
-  String _status = '';
 
   @override
   void initState() {
@@ -125,7 +109,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     final sectors = <GridSector>{};
     if (track.points.isEmpty) return sectors;
 
-    // 1. Station de ski : grille 3×3 couvrant l'ensemble du domaine (~10 × 10 km).
     if (_isSkiResortTrack(track)) {
       final center = GridSector.fromLatLng(
         LatLng(track.points.first.lat, track.points.first.lng),
@@ -138,7 +121,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       return sectors;
     }
 
-    // 2. Point isolé : secteur du point + voisins dans une marge ~1,5 km.
     if (track.isPoint) {
       final pt = track.points.first;
       const dLat = 0.014;
@@ -153,7 +135,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       return sectors;
     }
 
-    // 3. Tracé / Activité : tous les secteurs le long de la trace avec marge ~1,3 km.
     const dLat = 0.012;
     const dLng = 0.018;
     for (final pt in track.points) {
@@ -167,7 +148,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
   }
 
   void _toggleSector(GridSector sector) {
-    if (_isDownloading) return;
     setState(() {
       if (!_selected.remove(sector)) {
         _selected.add(sector);
@@ -175,241 +155,33 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     });
   }
 
-  ({double minLat, double maxLat, double minLng, double maxLng})
-      _boundsOfSelection() {
-    var minLat = 90.0;
-    var maxLat = -90.0;
-    var minLng = 180.0;
-    var maxLng = -180.0;
-    for (final s in _selected) {
-      final b = s.bounds;
-      minLat = math.min(minLat, b.minLat);
-      maxLat = math.max(maxLat, b.maxLat);
-      minLng = math.min(minLng, b.minLng);
-      maxLng = math.max(maxLng, b.maxLng);
-    }
-    return (minLat: minLat, maxLat: maxLat, minLng: minLng, maxLng: maxLng);
-  }
-
-  Future<void> _confirmCancel() async {
-    if (!_isDownloading) {
-      Navigator.of(context).pop();
-      return;
-    }
-    final ok = await CancelDownloadDialog.show(context);
-    if (!ok || !mounted) return;
-    _cancelRequested = true;
-    final outingId = _activeOutingId;
-    if (outingId != null) {
-      AppScope.of(context).offlineController.cancelOutingDownload(outingId);
-      _activeOutingId = null;
-    }
-    await DownloadNotificationService.cancel();
-    setState(() {
-      _isDownloading = false;
-      _progress = 0.0;
-      _status = '';
-    });
-  }
-
-  Future<void> _startDownload() async {
-    if (_selected.isEmpty || _isDownloading) return;
+  void _startDownload() {
+    if (_selected.isEmpty) return;
     CimeHaptics.medium();
 
     final scope = AppScope.of(context);
     final includeTomorrow = _selectedDay == OfflineDownloadDay.tomorrow;
-    final bounds = _boundsOfSelection();
-    final centerLat = (bounds.minLat + bounds.maxLat) * 0.5;
-    final centerLng = (bounds.minLng + bounds.maxLng) * 0.5;
     final track = widget.track;
     final now = DateTime.now();
     final outingDate = includeTomorrow
         ? DateTime(now.year, now.month, now.day + 1)
         : DateTime(now.year, now.month, now.day);
-    final regionName = track != null
+    final trackName = track != null
         ? (track.massif.isNotEmpty ? track.massif : track.name)
         : 'Sortie ${outingDate.day}/${outingDate.month}';
+    final trackId = track?.id ?? 'custom_${now.millisecondsSinceEpoch}';
 
-    final outing = track != null
-        ? scope.offlineController.registerOutingDownload(
-            trackId: track.id,
-            trackName: regionName,
-            outingDate: outingDate,
-            sectors: _selected.toList(growable: false),
-          )
-        : null;
-    _activeOutingId = outing?.id;
-
-    setState(() {
-      _isDownloading = true;
-      _cancelRequested = false;
-      _progress = 0.02;
-      _status = 'Cartes & calques…';
-    });
-
-    await DownloadNotificationService.showProgress(
-      title: 'Téléchargement · $regionName',
-      subtitle: 'Cartes & calques',
-      progress: 0,
+    unawaited(
+      scope.offlineController.startOutingDownload(
+        trackId: trackId,
+        trackName: trackName,
+        outingDate: outingDate,
+        sectors: _selected.toList(growable: false),
+        includeTomorrow: includeTomorrow,
+        snowConfig: scope.snowController.algorithmConfig,
+      ),
     );
-
-    const layers = <LayerType>[
-      LayerType.planIgn,
-      LayerType.ortho,
-      LayerType.slopes,
-      LayerType.winterRoutes,
-      LayerType.skiResorts,
-    ];
-
-    var tileNet = 0;
-    var lastNotifPct = -1;
-
-    try {
-      final region = await scope.offlineController.downloadRegion(
-        name: regionName,
-        minLat: bounds.minLat,
-        maxLat: bounds.maxLat,
-        minLng: bounds.minLng,
-        maxLng: bounds.maxLng,
-        minZoom: 12,
-        maxZoom: 16,
-        layers: layers,
-        includeDem: true,
-        isCancelled: () => _cancelRequested,
-        onRequestStats: (netReqs, _) => tileNet += netReqs,
-        onByteProgress: (completed, total, _) {
-          if (_cancelRequested) return;
-          final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
-          final next = math.max(_progress, ratio * 0.82);
-          final statusText = 'Cartes & calques ($completed/$total)';
-          if (outing != null) {
-            scope.offlineController.updateOutingProgress(
-              outing.id,
-              progress: next,
-              statusText: statusText,
-            );
-          }
-          if (mounted) {
-            setState(() {
-              _progress = next;
-              _status = statusText;
-            });
-          }
-          final pct = (next * 100).round();
-          if (pct >= lastNotifPct + 5) {
-            lastNotifPct = pct;
-            DownloadNotificationService.showProgress(
-              title: 'Téléchargement · $regionName',
-              subtitle: '$pct %',
-              progress: pct,
-            );
-          }
-        },
-      );
-      if (_cancelRequested) return;
-
-      final weather = OpenMeteoService();
-      final mf = MeteoFranceService();
-      final store4D = SnowTable4DStore();
-      final sec = OpenMeteoConfig.sectorFor(centerLat, centerLng);
-
-      if (MeteoFranceConfig.hasDpbraKey) {
-        if (outing != null) {
-          scope.offlineController.updateOutingProgress(
-            outing.id,
-            progress: 0.85,
-            statusText: 'Bulletin BERA…',
-          );
-        }
-        if (mounted) {
-          setState(() {
-            _progress = math.max(_progress, 0.85);
-            _status = 'Bulletin BERA…';
-          });
-        }
-        await DownloadNotificationService.showProgress(
-          title: 'Téléchargement · $regionName',
-          subtitle: 'BERA',
-          progress: 85,
-        );
-        await mf.fetchBera(lat: centerLat, lng: centerLng);
-      }
-      if (_cancelRequested) return;
-
-      if (outing != null) {
-        scope.offlineController.updateOutingProgress(
-          outing.id,
-          progress: 0.90,
-          statusText: 'Prévisions météo & neige…',
-        );
-      }
-      if (mounted) {
-        setState(() {
-          _progress = math.max(_progress, 0.89);
-          _status = 'Prévisions météo & neige…';
-        });
-      }
-      await DownloadNotificationService.showProgress(
-        title: 'Téléchargement · $regionName',
-        subtitle: 'Météo & neige',
-        progress: 90,
-      );
-
-      final hours = await weather.fetchSeasonHours(lat: sec.lat, lng: sec.lng);
-      await weather.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
-      if (MeteoFranceConfig.hasDpobsKey) {
-        await mf.fetchNivoseAnchors(lat: centerLat, lng: centerLng);
-      }
-      if (_cancelRequested) return;
-
-      final table4D = await compute(
-        SnowAlgorithm.simulate4D,
-        SnowTable4DInput(
-          sectorKey: sec.key,
-          centerLat: sec.lat,
-          centerLng: sec.lng,
-          hours: hours,
-          includeTomorrow: includeTomorrow,
-          config: scope.snowController.algorithmConfig,
-        ),
-      );
-      await store4D.save(table4D);
-
-      if (_cancelRequested) return;
-      if (outing != null) {
-        await scope.offlineController.completeOutingDownload(
-          outing.id,
-          regionId: region.id,
-        );
-      }
-      await scope.offlineController.refresh();
-      await DownloadNotificationService.showComplete(
-        title: '$regionName prêt',
-        subtitle: '$tileNet tuiles téléchargées',
-      );
-      debugPrint(
-        'OfflinePackPage done: name="$regionName", tilesNet=$tileNet, sector=${sec.key}',
-      );
-
-      if (!mounted) return;
-      setState(() {
-        _progress = 1.0;
-        _status = 'Terminé';
-      });
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      if (!mounted) return;
-      Navigator.of(context).pop();
-    } catch (_) {
-      if (outing != null) {
-        scope.offlineController.cancelOutingDownload(outing.id);
-      }
-      await DownloadNotificationService.cancel();
-      if (!mounted) return;
-      setState(() {
-        _isDownloading = false;
-        _status = 'Échec du téléchargement.';
-      });
-    }
+    Navigator.of(context).pop();
   }
 
   @override
@@ -420,6 +192,7 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     final mutedText = AppColors.secondaryText(isDark);
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     final tileProvider = CachedIgnTileProvider(
       layer: LayerType.planIgn,
       cacheService: scope.tileCacheService,
@@ -438,158 +211,89 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
         ? 'Télécharger'
         : 'Télécharger (~$estimatedMb Mo)';
 
-    return PopScope(
-      canPop: !_isDownloading,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _isDownloading) {
-          _confirmCancel();
-        }
-      },
-      child: CimeSubPage(
-        title: 'Préparer une sortie',
-        pinnedTitle: true,
-        body: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, topInset + 68, 16, bottomInset + 22),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // 1. Date de la sortie (sans arrière-plan)
-              Text(
-                'Date de la sortie',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: primaryText,
-                ),
+    return CimeSubPage(
+      title: 'Préparer une sortie',
+      pinnedTitle: true,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, topInset + 68, 16, bottomInset + 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              'Date de la sortie',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: primaryText,
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: <Widget>[
-                  Expanded(
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: CimePillButton(
+                    variant: _selectedDay == OfflineDownloadDay.today
+                        ? CimeButtonVariant.primary
+                        : CimeButtonVariant.secondary,
+                    height: 44,
+                    onPressed: () {
+                      CimeHaptics.selection();
+                      setState(() => _selectedDay = OfflineDownloadDay.today);
+                    },
+                    child: const Text("Aujourd'hui"),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Opacity(
+                    opacity: _isTomorrowAvailable ? 1.0 : 0.45,
                     child: CimePillButton(
-                      variant: _selectedDay == OfflineDownloadDay.today
+                      variant: _selectedDay == OfflineDownloadDay.tomorrow
                           ? CimeButtonVariant.primary
                           : CimeButtonVariant.secondary,
                       height: 44,
-                      onPressed: _isDownloading
-                          ? null
-                          : () {
+                      onPressed: _isTomorrowAvailable
+                          ? () {
                               CimeHaptics.selection();
                               setState(
-                                () => _selectedDay = OfflineDownloadDay.today,
+                                () =>
+                                    _selectedDay = OfflineDownloadDay.tomorrow,
                               );
-                            },
-                      child: const Text("Aujourd'hui"),
+                            }
+                          : null,
+                      child: const Text('Demain'),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Opacity(
-                      opacity: _isTomorrowAvailable ? 1.0 : 0.45,
-                      child: CimePillButton(
-                        variant: _selectedDay == OfflineDownloadDay.tomorrow
-                            ? CimeButtonVariant.primary
-                            : CimeButtonVariant.secondary,
-                        height: 44,
-                        onPressed: (_isDownloading || !_isTomorrowAvailable)
-                            ? null
-                            : () {
-                                CimeHaptics.selection();
-                                setState(
-                                  () => _selectedDay =
-                                      OfflineDownloadDay.tomorrow,
-                                );
-                              },
-                        child: const Text('Demain'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (!_isTomorrowAvailable) ...<Widget>[
-                const SizedBox(height: 8),
-                Text(
-                  "Le BERA de demain n'est pas encore sorti (publié généralement vers 16h).",
-                  style: TextStyle(fontSize: 12, color: mutedText),
                 ),
               ],
-              const SizedBox(height: 18),
-              // 2. Encadré arrondi avec carte IGN, élément et tuiles pré-sélectionnées
-              SizedBox(
-                height: 360,
-                child: OfflineZoneGridPicker(
-                  tileProvider: tileProvider,
-                  skiResortsTileProvider: skiTileProvider,
-                  track: widget.track,
-                  initialCenter: _initialCenter,
-                  selectedSectors: _selected,
-                  onToggleSector: _toggleSector,
-                  enabled: !_isDownloading,
-                ),
-              ),
-              const SizedBox(height: 18),
-              // 3. Action ou progression (sans arrière-plan ni rappel de zones)
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
-                child: _isDownloading
-                    ? Column(
-                        key: const ValueKey<String>('downloading'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          ExpressiveWavyProgressBar(
-                            progress: _progress,
-                            activeColor: primaryText,
-                            trackColor: isDark
-                                ? AppColors.pureWhite.withAlpha(0x22)
-                                : AppColors.inkBlack.withAlpha(0x14),
-                            height: 14,
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  _status,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: primaryText,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '${(_progress * 100).round()} %',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: primaryText,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          CimePillButton(
-                            variant: CimeButtonVariant.secondary,
-                            height: 44,
-                            onPressed: _confirmCancel,
-                            child: const Text('Annuler'),
-                          ),
-                        ],
-                      )
-                    : CimePillButton(
-                        key: const ValueKey<String>('idle'),
-                        variant: CimeButtonVariant.primary,
-                        height: 50,
-                        onPressed:
-                            _selected.isNotEmpty ? _startDownload : null,
-                        child: Text(downloadLabel),
-                      ),
+            ),
+            if (!_isTomorrowAvailable) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                "Le BERA de demain n'est pas encore sorti (publié généralement vers 16h).",
+                style: TextStyle(fontSize: 12, color: mutedText),
               ),
             ],
-          ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 360,
+              child: OfflineZoneGridPicker(
+                tileProvider: tileProvider,
+                skiResortsTileProvider: skiTileProvider,
+                track: widget.track,
+                initialCenter: _initialCenter,
+                selectedSectors: _selected,
+                onToggleSector: _toggleSector,
+              ),
+            ),
+            const SizedBox(height: 18),
+            CimePillButton(
+              variant: CimeButtonVariant.primary,
+              height: 50,
+              onPressed: _selected.isNotEmpty ? _startDownload : null,
+              child: Text(downloadLabel),
+            ),
+          ],
         ),
       ),
     );
