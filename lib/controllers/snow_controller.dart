@@ -7,11 +7,14 @@ import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/snow_table_4d.dart';
+import 'package:cime/models/snow_timeline_event.dart';
 import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
 import 'package:cime/services/snow_algorithm.dart';
+import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/utils/dem_horizon_utils.dart';
 
 /// Contrôleur d'état de la couche d'estimation d'enneigement (quantité & qualité).
@@ -27,6 +30,7 @@ final class SnowController extends ChangeNotifier {
   final OpenMeteoService _weatherService;
   final DemTileService _demService;
   final MeteoFranceService _meteoFranceService;
+  final SnowTable4DStore _table4DStore = SnowTable4DStore();
   final Map<String, SnowLookupTable> _sectorTables = <String, SnowLookupTable>{};
 
   bool _isVisible = false;
@@ -299,6 +303,46 @@ final class SnowController extends ChangeNotifier {
     }
 
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
+
+    // Priorité absolue aux données hors-ligne enregistrées pour une sortie.
+    final offline4D = await _loadValidOfflineTable4D(sector.key);
+    if (reqId != _inspectRequestSeq) return;
+    if (offline4D != null) {
+      final nowUtc = DateTime.now().toUtc();
+      final hourIdx = nowUtc
+          .difference(offline4D.startDayUtc)
+          .inHours
+          .clamp(0, SnowTable4D.hoursCount - 1);
+      final snap = offline4D.lookupHour(
+        elevationM: terrain.elevationM,
+        slopeDeg: terrain.slopeDeg,
+        aspectDeg: terrain.aspectDeg,
+        svf: 0.85,
+        hourIdx: hourIdx,
+      );
+      _pendingInspectLocation = null;
+      _isInspectedDepthLoading = false;
+      _inspectedPoint = SnowPointEstimate(
+        lat: lat,
+        lng: lng,
+        elevationM: terrain.elevationM,
+        slopeDeg: terrain.slopeDeg,
+        aspectDeg: terrain.aspectDeg,
+        profile: SnowProfile(
+          depthCm: snap.depthCm,
+          sweMm: snap.depthCm * 3.0,
+          recentSnowCm: 0.0,
+          surfaceTempC: snap.tempC,
+          liquidWaterMm: 0.0,
+          quality: snap.quality,
+        ),
+        bera: _currentBera,
+        isOfflinePack: true,
+      );
+      notifyListeners();
+      return;
+    }
+
     final cachedTable = _sectorTables[sector.key] ??
         (_currentTable?.sectorKey == sector.key ? _currentTable : null);
 
@@ -455,6 +499,132 @@ final class SnowController extends ChangeNotifier {
     _pointEstimateCache[key] = (estimate: estimate, cachedAt: DateTime.now());
   }
 
+  Future<SnowTable4D?> _loadValidOfflineTable4D(String sectorKey) async {
+    try {
+      final table = await _table4DStore.load(sectorKey);
+      if (table == null) return null;
+      final nowUtc = DateTime.now().toUtc();
+      final endUtc = table.startDayUtc.add(
+        Duration(hours: table.includeTomorrow ? 48 : 24),
+      );
+      if (nowUtc.isBefore(table.startDayUtc.subtract(const Duration(hours: 6))) ||
+          nowUtc.isAfter(endUtc)) {
+        return null;
+      }
+      return table;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  SnowAnalysisReport _buildOfflineReport({
+    required SnowTable4D table4D,
+    required double lat,
+    required double lng,
+    required double elevationM,
+    required double slopeDeg,
+    required double aspectDeg,
+  }) {
+    final nowUtc = DateTime.now().toUtc();
+    final curHourIdx = nowUtc
+        .difference(table4D.startDayUtc)
+        .inHours
+        .clamp(0, SnowTable4D.hoursCount - 1);
+    final curSnap = table4D.lookupHour(
+      elevationM: elevationM,
+      slopeDeg: slopeDeg,
+      aspectDeg: aspectDeg,
+      svf: 0.85,
+      hourIdx: curHourIdx,
+    );
+
+    final dayCount = table4D.includeTomorrow ? 2 : 1;
+    final events = <SnowTimelineEvent>[];
+    for (var dayIdx = 0; dayIdx < dayCount; dayIdx++) {
+      final hourly = <int, SnowHourSnapshot>{};
+      var minT = double.infinity;
+      var maxT = double.negativeInfinity;
+      var maxW = 0.0;
+      for (var h = 0; h < 24; h++) {
+        final s = table4D.lookupHour(
+          elevationM: elevationM,
+          slopeDeg: slopeDeg,
+          aspectDeg: aspectDeg,
+          svf: 0.85,
+          hourIdx: dayIdx * 24 + h,
+        );
+        hourly[h] = s;
+        if (s.tempC < minT) minT = s.tempC;
+        if (s.tempC > maxT) maxT = s.tempC;
+        if (s.windKmh > maxW) maxW = s.windKmh;
+      }
+      final refSnap = hourly[12] ?? curSnap;
+      final dayDate = table4D.startDayUtc.add(Duration(days: dayIdx));
+      events.add(
+        SnowTimelineEvent(
+          dateUtc: dayDate,
+          type: SnowTimelineEventType.currentState,
+          title: refSnap.quality.label,
+          reason: 'Données enregistrées pour la sortie (hors ligne).',
+          depthBeforeCm: refSnap.depthCm,
+          depthAfterCm: refSnap.depthCm,
+          qualityAfter: refSnap.quality,
+          tempC: refSnap.tempC,
+          minTempC: minT.isFinite ? minT : refSnap.tempC,
+          maxTempC: maxT.isFinite ? maxT : refSnap.tempC,
+          windKmh: maxW,
+          isForecast: dayIdx > 0,
+          hourlySnapshots: hourly,
+        ),
+      );
+    }
+
+    return SnowAnalysisReport(
+      lat: lat,
+      lng: lng,
+      elevationM: elevationM,
+      slopeDeg: slopeDeg,
+      aspectDeg: aspectDeg,
+      computedAtUtc: table4D.computedAtUtc,
+      seasonStartUtc: table4D.startDayUtc,
+      weatherHoursCount: dayCount * 24,
+      finalProfile: SnowProfile(
+        depthCm: curSnap.depthCm,
+        sweMm: curSnap.depthCm * 3.0,
+        recentSnowCm: 0.0,
+        surfaceTempC: curSnap.tempC,
+        liquidWaterMm: 0.0,
+        quality: curSnap.quality,
+      ),
+      rawPhysicalDepthCm: curSnap.depthCm,
+      averageDensityKgM3: 320.0,
+      surfaceDensityKgM3: 260.0,
+      albedo: 0.72,
+      coldContentMm: 0.0,
+      windWorked: curSnap.windKmh >= 35.0 ? 1.0 : 0.0,
+      leewardLoadBalance: 0.0,
+      crustStrengthMm: 0.0,
+      hasRefrozenCrust: false,
+      meltFreezeCycles: 0,
+      totalSnowfallSweMm: 0.0,
+      totalRainMm: 0.0,
+      totalThermalMeltMm: 0.0,
+      totalSolarMeltMm: 0.0,
+      totalRainMeltMm: 0.0,
+      slopeHoldingFactor: 1.0,
+      orographicFactor: 1.0,
+      lastAirTempC: curSnap.tempC,
+      lastPhaseTempC: curSnap.tempC,
+      lastLongwaveCoolingC: 0.0,
+      anchorCalibrationApplied: true,
+      anchorsUsedCount: 0,
+      bera: _currentBera,
+      timelineEvents: events,
+      isOfflinePack: true,
+      config: _algorithmConfig,
+    );
+  }
+
   Future<SnowAnalysisReport> _computePointReport({
     required double lat,
     required double lng,
@@ -464,6 +634,20 @@ final class SnowController extends ChangeNotifier {
     ValueChanged<String>? onStatus,
   }) async {
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
+
+    // Priorité absolue aux données hors-ligne enregistrées pour une sortie.
+    final offline4D = await _loadValidOfflineTable4D(sector.key);
+    if (offline4D != null) {
+      onStatus?.call('Lecture des données de sortie hors ligne…');
+      return _buildOfflineReport(
+        table4D: offline4D,
+        lat: lat,
+        lng: lng,
+        elevationM: elevationM,
+        slopeDeg: slopeDeg,
+        aspectDeg: aspectDeg,
+      );
+    }
     final pending = <String>[
       'Météo saisonnière (Open-Meteo)…',
       'Profil d\'ancrage (Open-Meteo)…',

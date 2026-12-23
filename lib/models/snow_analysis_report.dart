@@ -61,6 +61,7 @@ final class SnowAnalysisReport {
     this.bera,
     this.stratigraphy = SnowStratigraphySummary.empty,
     this.timelineEvents = const <SnowTimelineEvent>[],
+    this.isOfflinePack = false,
     required this.config,
   });
 
@@ -104,6 +105,7 @@ final class SnowAnalysisReport {
   final BeraBulletin? bera;
   final SnowStratigraphySummary stratigraphy;
   final List<SnowTimelineEvent> timelineEvents;
+  final bool isOfflinePack;
   final SnowAlgorithmConfig config;
 
   String get aspectCardinal {

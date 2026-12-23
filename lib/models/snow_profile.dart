@@ -39,6 +39,7 @@ final class SnowPointEstimate {
     required this.aspectDeg,
     required this.profile,
     this.bera,
+    this.isOfflinePack = false,
   });
 
   final double lat;
@@ -48,6 +49,7 @@ final class SnowPointEstimate {
   final double aspectDeg;
   final SnowProfile profile;
   final BeraBulletin? bera;
+  final bool isOfflinePack;
 
   String get aspectCardinal {
     const labels = <String>['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];

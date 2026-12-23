@@ -242,6 +242,7 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
                         child: _BubbleCard(
                           isLoading: isLoading,
                           isDepthLoading: widget.isDepthLoading,
+                          isOfflinePack: _rendered?.isOfflinePack ?? false,
                           pointTitle: widget.pointTitle,
                           depthText: depthText,
                           elevationText: elevationText,
@@ -272,6 +273,7 @@ final class _BubbleCard extends StatelessWidget {
   const _BubbleCard({
     required this.isLoading,
     required this.isDepthLoading,
+    required this.isOfflinePack,
     required this.pointTitle,
     required this.depthText,
     required this.elevationText,
@@ -293,6 +295,7 @@ final class _BubbleCard extends StatelessWidget {
 
   final bool isLoading;
   final bool isDepthLoading;
+  final bool isOfflinePack;
   final String? pointTitle;
   final String depthText;
   final String elevationText;
@@ -434,6 +437,28 @@ final class _BubbleCard extends StatelessWidget {
                           ),
                   ),
                 ),
+                if (!isDepthLoading && isOfflinePack) ...<Widget>[
+                  const SizedBox(height: 5),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.offline_pin_rounded,
+                        size: 13,
+                        color: mutedText,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Données sortie hors ligne',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: mutedText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

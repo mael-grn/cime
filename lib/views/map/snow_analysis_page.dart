@@ -336,6 +336,43 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           SizedBox(height: topInset + 66),
+          if (report.isOfflinePack)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.pureWhite.withAlpha(0x14)
+                        : AppColors.inkBlack.withAlpha(0x0A),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.offline_pin_rounded,
+                        size: 14,
+                        color: primaryText,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        'Données enregistrées pour la sortie',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: primaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
