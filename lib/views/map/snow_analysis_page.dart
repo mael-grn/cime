@@ -360,9 +360,22 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
                     shapeH +
                     shapeToBentoGap +
                     bentoH;
-                final topPad = math.max(0.0, (constraints.maxHeight - totalH) * 0.5);
+                final deficit = math.max(0.0, totalH + 8.0 - constraints.maxHeight);
+                final effHourToShape =
+                    (hourToShapeGap - deficit * 0.5).clamp(4.0, hourToShapeGap);
+                final effShapeToBento =
+                    (shapeToBentoGap - deficit * 0.5).clamp(4.0, shapeToBentoGap);
+                final effTotalH = dateBlockH +
+                    dateToHourGap +
+                    hourWheelH +
+                    effHourToShape +
+                    shapeH +
+                    effShapeToBento +
+                    bentoH;
+                final topPad =
+                    math.max(0.0, (constraints.maxHeight - effTotalH) * 0.5);
                 final hourTop = topPad + dateBlockH + dateToHourGap;
-                final shapeTop = hourTop + hourWheelH + hourToShapeGap;
+                final shapeTop = hourTop + hourWheelH + effHourToShape;
 
                 return Stack(
                   children: <Widget>[
@@ -394,9 +407,9 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
                             topPad: topPad,
                             middleSpacerH: dateToHourGap +
                                 hourWheelH +
-                                hourToShapeGap +
+                                effHourToShape +
                                 shapeH +
-                                shapeToBentoGap,
+                                effShapeToBento,
                             surface: surface,
                             primaryText: primaryText,
                             secondaryText: secondaryText,
@@ -489,7 +502,8 @@ final class _SnowDaySlide extends StatelessWidget {
       _ => event.weekdayFull,
     };
 
-    return Padding(
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.symmetric(
         horizontal: AppDimensions.screenMargin,
       ),
