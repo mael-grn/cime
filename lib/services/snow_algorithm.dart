@@ -1233,6 +1233,16 @@ abstract final class SnowAlgorithm {
     var lastOrographic = 1.0;
     SnowAnchorPoint? latestSeriesAnchor;
 
+    // Biais thermique temps réel observé aux balises Nivôse proches (corrige les
+    // erreurs modèle autour de 0 °C sur les dernières 24 h).
+    final nivoseTempBiasC = _estimateNivoseTempBiasC(
+      hours: input.hours,
+      anchors: input.anchors,
+      nowUtc: nowUtc,
+      cfg: cfg,
+    );
+    final recentWindowStartUtc = nowUtc.subtract(const Duration(hours: 24));
+
     for (final hour in input.hours) {
       if (hour.timeUtc.isAfter(nowUtc)) break;
       processedHours++;
@@ -1257,12 +1267,18 @@ abstract final class SnowAlgorithm {
       final basePrecipMm = _resolvePrecipMm(hour);
       final baseLapse = _baseLapsePerM(hour, cfg);
       final lapse = _effectiveLapsePerM(hour, cfg, baseLapse);
-      final localTempC = _localTempAtAltitude(
+      var localTempC = _localTempAtAltitude(
         hour: hour,
         altitudeM: input.elevationM,
         lapsePerM: lapse,
         baseLapsePerM: baseLapse,
       );
+      if (nivoseTempBiasC != 0.0 && !hour.timeUtc.isBefore(recentWindowStartUtc)) {
+        final ageFrac = (hour.timeUtc.difference(recentWindowStartUtc).inMinutes /
+                (24.0 * 60.0))
+            .clamp(0.0, 1.0);
+        localTempC += nivoseTempBiasC * ageFrac;
+      }
       final localRh = _effectiveRhPct(hour.relativeHumidityPct, basePrecipMm);
       final orographic =
           _orographicFactor(input.elevationM, hour.modelElevationM, cfg);
@@ -1329,6 +1345,16 @@ abstract final class SnowAlgorithm {
         cfg: cfg,
       );
     }
+
+    // Assimilation d'une chute fraîche récente confirmée par balise Nivôse proche
+    // (delta hauteur 24h >= +8 cm par T° froide) si le modèle météo l'a sous-estimée.
+    _assimilateNivoseFreshSnow(
+      state: state,
+      anchors: input.anchors,
+      elevationM: input.elevationM,
+      slopeHolding: holding,
+      lastAirTempC: lastAirTempC,
+    );
 
     final rawPhysicalDepthCm = state.depthCm;
     final rawProfile = _toProfile(state, cfg);
@@ -1851,5 +1877,74 @@ abstract final class SnowAlgorithm {
   static int _dayOfYear(DateTime utcTime) {
     final startOfYear = DateTime.utc(utcTime.year, 1, 1);
     return utcTime.difference(startOfYear).inDays + 1;
+  }
+
+  /// Estime le biais thermique temps réel (observé Nivôse − modèle météo, borné à ±4 °C).
+  static double _estimateNivoseTempBiasC({
+    required List<WeatherHour> hours,
+    required List<SnowAnchorPoint> anchors,
+    required DateTime nowUtc,
+    required SnowAlgorithmConfig cfg,
+  }) {
+    if (hours.isEmpty || anchors.isEmpty) return 0.0;
+    WeatherHour? lastHour;
+    for (var i = hours.length - 1; i >= 0; i--) {
+      if (!hours[i].timeUtc.isAfter(nowUtc)) {
+        lastHour = hours[i];
+        break;
+      }
+    }
+    if (lastHour == null) return 0.0;
+
+    final baseLapse = _baseLapsePerM(lastHour, cfg);
+    final lapse = _effectiveLapsePerM(lastHour, cfg, baseLapse);
+    var biasSum = 0.0;
+    var count = 0;
+    for (final a in anchors) {
+      final obsT = a.airTempC;
+      if (obsT == null || !obsT.isFinite) continue;
+      final modelT = _localTempAtAltitude(
+        hour: lastHour,
+        altitudeM: a.elevationM,
+        lapsePerM: lapse,
+        baseLapsePerM: baseLapse,
+      );
+      biasSum += (obsT - modelT).clamp(-4.0, 4.0);
+      count++;
+    }
+    return count > 0 ? (biasSum / count).clamp(-4.0, 4.0) : 0.0;
+  }
+
+  /// Assimile une chute fraîche 24h confirmée par une balise Nivôse proche
+  /// lorsque le forçage météo l'a sous-estimée.
+  static void _assimilateNivoseFreshSnow({
+    required _SlopeState state,
+    required List<SnowAnchorPoint> anchors,
+    required double elevationM,
+    required double slopeHolding,
+    required double lastAirTempC,
+  }) {
+    if (slopeHolding <= 0.1 || lastAirTempC > 1.0) return;
+    SnowAnchorPoint? nearest;
+    var bestDz = double.infinity;
+    for (final a in anchors) {
+      final delta = a.depthDelta24hCm;
+      if (delta == null || delta < 8.0) continue;
+      final dz = (a.elevationM - elevationM).abs();
+      if (dz <= 500.0 && dz < bestDz) {
+        bestDz = dz;
+        nearest = a;
+      }
+    }
+    if (nearest == null) return;
+    final confirmedFreshCm = nearest.depthDelta24hCm! * slopeHolding;
+    if (state.recentSnowCm < confirmedFreshCm * 0.55) {
+      final addedCm = confirmedFreshCm - state.recentSnowCm;
+      state.recentSnowCm = confirmedFreshCm;
+      state.surfaceDensityKgM3 = math.min(state.surfaceDensityKgM3, 130.0);
+      state.crustStrengthMm *= math.exp(-addedCm / 8.0);
+      state.skinLiquidMm = 0.0;
+      state.lastSurfaceTempC = math.min(state.lastSurfaceTempC, lastAirTempC);
+    }
   }
 }

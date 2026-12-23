@@ -73,13 +73,20 @@ final class WeatherHour {
   }
 }
 
-/// Point d'ancrage réel `(altitude, hauteur de neige)` issu du modèle opérationnel.
+/// Point d'ancrage réel `(altitude, hauteur de neige)` issu du modèle opérationnel
+/// ou d'une balise Nivôse Météo-France (avec observations temps réel optionnelles).
 final class SnowAnchorPoint {
   const SnowAnchorPoint({
     required this.elevationM,
     required this.depthCm,
+    this.airTempC,
+    this.windSpeedKmh,
+    this.depthDelta24hCm,
   });
 
   final double elevationM;
   final double depthCm;
+  final double? airTempC;
+  final double? windSpeedKmh;
+  final double? depthDelta24hCm;
 }

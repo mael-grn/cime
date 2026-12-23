@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cime/enums/snow_quality.dart';
+import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/weather_hour.dart';
+import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/snow_algorithm.dart';
 import 'package:cime/utils/dem_horizon_utils.dart';
 import 'snow_benchmark_harness.dart';
@@ -339,6 +341,65 @@ void main() {
     expect(
       ridgeHorizon.windExposureFactor,
       greaterThan(bowlHorizon.windExposureFactor + 0.4),
+    );
+  });
+
+  test('Priorité 3 : Assimilation Nivôse (T°, delta 24h) et croisement BERA', () {
+    // 1. Parseur JSON DPObs v2 (hauteur, T° Kelvin -> °C, vent m/s -> km/h, delta 24h)
+    const sampleJson = '['
+        '{"ht_neige": 1.10, "t": 268.15, "ff": 4.0},'
+        '{"ht_neige": 1.12, "t": 268.65, "ff": 4.5},'
+        '{"ht_neige": 1.15, "t": 269.15, "ff": 5.0},'
+        '{"ht_neige": 1.18, "t": 269.65, "ff": 5.5},'
+        '{"ht_neige": 1.22, "t": 270.15, "ff": 6.0},'
+        '{"ht_neige": 1.28, "t": 270.15, "ff": 5.0}'
+        ']';
+    final obs = MeteoFranceService.parseNivoseObservation(
+      sampleJson,
+      elevationM: 2200.0,
+    );
+    expect(obs, isNotNull);
+    expect(obs!.depthCm, closeTo(128.0, 0.1));
+    expect(obs.airTempC, closeTo(-3.0, 0.1));
+    expect(obs.windSpeedKmh, closeTo(18.0, 0.1));
+    expect(obs.depthDelta24hCm, closeTo(18.0, 0.1));
+
+    // 2. Chute fraîche confirmée par Nivôse (+18 cm) mais ratée par le modèle météo
+    final wfj = seasons.firstWhere((s) => s.id == 'wfj_2009_2010');
+    final dryDate = DateTime.utc(2010, 2, 10, 12, 0);
+    final withNivoseDump = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
+        sectorKey: wfj.id,
+        lat: wfj.lat,
+        lng: wfj.lng,
+        elevationM: wfj.elevationM,
+        slopeDeg: 25.0,
+        aspectDeg: 0.0,
+        hours: wfj.hours,
+        anchors: <SnowAnchorPoint>[
+          SnowAnchorPoint(
+            elevationM: wfj.elevationM,
+            depthCm: 160.0,
+            airTempC: -8.0,
+            depthDelta24hCm: 18.0,
+          ),
+        ],
+        bera: BeraBulletin(
+          massifId: 12,
+          massifName: 'Vanoise',
+          publishedAtUtc: dryDate,
+          riskMax: 3,
+          riskLow: 2,
+          riskHigh: 3,
+          snowpackSummary: 'Neige fraîche poudreuse froide au-dessus de 1800 m.',
+        ),
+        targetTimeUtc: dryDate,
+      ),
+    );
+    expect(withNivoseDump.finalProfile.quality, SnowQuality.powder);
+    expect(
+      withNivoseDump.beraQualityCrossCheck,
+      contains('Concordant avec le BERA'),
     );
   });
 }

@@ -182,10 +182,13 @@ final class MeteoFranceService {
           .timeout(MeteoFranceConfig.requestTimeout);
 
       if (response.statusCode == 200) {
-        final depthCm = parseNivoseDepthCm(response.body);
-        if (depthCm != null) {
-          await _saveCachedNivose(st.id, st.elevationM, depthCm, nowMs);
-          return SnowAnchorPoint(elevationM: st.elevationM, depthCm: depthCm);
+        final obs = parseNivoseObservation(
+          response.body,
+          elevationM: st.elevationM,
+        );
+        if (obs != null) {
+          await _saveCachedNivose(st.id, st.elevationM, obs.depthCm, nowMs);
+          return obs;
         }
       }
       return cached != null
@@ -199,7 +202,14 @@ final class MeteoFranceService {
   }
 
   /// Parseur JSON pur d'une réponse DPObs v2 (`ht_neige` en mètres -> cm).
-  static double? parseNivoseDepthCm(String jsonBody) {
+  static double? parseNivoseDepthCm(String jsonBody) =>
+      parseNivoseObservation(jsonBody, elevationM: 0.0)?.depthCm;
+
+  /// Parseur JSON complet DPObs v2 : hauteur de neige, T° air, vent et delta 24h.
+  static SnowAnchorPoint? parseNivoseObservation(
+    String jsonBody, {
+    required double elevationM,
+  }) {
     try {
       final Object? decoded = jsonDecode(jsonBody);
       final List<Object?> items;
@@ -210,15 +220,50 @@ final class MeteoFranceService {
       } else {
         return null;
       }
+
+      double? latestDepthCm;
+      double? earliestDepthCm;
+      double? latestTempC;
+      double? latestWindKmh;
+
       for (var i = items.length - 1; i >= 0; i--) {
         final item = items[i];
         if (item is! Map<String, Object?>) continue;
-        final raw = item['ht_neige'] ?? item['sss'];
-        if (raw is num && raw.isFinite && raw >= 0.0) {
-          return raw.toDouble() * 100.0;
+
+        final rawDepth = item['ht_neige'] ?? item['sss'];
+        if (rawDepth is num && rawDepth.isFinite && rawDepth >= 0.0) {
+          final cm = rawDepth.toDouble() * 100.0;
+          latestDepthCm ??= cm;
+          earliestDepthCm = cm;
+        }
+
+        if (latestTempC == null) {
+          final rawT = item['t'] ?? item['td'];
+          if (rawT is num && rawT.isFinite) {
+            final v = rawT.toDouble();
+            latestTempC = v > 150.0 ? v - 273.15 : v;
+          }
+        }
+
+        if (latestWindKmh == null) {
+          final rawWind = item['ff'];
+          if (rawWind is num && rawWind.isFinite && rawWind >= 0.0) {
+            latestWindKmh = rawWind.toDouble() * 3.6;
+          }
         }
       }
-      return null;
+
+      if (latestDepthCm == null) return null;
+      final delta24h = (earliestDepthCm != null && items.length >= 6)
+          ? latestDepthCm - earliestDepthCm
+          : null;
+      return SnowAnchorPoint(
+        elevationM: elevationM,
+        depthCm: latestDepthCm,
+        airTempC: latestTempC,
+        windSpeedKmh: latestWindKmh,
+        depthDelta24hCm: delta24h,
+      );
     } catch (_) {
       return null;
     }

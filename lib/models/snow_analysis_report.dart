@@ -123,7 +123,8 @@ final class SnowAnalysisReport {
   double get totalMeltMm =>
       totalThermalMeltMm + totalSolarMeltMm + totalRainMeltMm;
 
-  /// Indice de confiance opérationnel selon l'écart brut vs recalé et le volume météo.
+  /// Indice de confiance opérationnel selon l'écart brut vs recalé, le volume météo
+  /// et la concordance avec le BERA officiel (`<QUALITE>`).
   String get confidenceLabel {
     if (weatherHoursCount < 24) return 'Faible (historique court)';
     if (!anchorCalibrationApplied) return 'Moyen (physique pure)';
@@ -132,6 +133,37 @@ final class SnowAnalysisReport {
     if (anchorsUsedCount >= 3 && rel < 0.35) return 'Élevé';
     if (rel < 0.65) return 'Moyen';
     return 'Faible (fort recalage)';
+  }
+
+  /// Croisement déterministe entre la qualité physique simulée et la section
+  /// `<QUALITE>` du BERA officiel du massif (`null` si aucun BERA disponible).
+  String? get beraQualityCrossCheck {
+    final summary = bera?.snowpackSummary.toLowerCase() ?? '';
+    if (summary.isEmpty || finalProfile.quality == SnowQuality.bare) return null;
+
+    final mentionsPowder =
+        summary.contains('poudr') || summary.contains('fraîch') || summary.contains('fraich');
+    final mentionsWet =
+        summary.contains('humid') || summary.contains('lourd') || summary.contains('pourri');
+    final mentionsSpring =
+        summary.contains('printemps') || summary.contains('moquette') || summary.contains('transform');
+    final mentionsCrustOrHard =
+        summary.contains('croût') || summary.contains('crout') || summary.contains('dure') || summary.contains('regel');
+    final mentionsWind =
+        summary.contains('vent') || summary.contains('carton') || summary.contains('plaque');
+
+    final agrees = switch (finalProfile.quality) {
+      SnowQuality.powder => mentionsPowder,
+      SnowQuality.wet => mentionsWet || mentionsSpring,
+      SnowQuality.springCorn => mentionsSpring || mentionsWet || mentionsCrustOrHard,
+      SnowQuality.hardFrozen || SnowQuality.crust => mentionsCrustOrHard || mentionsSpring,
+      SnowQuality.windPacked => mentionsWind || mentionsCrustOrHard,
+      SnowQuality.settled => !mentionsWet,
+      SnowQuality.bare => true,
+    };
+
+    if (agrees) return 'Concordant avec le BERA (${bera!.massifName})';
+    return 'Vigilance : nuance possible par rapport au BERA (${bera!.massifName})';
   }
 
   /// Indique si la pente a subi une érosion au vent ou une surcharge sous le vent.
