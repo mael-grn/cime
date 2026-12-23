@@ -151,13 +151,31 @@ final class _OfflineOutingDetailPageState
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Expanded(
-                    child: ExpressiveWavyProgressBar(
-                      progress: outing.progress,
-                      activeColor: primaryText,
-                      trackColor: isDark
-                          ? AppColors.pureWhite.withAlpha(0x22)
-                          : AppColors.inkBlack.withAlpha(0x14),
-                      height: 14,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          '${(outing.progress * 100).round()} %',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                            color: primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ExpressiveWavyProgressBar(
+                          progress: outing.progress,
+                          activeColor: primaryText,
+                          trackColor: isDark
+                              ? AppColors.pureWhite.withAlpha(0x22)
+                              : AppColors.inkBlack.withAlpha(0x14),
+                          height: 14,
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -165,7 +183,7 @@ final class _OfflineOutingDetailPageState
                     variant: outing.isPaused
                         ? CimeButtonVariant.primary
                         : CimeButtonVariant.secondary,
-                    height: 42,
+                    height: 44,
                     expand: false,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     onPressed: () {
@@ -187,18 +205,6 @@ final class _OfflineOutingDetailPageState
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '${(outing.progress * 100).round()} %',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: primaryText,
-                  ),
-                ),
               ),
               const SizedBox(height: 14),
               CimePillButton(
