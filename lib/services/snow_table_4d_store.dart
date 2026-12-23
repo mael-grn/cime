@@ -68,4 +68,11 @@ final class SnowTable4DStore {
       );
     } catch (_) {}
   }
+
+  Future<void> deleteAll() async {
+    try {
+      final db = await _db.database;
+      await db.delete('snow_tables_4d');
+    } catch (_) {}
+  }
 }

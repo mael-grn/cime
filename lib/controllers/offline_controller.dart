@@ -132,13 +132,34 @@ final class OfflineController extends ChangeNotifier {
       await _cacheService.deleteRegion(regId);
     }
 
-    final secKey = _sectorKeyForOuting(outing);
-    if (secKey != null) {
-      final stillUsed = _outings.any(
-        (other) => other.id != outing.id && _sectorKeyForOuting(other) == secKey,
-      );
-      if (!stillUsed) {
-        await SnowTable4DStore().delete(secKey);
+    final store4D = SnowTable4DStore();
+    if (_outings.isEmpty) {
+      await store4D.deleteAll();
+      return;
+    }
+
+    final keysToCheck = <String>{
+      ?_sectorKeyForOuting(outing),
+      for (final s in outing.sectors)
+        OpenMeteoConfig.sectorFor(
+          (s.bounds.minLat + s.bounds.maxLat) * 0.5,
+          (s.bounds.minLng + s.bounds.maxLng) * 0.5,
+        ).key,
+    };
+    final remainingKeys = <String>{
+      for (final other in _outings)
+        if (other.id != outing.id) ...<String>{
+          ?_sectorKeyForOuting(other),
+          for (final s in other.sectors)
+            OpenMeteoConfig.sectorFor(
+              (s.bounds.minLat + s.bounds.maxLat) * 0.5,
+              (s.bounds.minLng + s.bounds.maxLng) * 0.5,
+            ).key,
+        },
+    };
+    for (final key in keysToCheck) {
+      if (!remainingKeys.contains(key)) {
+        await store4D.delete(key);
       }
     }
   }
