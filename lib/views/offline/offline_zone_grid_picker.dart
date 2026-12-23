@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -5,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
+import 'package:cime/widgets/ski_resort_vector_layer.dart';
 
 /// Encadré carte avec quadrillage simple (sans changement d'échelle ni boutons +/-),
 /// rendu en un seul `CustomPainter` ultra fluide pour sélectionner des carrés.
@@ -18,7 +21,7 @@ final class OfflineZoneGridPicker extends StatefulWidget {
     required this.onToggleSector,
     this.enabled = true,
     this.track,
-    this.skiResortsTileProvider,
+    this.showSkiResorts = false,
   });
 
   final TileProvider tileProvider;
@@ -27,7 +30,7 @@ final class OfflineZoneGridPicker extends StatefulWidget {
   final ValueChanged<GridSector> onToggleSector;
   final bool enabled;
   final Track? track;
-  final TileProvider? skiResortsTileProvider;
+  final bool showSkiResorts;
 
   @override
   State<OfflineZoneGridPicker> createState() => _OfflineZoneGridPickerState();
@@ -38,6 +41,9 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
   late final AnimationController _animCtrl;
   final Map<GridSector, double> _sectorAlpha = <GridSector, double>{};
   final Set<GridSector> _lastSelected = <GridSector>{};
+  final SkiResortService _skiResortService = SkiResortService();
+  SkiResortIndex _skiResortIndex =
+      SkiResortService.cachedIndex ?? SkiResortIndex.empty;
   DateTime _lastTick = DateTime.now();
 
   @override
@@ -51,6 +57,15 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     )..addListener(_stepAnimations);
+    if (widget.showSkiResorts && _skiResortIndex.isEmpty) {
+      unawaited(_loadSkiResorts());
+    }
+  }
+
+  Future<void> _loadSkiResorts() async {
+    final loaded = await _skiResortService.loadIndex();
+    if (!mounted) return;
+    setState(() => _skiResortIndex = loaded);
   }
 
   @override
@@ -143,10 +158,11 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
               tileProvider: widget.tileProvider,
               maxNativeZoom: 17,
             ),
-            if (widget.skiResortsTileProvider case final skiProvider?)
-              TileLayer(
-                tileProvider: skiProvider,
-                maxNativeZoom: 16,
+            if (widget.showSkiResorts)
+              SkiResortVectorLayer(
+                visible: true,
+                opacity: 1.0,
+                index: _skiResortIndex,
               ),
             if (widget.track case final track? when track.points.isNotEmpty)
               if (track.isPoint)
@@ -179,8 +195,20 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
                       points: track.points
                           .map((p) => LatLng(p.lat, p.lng))
                           .toList(growable: false),
-                      strokeWidth: 3.5,
-                      color: AppColors.electricCobalt,
+                      color: track.isActivity
+                          ? AppColors.deepMidnightBlue
+                          : AppColors.electricCobalt,
+                      strokeWidth: 5.5,
+                    ),
+                    Polyline(
+                      points: track.points
+                          .map((p) => LatLng(p.lat, p.lng))
+                          .toList(growable: false),
+                      color: AppColors.pureWhite.withAlpha(235),
+                      strokeWidth: 2.0,
+                      pattern: StrokePattern.dashed(
+                        segments: const <double>[5.0, 6.0],
+                      ),
                     ),
                   ],
                 ),

@@ -198,13 +198,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       cacheService: scope.tileCacheService,
       httpClient: scope.httpTileClient,
     );
-    final skiTileProvider = _isSkiResort
-        ? CachedIgnTileProvider(
-            layer: LayerType.skiResorts,
-            cacheService: scope.tileCacheService,
-            httpClient: scope.httpTileClient,
-          )
-        : null;
 
     final estimatedMb = (_selected.length * 14).round();
     final downloadLabel = _selected.isEmpty
@@ -279,7 +272,7 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
               height: 360,
               child: OfflineZoneGridPicker(
                 tileProvider: tileProvider,
-                skiResortsTileProvider: skiTileProvider,
+                showSkiResorts: _isSkiResort,
                 track: widget.track,
                 initialCenter: _initialCenter,
                 selectedSectors: _selected,

@@ -106,13 +106,6 @@ final class OfflineOutingDetailPage extends StatelessWidget {
           cacheService: scope.tileCacheService,
           httpClient: scope.httpTileClient,
         );
-        final skiTileProvider = _isSkiResort(track)
-            ? CachedIgnTileProvider(
-                layer: LayerType.skiResorts,
-                cacheService: scope.tileCacheService,
-                httpClient: scope.httpTileClient,
-              )
-            : null;
 
         final dateLabel = GeoUtils.formatDateShort(outing.outingDate);
         final expiresLabel = GeoUtils.formatDateShort(outing.expiresAt);
@@ -124,7 +117,7 @@ final class OfflineOutingDetailPage extends StatelessWidget {
               height: 320,
               child: OfflineZoneGridPicker(
                 tileProvider: tileProvider,
-                skiResortsTileProvider: skiTileProvider,
+                showSkiResorts: _isSkiResort(track),
                 track: track,
                 initialCenter: _centerOfTrack(track),
                 selectedSectors: outing.sectors.toSet(),
