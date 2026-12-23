@@ -113,13 +113,34 @@ final class CarnetPointConditionsSection extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 280),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              alignment: Alignment.centerRight,
+              children: <Widget>[
+                ...previousChildren,
+                ?currentChild,
+              ],
+            );
+          },
+          transitionBuilder: (child, animation) {
+            return FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.88, end: 1.0).animate(animation),
+                alignment: Alignment.centerRight,
+                child: child,
+              ),
+            );
+          },
           child: loading
               ? SizedBox(
                   key: const ValueKey<String>('loading'),
                   height: 20,
                   child: Center(
-                    child: CimeLoader(size: 16, color: secondaryText),
+                    child: CimeLoader(size: 16, color: primaryText),
                   ),
                 )
               : Row(
@@ -148,17 +169,13 @@ final class CarnetPointConditionsSection extends StatelessWidget {
       ],
     );
 
-    if (onTap == null) {
-      return Padding(
+    return IgnorePointer(
+      ignoring: onTap == null,
+      child: CimeGroupedTapTile(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        onTap: onTap ?? () {},
         child: content,
-      );
-    }
-
-    return CimeGroupedTapTile(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-      onTap: onTap,
-      child: content,
+      ),
     );
   }
 }
