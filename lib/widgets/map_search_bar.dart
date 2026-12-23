@@ -481,7 +481,13 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
             focusNode: widget.focusNode,
             autofocus: true,
             onChanged: widget.onQueryChanged,
-            onSubmitted: (_) => widget.onDismiss(),
+            onSubmitted: (_) {
+              if (widget.results.isNotEmpty) {
+                widget.onPlaceSelected(widget.results.first);
+              } else {
+                widget.onDismiss();
+              }
+            },
             textInputAction: TextInputAction.search,
             style: TextStyle(
               fontSize: 16,
@@ -613,7 +619,13 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
                               child: GestureDetector(
                                 onTap: () {
                                   CimeHaptics.selection();
-                                  widget.onDismiss();
+                                  if (widget.results.isNotEmpty) {
+                                    widget.onPlaceSelected(
+                                      widget.results.first,
+                                    );
+                                  } else {
+                                    widget.onDismiss();
+                                  }
                                 },
                                 behavior: HitTestBehavior.opaque,
                                 child: _MorphingSearchButton(
