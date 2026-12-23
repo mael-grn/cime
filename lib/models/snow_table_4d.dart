@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/models/snow_lookup_table.dart';
@@ -5,7 +6,9 @@ import 'package:cime/models/snow_timeline_event.dart';
 
 /// Table 4D compacte (`altitude × exposition × pente × encaissement/SVF` × 48 h)
 /// stockée en binaire dans SQLite pour obtenir instantanément hors-ligne la
-/// qualité de neige et la météo heure par heure (Aujourd'hui + Demain).
+/// qualité de neige et la météo heure par heure (Aujourd'hui + Demain),
+/// avec exactement les mêmes règles d'interpolation et de rétention que
+/// [SnowLookupTable].
 final class SnowTable4D {
   SnowTable4D({
     required this.sectorKey,
@@ -45,7 +48,7 @@ final class SnowTable4D {
         svfIdx;
   }
 
-  static int _slotOffset(int profileIdx, int hourIdx) {
+  static int slotOffset(int profileIdx, int hourIdx) {
     return (profileIdx * hoursCount + hourIdx) * bytesPerSlot;
   }
 
@@ -61,7 +64,7 @@ final class SnowTable4D {
     required double precipMm,
     required double cloudPct,
   }) {
-    final off = _slotOffset(profileIdx, hourIdx);
+    final off = slotOffset(profileIdx, hourIdx);
     final depthMm = (depthCm * 10.0).round().clamp(0, 65535);
     final tempI = tempC.round().clamp(-60, 60);
     final windU = windKmh.round().clamp(0, 255);
@@ -76,17 +79,26 @@ final class SnowTable4D {
     data.setUint8(off + 7, cloudU);
   }
 
-  /// Retourne l'instantané horaire (`hourIdx` dans `0..47`) pour un point terrain.
+  /// Retourne l'instantané horaire (`hourIdx` dans `0..47`) pour un point terrain,
+  /// avec interpolation trilinéaire altitude × exposition × pente, atténuation
+  /// basse altitude, rétention gravitationnelle des pentes raides (> 50°) et
+  /// réconciliation stricte du seuil d'enneigement.
   SnowHourSnapshot lookupHour({
     required double elevationM,
     required double slopeDeg,
     required double aspectDeg,
     required double svf,
     required int hourIdx,
+    double bareSnowThresholdCm = 5.0,
+    bool enableSlopeHolding = true,
+    double slopeHoldingStartDeg = 35.0,
+    double slopeHoldingZeroDeg = 65.0,
   }) {
-    if (bytes.length != expectedByteLength || hourIdx < 0 || hourIdx >= hoursCount) {
+    if (bytes.length != expectedByteLength ||
+        hourIdx < 0 ||
+        hourIdx >= hoursCount) {
       return SnowHourSnapshot(
-        hour: hourIdx % 24,
+        hour: hourIdx.clamp(0, 47) % 24,
         depthCm: 0.0,
         quality: SnowQuality.bare,
         tempC: 0.0,
@@ -95,24 +107,37 @@ final class SnowTable4D {
       );
     }
 
+    // 1. Indice d'altitude continu.
     final altPos = ((elevationM - minAltitudeM) / altitudeStepM)
         .clamp(0.0, (altitudeCount - 1).toDouble());
     final altLow = altPos.floor();
     final altHigh = (altLow + 1).clamp(0, altitudeCount - 1);
     final altT = altPos - altLow;
-    final normAspect = ((aspectDeg % 360.0) + 360.0) % 360.0;
-    final aspIdx = (normAspect / 45.0).round() % aspectCount;
 
-    var slpIdx = 0;
-    var bestSlopeDiff = double.infinity;
-    for (var i = 0; i < slopeCount; i++) {
-      final d = (slopeDeg - slopeClassesDeg[i]).abs();
-      if (d < bestSlopeDiff) {
-        bestSlopeDiff = d;
-        slpIdx = i;
+    // 2. Indice d'exposition circulaire (0..7).
+    final normAspect = ((aspectDeg % 360.0) + 360.0) % 360.0;
+    final aspPos = normAspect / 45.0;
+    final aspLow = aspPos.floor() % aspectCount;
+    final aspHigh = (aspLow + 1) % aspectCount;
+    final aspT = aspPos - aspPos.floor();
+
+    // 3. Indice de pente continu sur [0°, 20°, 35°, 50°].
+    var slpLow = 0;
+    var slpHigh = 0;
+    var slpT = 0.0;
+    final clampedSlope = slopeDeg.clamp(0.0, slopeClassesDeg.last);
+    for (var i = 0; i < slopeCount - 1; i++) {
+      final a = slopeClassesDeg[i];
+      final b = slopeClassesDeg[i + 1];
+      if (clampedSlope <= b || i == slopeCount - 2) {
+        slpLow = i;
+        slpHigh = i + 1;
+        slpT = ((clampedSlope - a) / (b - a)).clamp(0.0, 1.0);
+        break;
       }
     }
 
+    // 4. Bucket SVF le plus proche.
     var svfIdx = 0;
     var bestSvfDiff = double.infinity;
     for (var i = 0; i < svfCount; i++) {
@@ -123,36 +148,120 @@ final class SnowTable4D {
       }
     }
 
+    // 5. Interpolation trilinéaire des 8 sommets + vote pondéré par qualité.
     final data = ByteData.sublistView(bytes);
-    final pLow = profileIndexOf(altLow, aspIdx, slpIdx, svfIdx);
-    final pHigh = profileIndexOf(altHigh, aspIdx, slpIdx, svfIdx);
-    final offLow = _slotOffset(pLow, hourIdx);
-    final offHigh = _slotOffset(pHigh, hourIdx);
+    var depthCm = 0.0;
+    var tempC = 0.0;
+    var windKmh = 0.0;
+    var snowWeightSum = 0.0;
+    final qualityWeights = List<double>.filled(SnowQuality.values.length, 0.0);
+    var domWeather = SnowHourWeather.sunny;
+    var domWeatherWeight = -1.0;
 
-    final depthLow = data.getUint16(offLow + 1) / 10.0;
-    final depthHigh = data.getUint16(offHigh + 1) / 10.0;
-    final depthCm = depthLow + (depthHigh - depthLow) * altT;
+    for (var ia = 0; ia <= 1; ia++) {
+      final aIdx = ia == 0 ? altLow : altHigh;
+      final wa = ia == 0 ? (1.0 - altT) : altT;
+      for (var io = 0; io <= 1; io++) {
+        final oIdx = io == 0 ? aspLow : aspHigh;
+        final wo = io == 0 ? (1.0 - aspT) : aspT;
+        for (var islp = 0; islp <= 1; islp++) {
+          final sIdx = islp == 0 ? slpLow : slpHigh;
+          final ws = islp == 0 ? (1.0 - slpT) : slpT;
+          final w = wa * wo * ws;
+          if (w <= 0.0) continue;
 
-    final tempLow = data.getInt8(offLow + 3).toDouble();
-    final tempHigh = data.getInt8(offHigh + 3).toDouble();
-    final tempC = tempLow + (tempHigh - tempLow) * altT;
+          final off = slotOffset(
+            profileIndexOf(aIdx, oIdx, sIdx, svfIdx),
+            hourIdx,
+          );
+          final d = data.getUint16(off + 1) / 10.0;
+          final t = data.getInt8(off + 3).toDouble();
+          final wd = data.getUint8(off + 4).toDouble();
+          final qIdx = data.getUint8(off).clamp(0, SnowQuality.values.length - 1);
+          final q = SnowQuality.values[qIdx];
 
-    final windLow = data.getUint8(offLow + 4).toDouble();
-    final windHigh = data.getUint8(offHigh + 4).toDouble();
-    final windKmh = windLow + (windHigh - windLow) * altT;
+          depthCm += d * w;
+          tempC += t * w;
+          windKmh += wd * w;
+          if (q != SnowQuality.bare) {
+            snowWeightSum += w;
+            qualityWeights[qIdx] += w;
+          }
+          if (w > domWeatherWeight) {
+            domWeatherWeight = w;
+            final wIdx = data
+                .getUint8(off + 5)
+                .clamp(0, SnowHourWeather.values.length - 1);
+            domWeather = SnowHourWeather.values[wIdx];
+          }
+        }
+      }
+    }
 
-    final domOff = altT >= 0.5 ? offHigh : offLow;
-    final qIdx = data.getUint8(domOff).clamp(0, SnowQuality.values.length - 1);
-    final wIdx =
-        data.getUint8(domOff + 5).clamp(0, SnowHourWeather.values.length - 1);
+    // 6. Facteurs post-interpolation identiques à SnowLookupTable.lookup().
+    if (elevationM < 300.0) {
+      depthCm = 0.0;
+    } else {
+      var scale = 1.0;
+      if (elevationM < minAltitudeM) {
+        scale *= ((elevationM - 400.0) / (minAltitudeM - 400.0)).clamp(0.0, 1.0);
+      }
+      if (enableSlopeHolding && slopeDeg > slopeClassesDeg.last) {
+        final hRef = _holdingAt(
+          slopeClassesDeg.last,
+          enableSlopeHolding,
+          slopeHoldingStartDeg,
+          slopeHoldingZeroDeg,
+        );
+        final hCur = _holdingAt(
+          slopeDeg,
+          enableSlopeHolding,
+          slopeHoldingStartDeg,
+          slopeHoldingZeroDeg,
+        );
+        scale *= hRef > 1e-4 ? (hCur / hRef).clamp(0.0, 1.0) : 0.0;
+      }
+      depthCm *= scale;
+    }
+
+    var bestQuality = SnowQuality.bare;
+    var bestQualityWeight = 0.0;
+    for (var i = 0; i < qualityWeights.length; i++) {
+      if (qualityWeights[i] > bestQualityWeight) {
+        bestQualityWeight = qualityWeights[i];
+        bestQuality = SnowQuality.values[i];
+      }
+    }
+
+    final SnowQuality finalQuality;
+    if (depthCm < bareSnowThresholdCm || snowWeightSum <= 0.0) {
+      depthCm = 0.0;
+      finalQuality = SnowQuality.bare;
+    } else {
+      finalQuality = bestQuality;
+    }
 
     return SnowHourSnapshot(
       hour: hourIdx % 24,
       depthCm: depthCm,
-      quality: SnowQuality.values[qIdx],
+      quality: finalQuality,
       tempC: tempC,
       windKmh: windKmh,
-      weather: SnowHourWeather.values[wIdx],
+      weather: domWeather,
     );
+  }
+
+  static double _holdingAt(
+    double slopeDeg,
+    bool enableSlopeHolding,
+    double startDeg,
+    double zeroDegRaw,
+  ) {
+    if (!enableSlopeHolding || slopeDeg <= startDeg) return 1.0;
+    final zeroDeg = math.max(startDeg + 5.0, zeroDegRaw);
+    if (slopeDeg >= zeroDeg) return 0.0;
+    final u = (slopeDeg - startDeg) / (zeroDeg - startDeg);
+    final c = math.cos(u * math.pi * 0.5);
+    return (c * c).clamp(0.0, 1.0);
   }
 }

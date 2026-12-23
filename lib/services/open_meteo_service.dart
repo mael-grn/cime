@@ -100,9 +100,21 @@ final class OpenMeteoService {
   }) async {
     final merged = <int, WeatherHour>{};
     final yesterday = referenceUtc.subtract(const Duration(days: 1));
-    final fetchStart = lastCachedTime != null && lastCachedTime.isAfter(seasonStart)
-        ? lastCachedTime.subtract(const Duration(hours: 24))
-        : seasonStart;
+    // Consolide toujours au moins les 7 derniers jours depuis l'archive réelle
+    // (car les anciennes prévisions J+7 en base peuvent avoir glissé dans le passé).
+    final consolidationFloor = referenceUtc.subtract(const Duration(days: 7));
+    DateTime fetchStart;
+    if (lastCachedTime == null || !lastCachedTime.isAfter(seasonStart)) {
+      fetchStart = seasonStart;
+    } else {
+      final candidate = lastCachedTime.subtract(const Duration(hours: 24));
+      fetchStart = candidate.isBefore(consolidationFloor)
+          ? candidate
+          : consolidationFloor;
+      if (fetchStart.isBefore(seasonStart)) {
+        fetchStart = seasonStart;
+      }
+    }
 
     // 1. Historique saisonnier (si plus ancien que 2 jours).
     if (fetchStart.isBefore(referenceUtc.subtract(const Duration(days: 2)))) {

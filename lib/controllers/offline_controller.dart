@@ -6,6 +6,7 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
+import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/download_notification_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
@@ -231,8 +232,6 @@ final class OfflineController extends ChangeNotifier {
       minLng = math.min(minLng, b.minLng);
       maxLng = math.max(maxLng, b.maxLng);
     }
-    final centerLat = (minLat + maxLat) * 0.5;
-    final centerLng = (minLng + maxLng) * 0.5;
 
     bool isCancelled() => _cancelledOutingIds.contains(outing.id);
     bool isPaused() => _pausedOutingIds.contains(outing.id);
@@ -295,9 +294,31 @@ final class OfflineController extends ChangeNotifier {
         return;
       }
 
-      final sec = OpenMeteoConfig.sectorFor(centerLat, centerLng);
+      // Collecte tous les secteurs Open-Meteo (0.25°) et massifs BERA couverts
+      // par l'ensemble des carrés de la sortie (zéro coupure aux frontières).
+      final uniqueWeatherSectors =
+          <String, ({String key, double lat, double lng})>{};
+      final uniqueMassifs = <int, ({double lat, double lng})>{};
+      for (final s in sectors) {
+        final b = s.bounds;
+        final pts = <(double, double)>[
+          ((b.minLat + b.maxLat) * 0.5, (b.minLng + b.maxLng) * 0.5),
+          (b.minLat, b.minLng),
+          (b.minLat, b.maxLng),
+          (b.maxLat, b.minLng),
+          (b.maxLat, b.maxLng),
+        ];
+        for (final pt in pts) {
+          final sec = OpenMeteoConfig.sectorFor(pt.$1, pt.$2);
+          uniqueWeatherSectors.putIfAbsent(sec.key, () => sec);
+          final massif = MeteoFranceConfig.nearestMassif(pt.$1, pt.$2);
+          if (massif != null) {
+            uniqueMassifs.putIfAbsent(massif.id, () => (lat: pt.$1, lng: pt.$2));
+          }
+        }
+      }
 
-      if (MeteoFranceConfig.hasDpbraKey) {
+      if (MeteoFranceConfig.hasDpbraKey && uniqueMassifs.isNotEmpty) {
         _updateOutingProgress(
           outing.id,
           progress: math.max(currentProgress, 0.85),
@@ -308,7 +329,14 @@ final class OfflineController extends ChangeNotifier {
           subtitle: 'BERA',
           progress: 85,
         );
-        await _meteoFranceService.fetchBera(lat: centerLat, lng: centerLng);
+        for (final m in uniqueMassifs.values) {
+          if (isPaused()) return;
+          if (isCancelled()) {
+            await _abortAndPurge(outing.id);
+            return;
+          }
+          await _meteoFranceService.fetchBera(lat: m.lat, lng: m.lng);
+        }
       }
       if (isPaused()) return;
       if (isCancelled()) {
@@ -327,35 +355,49 @@ final class OfflineController extends ChangeNotifier {
         progress: 90,
       );
 
-      final hours = await _weatherService.fetchSeasonHours(
-        lat: sec.lat,
-        lng: sec.lng,
-      );
-      await _weatherService.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
-      if (MeteoFranceConfig.hasDpobsKey) {
-        await _meteoFranceService.fetchNivoseAnchors(
-          lat: centerLat,
-          lng: centerLng,
+      var totalTable4DBytes = 0;
+      for (final sec in uniqueWeatherSectors.values) {
+        if (isPaused()) return;
+        if (isCancelled()) {
+          await _abortAndPurge(outing.id);
+          return;
+        }
+        final hours = await _weatherService.fetchSeasonHours(
+          lat: sec.lat,
+          lng: sec.lng,
         );
-      }
-      if (isPaused()) return;
-      if (isCancelled()) {
-        await _abortAndPurge(outing.id);
-        return;
-      }
+        final nwpAnchors = await _weatherService.fetchSnowAnchors(
+          lat: sec.lat,
+          lng: sec.lng,
+        );
+        final nivoseAnchors = MeteoFranceConfig.hasDpobsKey
+            ? await _meteoFranceService.fetchNivoseAnchors(
+                lat: sec.lat,
+                lng: sec.lng,
+              )
+            : const <SnowAnchorPoint>[];
+        if (isPaused()) return;
+        if (isCancelled()) {
+          await _abortAndPurge(outing.id);
+          return;
+        }
 
-      final table4D = await compute(
-        SnowAlgorithm.simulate4D,
-        SnowTable4DInput(
-          sectorKey: sec.key,
-          centerLat: sec.lat,
-          centerLng: sec.lng,
-          hours: hours,
-          includeTomorrow: includeTomorrow,
-          config: snowConfig,
-        ),
-      );
-      await _snow4DStore.saveForOuting(outing.id, table4D);
+        final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
+        final table4D = await compute(
+          SnowAlgorithm.simulate4D,
+          SnowTable4DInput(
+            sectorKey: sec.key,
+            centerLat: sec.lat,
+            centerLng: sec.lng,
+            hours: hours,
+            includeTomorrow: includeTomorrow,
+            anchors: mergedAnchors,
+            config: snowConfig,
+          ),
+        );
+        await _snow4DStore.saveForOuting(outing.id, table4D);
+        totalTable4DBytes += table4D.bytes.lengthInBytes;
+      }
 
       if (isPaused()) return;
       if (isCancelled()) {
@@ -370,7 +412,7 @@ final class OfflineController extends ChangeNotifier {
           isPaused: false,
           progress: 1.0,
           statusText: 'Prêt',
-          sizeBytes: tileRes.totalBytes + table4D.bytes.lengthInBytes,
+          sizeBytes: tileRes.totalBytes + totalTable4DBytes,
         );
         final next = List<OfflineOuting>.of(_outings);
         next[completeIdx] = completed;

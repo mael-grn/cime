@@ -15,6 +15,7 @@ import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
 import 'package:cime/services/snow_algorithm.dart';
+import 'package:cime/services/snow_render_worker.dart';
 import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/utils/dem_horizon_utils.dart';
 
@@ -100,6 +101,7 @@ final class SnowController extends ChangeNotifier {
     _sectorTables.clear();
     _pointReportCache.clear();
     _pointEstimateCache.clear();
+    SnowRenderWorker.instance.clearCache();
     _currentTable = null;
     _inspectedPoint = null;
     _inspectedReport = null;
@@ -241,9 +243,15 @@ final class SnowController extends ChangeNotifier {
           lat: sector.lat,
           lng: sector.lng,
         ),
+        _meteoFranceService.fetchNivoseAnchors(
+          lat: sector.lat,
+          lng: sector.lng,
+        ),
       ]);
       final hours = results[0] as List<WeatherHour>;
-      final anchors = results[1] as List<SnowAnchorPoint>;
+      final nwpAnchors = results[1] as List<SnowAnchorPoint>;
+      final nivoseAnchors = results[2] as List<SnowAnchorPoint>;
+      final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
 
       final table = await compute(
         SnowAlgorithm.simulate,
@@ -252,7 +260,7 @@ final class SnowController extends ChangeNotifier {
           centerLat: sector.lat,
           centerLng: sector.lng,
           hours: hours,
-          anchors: anchors,
+          anchors: mergedAnchors,
           config: _algorithmConfig,
         ),
       );
@@ -319,13 +327,11 @@ final class SnowController extends ChangeNotifier {
     if (reqId != _inspectRequestSeq) return;
     if (offline4D != null) {
       final cachedBera = await _meteoFranceService.fetchBera(
-            lat: lat,
-            lng: lng,
-            offlineOnly: true,
-          ) ??
-          _currentBera;
+        lat: lat,
+        lng: lng,
+        offlineOnly: true,
+      );
       if (reqId != _inspectRequestSeq) return;
-      if (cachedBera != null) _currentBera = cachedBera;
       final nowUtc = DateTime.now().toUtc();
       final hourIdx = nowUtc
           .difference(offline4D.startDayUtc)
@@ -337,6 +343,10 @@ final class SnowController extends ChangeNotifier {
         aspectDeg: terrain.aspectDeg,
         svf: 0.85,
         hourIdx: hourIdx,
+        bareSnowThresholdCm: _algorithmConfig.bareSnowThresholdCm,
+        enableSlopeHolding: _algorithmConfig.enableSlopeHolding,
+        slopeHoldingStartDeg: _algorithmConfig.slopeHoldingStartDeg,
+        slopeHoldingZeroDeg: _algorithmConfig.slopeHoldingZeroDeg,
       );
       _pendingInspectLocation = null;
       _isInspectedDepthLoading = false;
@@ -363,6 +373,7 @@ final class SnowController extends ChangeNotifier {
 
     final cachedTable = _sectorTables[sector.key] ??
         (_currentTable?.sectorKey == sector.key ? _currentTable : null);
+    final pointBeraFuture = _meteoFranceService.fetchBera(lat: lat, lng: lng);
 
     // Affiche immédiatement la bulle avec ALT / PENTE / EXPO et la hauteur si la table
     // du secteur est déjà en mémoire ; sinon un loader compact remplace juste le nombre.
@@ -381,14 +392,37 @@ final class SnowController extends ChangeNotifier {
               aspectDeg: terrain.aspectDeg,
             )
           : SnowProfile.bare,
-      bera: _currentBera,
     );
     notifyListeners();
 
-    if (cachedTable != null) return;
+    if (cachedTable != null) {
+      final pointBera = await pointBeraFuture;
+      if (reqId != _inspectRequestSeq) return;
+      if (pointBera != null) {
+        _inspectedPoint = SnowPointEstimate(
+          lat: lat,
+          lng: lng,
+          elevationM: terrain.elevationM,
+          slopeDeg: terrain.slopeDeg,
+          aspectDeg: terrain.aspectDeg,
+          profile: cachedTable.lookup(
+            elevationM: terrain.elevationM,
+            slopeDeg: terrain.slopeDeg,
+            aspectDeg: terrain.aspectDeg,
+          ),
+          bera: pointBera,
+        );
+        notifyListeners();
+      }
+      return;
+    }
 
-    await ensureSectorLoaded(lat: lat, lng: lng);
+    await Future.wait<Object?>(<Future<Object?>>[
+      ensureSectorLoaded(lat: lat, lng: lng),
+      pointBeraFuture,
+    ]);
     if (reqId != _inspectRequestSeq) return;
+    final pointBera = await pointBeraFuture;
 
     final loadedTable = _sectorTables[sector.key] ??
         (_currentTable?.sectorKey == sector.key ? _currentTable : null);
@@ -406,7 +440,7 @@ final class SnowController extends ChangeNotifier {
               aspectDeg: terrain.aspectDeg,
             )
           : SnowProfile.bare,
-      bera: _currentBera,
+      bera: pointBera,
     );
     notifyListeners();
   }
@@ -578,6 +612,10 @@ final class SnowController extends ChangeNotifier {
       aspectDeg: aspectDeg,
       svf: 0.85,
       hourIdx: curHourIdx,
+      bareSnowThresholdCm: _algorithmConfig.bareSnowThresholdCm,
+      enableSlopeHolding: _algorithmConfig.enableSlopeHolding,
+      slopeHoldingStartDeg: _algorithmConfig.slopeHoldingStartDeg,
+      slopeHoldingZeroDeg: _algorithmConfig.slopeHoldingZeroDeg,
     );
 
     final dayCount = table4D.includeTomorrow ? 2 : 1;
@@ -594,6 +632,10 @@ final class SnowController extends ChangeNotifier {
           aspectDeg: aspectDeg,
           svf: 0.85,
           hourIdx: dayIdx * 24 + h,
+          bareSnowThresholdCm: _algorithmConfig.bareSnowThresholdCm,
+          enableSlopeHolding: _algorithmConfig.enableSlopeHolding,
+          slopeHoldingStartDeg: _algorithmConfig.slopeHoldingStartDeg,
+          slopeHoldingZeroDeg: _algorithmConfig.slopeHoldingZeroDeg,
         );
         hourly[h] = s;
         if (s.tempC < minT) minT = s.tempC;
@@ -660,8 +702,8 @@ final class SnowController extends ChangeNotifier {
       lastLongwaveCoolingC: 0.0,
       anchorCalibrationApplied: true,
       anchorsUsedCount: 0,
-      bera: bera ?? _currentBera,
-      timelineEvents: events,
+      bera: bera,
+      timelineEvents: events.reversed.toList(growable: false),
       isOfflinePack: true,
       config: _algorithmConfig,
     );
@@ -683,12 +725,10 @@ final class SnowController extends ChangeNotifier {
     if (offline4D != null) {
       onStatus?.call('Lecture des données de sortie hors ligne…');
       final cachedBera = await _meteoFranceService.fetchBera(
-            lat: lat,
-            lng: lng,
-            offlineOnly: true,
-          ) ??
-          _currentBera;
-      if (cachedBera != null) _currentBera = cachedBera;
+        lat: lat,
+        lng: lng,
+        offlineOnly: true,
+      );
       return _buildOfflineReport(
         table4D: offline4D,
         lat: lat,

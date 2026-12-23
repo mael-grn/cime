@@ -1741,7 +1741,8 @@ abstract final class SnowAlgorithm {
 
   /// Construit la table 4D compacte (`17 alt × 8 expo × 4 pentes × 3 SVF × 48 h`)
   /// sur les journées `Aujourd'hui` (0..23 h) et `Demain` (24..47 h) en exécutant
-  /// exactement la même physique horaire V4 depuis le début de saison.
+  /// exactement la même physique horaire V4 + recalage isotonique PAVA (ancres
+  /// Open-Meteo + Nivôse) qu'en ligne.
   static SnowTable4D simulate4D(SnowTable4DInput input) {
     final nowUtc = (input.targetTimeUtc ?? DateTime.now()).toUtc();
     final nowLocal = nowUtc.toLocal();
@@ -1770,10 +1771,29 @@ abstract final class SnowAlgorithm {
 
     final startMs = startDayUtc.millisecondsSinceEpoch;
     final endMs = endWindowUtc.millisecondsSinceEpoch;
+    final nowMs = nowUtc.millisecondsSinceEpoch;
+    SnowAnchorPoint? latestSeriesAnchor;
+    List<SnowProfile>? rawProfilesAtNow;
 
     for (final hour in input.hours) {
       final hMs = hour.timeUtc.millisecondsSinceEpoch;
       if (hMs >= endMs) break;
+
+      if (hMs <= nowMs) {
+        final dCm = hour.modelSnowDepthCm;
+        if (dCm != null) {
+          latestSeriesAnchor = SnowAnchorPoint(
+            elevationM: hour.modelElevationM,
+            depthCm: dCm,
+          );
+        }
+      } else {
+        rawProfilesAtNow ??= List<SnowProfile>.generate(
+          SnowTable4D.totalProfiles,
+          (i) => _toProfile(states[i], cfg),
+          growable: false,
+        );
+      }
 
       final basePrecipMm = _resolvePrecipMm(hour);
       final baseLapse = _baseLapsePerM(hour, cfg);
@@ -1882,6 +1902,75 @@ abstract final class SnowAlgorithm {
       }
     }
 
+    // Applique exactement le même recalage isotonique PAVA qu'en ligne
+    // sur les 48 h encodées pour chaque classe d'encaissement SVF.
+    final effectiveAnchors = input.anchors.isNotEmpty
+        ? input.anchors
+        : <SnowAnchorPoint>[?latestSeriesAnchor];
+    if (cfg.enableAnchorCalibration && effectiveAnchors.isNotEmpty) {
+      final refProfiles = rawProfilesAtNow ??
+          List<SnowProfile>.generate(
+            SnowTable4D.totalProfiles,
+            (i) => _toProfile(states[i], cfg),
+            growable: false,
+          );
+      for (var svfIdx = 0; svfIdx < SnowTable4D.svfCount; svfIdx++) {
+        final slice = List<SnowProfile>.generate(
+          SnowLookupTable.totalProfiles,
+          (i) {
+            final alt = i ~/ (SnowLookupTable.aspectCount * SnowLookupTable.slopeCount);
+            final rem = i % (SnowLookupTable.aspectCount * SnowLookupTable.slopeCount);
+            final asp = rem ~/ SnowLookupTable.slopeCount;
+            final slp = rem % SnowLookupTable.slopeCount;
+            return refProfiles[SnowTable4D.profileIndexOf(alt, asp, slp, svfIdx)];
+          },
+          growable: false,
+        );
+        final calibrated = calibrateAnchors(
+          rawProfiles: slice,
+          anchors: effectiveAnchors,
+          bareSnowThresholdCm: cfg.bareSnowThresholdCm,
+        );
+        for (var i = 0; i < SnowLookupTable.totalProfiles; i++) {
+          final alt = i ~/ (SnowLookupTable.aspectCount * SnowLookupTable.slopeCount);
+          final rem = i % (SnowLookupTable.aspectCount * SnowLookupTable.slopeCount);
+          final asp = rem ~/ SnowLookupTable.slopeCount;
+          final slp = rem % SnowLookupTable.slopeCount;
+          final pIdx = SnowTable4D.profileIndexOf(alt, asp, slp, svfIdx);
+          final rawD = slice[i].depthCm;
+          final calD = calibrated[i].depthCm;
+          final double scale;
+          final double offset;
+          if (rawD > 1.0) {
+            scale = (calD / rawD).clamp(0.0, 3.0);
+            offset = 0.0;
+          } else {
+            scale = 1.0;
+            offset = math.max(0.0, calD - rawD);
+          }
+          for (var h = 0; h < SnowTable4D.hoursCount; h++) {
+            final off = SnowTable4D.slotOffset(pIdx, h);
+            final slotDepth = data.getUint16(off + 1) / 10.0;
+            final nextDepth = math.max(0.0, slotDepth * scale + offset);
+            final nextDepthMm = (nextDepth * 10.0).round().clamp(0, 65535);
+            data.setUint16(off + 1, nextDepthMm);
+            final rawQ = SnowQuality.values[
+                data.getUint8(off).clamp(0, SnowQuality.values.length - 1)];
+            final slotTemp = data.getInt8(off + 3).toDouble();
+            final SnowQuality nextQ;
+            if (nextDepth < cfg.bareSnowThresholdCm) {
+              nextQ = SnowQuality.bare;
+            } else if (rawQ == SnowQuality.bare) {
+              nextQ = slotTemp > 2.0 ? SnowQuality.wet : SnowQuality.settled;
+            } else {
+              nextQ = rawQ;
+            }
+            data.setUint8(off, nextQ.index);
+          }
+        }
+      }
+    }
+
     return SnowTable4D(
       sectorKey: input.sectorKey,
       startDayUtc: startDayUtc,
@@ -1900,6 +1989,7 @@ final class SnowTable4DInput {
     required this.centerLng,
     required this.hours,
     required this.includeTomorrow,
+    this.anchors = const <SnowAnchorPoint>[],
     this.targetTimeUtc,
     this.config = SnowAlgorithmConfig.defaults,
   });
@@ -1909,6 +1999,7 @@ final class SnowTable4DInput {
   final double centerLng;
   final List<WeatherHour> hours;
   final bool includeTomorrow;
+  final List<SnowAnchorPoint> anchors;
   final DateTime? targetTimeUtc;
   final SnowAlgorithmConfig config;
 }

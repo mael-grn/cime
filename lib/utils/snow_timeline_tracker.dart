@@ -42,7 +42,8 @@ final class SnowTimelineTracker {
     required SnowQuality quality,
     required SnowAlgorithmConfig cfg,
   }) {
-    final dayKey = timeUtc.year * 10000 + timeUtc.month * 100 + timeUtc.day;
+    final local = timeUtc.toLocal();
+    final dayKey = local.year * 10000 + local.month * 100 + local.day;
     if (_curDayKey != null && _curDayKey != dayKey) {
       _flushDay(cfg);
     }
@@ -62,7 +63,7 @@ final class SnowTimelineTracker {
       _dayHourly = <int, SnowHourSnapshot>{};
     }
 
-    final localHour = timeUtc.toLocal().hour;
+    final localHour = local.hour;
     if (localHour == 12 || (localHour == 13 && _dayMiddayQuality == null)) {
       _dayMiddayQuality = quality;
     }
@@ -402,6 +403,7 @@ final class SnowTimelineTracker {
         minTempC: _dayMinTempC.isFinite ? _dayMinTempC : null,
         maxTempC: _dayMaxTempC.isFinite ? _dayMaxTempC : null,
         windKmh: _dayMaxWindKmh,
+        hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
       ),
     );
   }

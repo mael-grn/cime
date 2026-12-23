@@ -171,8 +171,9 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
     List<SnowAnalysisReport>? allBands,
     int? bandIdx,
   }) {
-    final events = _buildChronologicalEvents(report);
-    final todayIdx = _findTodayIndex(events, report.computedAtUtc);
+    final nowUtc = DateTime.now().toUtc();
+    final events = _buildChronologicalEvents(report, nowUtc);
+    final todayIdx = _findTodayIndex(events, nowUtc);
     final existingCtrl = _pageCtrl;
     final int targetIdx;
     if (existingCtrl == null) {
@@ -216,10 +217,14 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
     _applyReport(_bandReports[index], bandIdx: index);
   }
 
-  List<SnowTimelineEvent> _buildChronologicalEvents(SnowAnalysisReport r) {
-    final todayLocal = r.computedAtUtc.toLocal();
+  List<SnowTimelineEvent> _buildChronologicalEvents(
+    SnowAnalysisReport r,
+    DateTime nowUtc,
+  ) {
+    final todayLocal = nowUtc.toLocal();
     final todayDate = DateTime(todayLocal.year, todayLocal.month, todayLocal.day);
-    // Fenêtre calendaire stricte [J-7 .. J+7] dédupliquée par jour local.
+    // Fenêtre calendaire stricte [J-7 .. J+7] dédupliquée par jour local et
+    // triée par ordre chronologique croissant (passé -> aujourd'hui -> futur).
     final seenDays = <String>{};
     final uniqueWindow = <SnowTimelineEvent>[];
     for (final e in r.timelineEvents) {
@@ -233,7 +238,8 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
       }
     }
     if (uniqueWindow.isNotEmpty) {
-      return uniqueWindow.reversed.toList(growable: false);
+      uniqueWindow.sort((a, b) => a.dateUtc.compareTo(b.dateUtc));
+      return uniqueWindow;
     }
     if (r.timelineEvents.isNotEmpty) {
       return <SnowTimelineEvent>[r.timelineEvents.first];

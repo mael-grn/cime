@@ -122,7 +122,8 @@ final class _SnowTileImageProvider
     }
 
     const size = DemTerrainUtils.fastRenderSize;
-    final cacheKey = '${activeTable.sectorKey}_${mode.name}_${z}_${x}_$y';
+    final stamp = activeTable.computedAtUtc.millisecondsSinceEpoch;
+    final cacheKey = '${activeTable.sectorKey}_${stamp}_${mode.name}_${z}_${x}_$y';
     final cachedRgba = SnowRenderWorker.instance.getCached(cacheKey);
     if (cachedRgba != null) {
       return _decodeRgbaImage(cachedRgba, size, size);
@@ -209,9 +210,18 @@ final class _SnowTileImageProvider
         other.z == z &&
         other.x == x &&
         other.y == y &&
-        other.mode == mode;
+        other.mode == mode &&
+        other.table?.sectorKey == table?.sectorKey &&
+        other.table?.computedAtUtc == table?.computedAtUtc;
   }
 
   @override
-  int get hashCode => Object.hash(z, x, y, mode);
+  int get hashCode => Object.hash(
+        z,
+        x,
+        y,
+        mode,
+        table?.sectorKey,
+        table?.computedAtUtc,
+      );
 }
