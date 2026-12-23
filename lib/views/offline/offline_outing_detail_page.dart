@@ -183,114 +183,149 @@ final class _OfflineOutingDetailPageState
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
+              CimePillButton(
+                variant: outing.isPaused
+                    ? CimeButtonVariant.primary
+                    : CimeButtonVariant.secondary,
+                height: 46,
+                onPressed: () {
+                  CimeHaptics.selection();
+                  if (outing.isPaused) {
+                    scope.offlineController.resumeOutingDownload(
+                      outing.id,
+                      snowConfig: scope.snowController.algorithmConfig,
+                    );
+                  } else {
+                    scope.offlineController.pauseOutingDownload(outing.id);
+                  }
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(
+                      outing.isPaused
+                          ? Icons.play_arrow_rounded
+                          : Icons.pause_rounded,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      outing.isPaused ? 'Reprendre' : 'Mettre en pause',
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               CimePillButton(
                 variant: CimeButtonVariant.danger,
-                height: 44,
+                height: 46,
                 onPressed: () async {
                   final ok = await CancelDownloadDialog.show(context);
                   if (!ok || !context.mounted) return;
                   await scope.offlineController.cancelOutingDownload(outing.id);
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
+                  scope.snowController.clearPointCaches();
+                  if (mounted) {
+                    Navigator.of(this.context).pop();
                   }
                 },
                 child: const Text('Annuler le téléchargement'),
               ),
+            ] else ...<Widget>[
+              const SizedBox(height: 18),
+              CimeGroupedColumn(
+                itemPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 15,
+                ),
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        'Date de la sortie',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                          color: secondaryText,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        dateLabel,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: primaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        'Suppression auto.',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                          color: secondaryText,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        expiresLabel,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: primaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Opacity(
+                opacity: _isDeleting ? 0.55 : 1.0,
+                child: CimePillButton(
+                  variant: CimeButtonVariant.danger,
+                  height: 48,
+                  onPressed: _isDeleting
+                      ? null
+                      : () async {
+                          final ok =
+                              await ConfirmDeleteOutingDialog.show(context);
+                          if (!ok || !context.mounted) return;
+                          CimeHaptics.medium();
+                          setState(() => _isDeleting = true);
+                          await scope.offlineController.deleteOuting(outing.id);
+                          scope.snowController.clearPointCaches();
+                          if (mounted) {
+                            Navigator.of(this.context).pop();
+                          }
+                        },
+                  child: _isDeleting
+                      ? const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            CimeLoader(
+                              size: 18,
+                              color: AppColors.pureWhite,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Suppression…'),
+                          ],
+                        )
+                      : const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(Icons.delete_outline_rounded, size: 20),
+                            SizedBox(width: 8),
+                            Text('Supprimer la sortie'),
+                          ],
+                        ),
+                ),
+              ),
             ],
-            const SizedBox(height: 18),
-            CimeGroupedColumn(
-              itemPadding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 15,
-              ),
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Text(
-                      'Date de la sortie',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      dateLabel,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: primaryText,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: <Widget>[
-                    Text(
-                      'Suppression auto.',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      expiresLabel,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: primaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Opacity(
-              opacity: (outing.isDownloading || _isDeleting) ? 0.55 : 1.0,
-              child: CimePillButton(
-                variant: CimeButtonVariant.danger,
-                height: 48,
-                onPressed: (outing.isDownloading || _isDeleting)
-                    ? null
-                    : () async {
-                        final ok =
-                            await ConfirmDeleteOutingDialog.show(context);
-                        if (!ok || !context.mounted) return;
-                        CimeHaptics.medium();
-                        setState(() => _isDeleting = true);
-                        await scope.offlineController.deleteOuting(outing.id);
-                        scope.snowController.clearPointCaches();
-                        if (mounted) {
-                          Navigator.of(this.context).pop();
-                        }
-                      },
-                child: _isDeleting
-                    ? const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          CimeLoader(
-                            size: 18,
-                            color: AppColors.pureWhite,
-                          ),
-                          SizedBox(width: 10),
-                          Text('Suppression…'),
-                        ],
-                      )
-                    : const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Icon(Icons.delete_outline_rounded, size: 20),
-                          SizedBox(width: 8),
-                          Text('Supprimer la sortie'),
-                        ],
-                      ),
-              ),
-            ),
           ],
         );
       },

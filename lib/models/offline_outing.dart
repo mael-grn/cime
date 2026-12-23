@@ -13,6 +13,7 @@ final class OfflineOuting {
     required this.sectors,
     this.regionId,
     this.isDownloading = false,
+    this.isPaused = false,
     this.progress = 1.0,
     this.statusText = '',
   });
@@ -29,14 +30,17 @@ final class OfflineOuting {
   final List<GridSector> sectors;
   final String? regionId;
   final bool isDownloading;
+  final bool isPaused;
   final double progress;
   final String statusText;
 
-  bool get isExpired => !isDownloading && DateTime.now().isAfter(expiresAt);
+  bool get isExpired =>
+      (!isDownloading || isPaused) && DateTime.now().isAfter(expiresAt);
 
   OfflineOuting copyWith({
     String? regionId,
     bool? isDownloading,
+    bool? isPaused,
     double? progress,
     String? statusText,
   }) {
@@ -49,6 +53,7 @@ final class OfflineOuting {
       sectors: sectors,
       regionId: regionId ?? this.regionId,
       isDownloading: isDownloading ?? this.isDownloading,
+      isPaused: isPaused ?? this.isPaused,
       progress: progress ?? this.progress,
       statusText: statusText ?? this.statusText,
     );
@@ -61,6 +66,8 @@ final class OfflineOuting {
         'outingDate': outingDate.toIso8601String(),
         'expiresAt': expiresAt.toIso8601String(),
         'regionId': regionId,
+        'isPaused': isPaused,
+        'progress': progress,
         'sectors': <Map<String, int>>[
           for (final s in sectors)
             <String, int>{'x': s.x, 'y': s.y, 'z': s.zoom},
@@ -106,6 +113,12 @@ final class OfflineOuting {
       }
     }
 
+    final isPaused = raw['isPaused'] == true;
+    final progressRaw = raw['progress'];
+    final progress = progressRaw is num
+        ? progressRaw.toDouble().clamp(0.0, 1.0)
+        : (isPaused ? 0.0 : 1.0);
+
     return OfflineOuting(
       id: id,
       trackId: trackId,
@@ -114,6 +127,10 @@ final class OfflineOuting {
       expiresAt: expiresAt,
       sectors: sectors,
       regionId: raw['regionId'] as String?,
+      isDownloading: isPaused,
+      isPaused: isPaused,
+      progress: progress,
+      statusText: isPaused ? 'En pause' : '',
     );
   }
 }
