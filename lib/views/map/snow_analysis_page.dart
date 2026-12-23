@@ -459,23 +459,43 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
             )
           : null,
       body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 560),
+        duration: const Duration(milliseconds: 680),
         reverseDuration: const Duration(milliseconds: 240),
         transitionBuilder: (child, animation) {
           final isContent =
               child.key == const ValueKey<String>('content');
-          final curved = CurvedAnimation(
+          final fadeCurved = CurvedAnimation(
             parent: animation,
             curve: isContent
-                ? const Interval(0.46, 1.0, curve: Curves.easeOutCubic)
+                ? const Interval(0.42, 0.85, curve: Curves.easeOutCubic)
                 : const Interval(0.0, 1.0, curve: Curves.easeOutCubic),
-            reverseCurve: const Interval(0.54, 1.0, curve: Curves.easeInCubic),
+            reverseCurve: const Interval(0.56, 1.0, curve: Curves.easeInCubic),
+          );
+          final springCurved = CurvedAnimation(
+            parent: animation,
+            curve: isContent
+                ? const Interval(
+                    0.40,
+                    1.0,
+                    curve: AppAnimations.expressiveSpringCurve,
+                  )
+                : const Interval(0.0, 1.0, curve: Curves.easeOutCubic),
+            reverseCurve: const Interval(0.56, 1.0, curve: Curves.easeInCubic),
           );
           return FadeTransition(
-            opacity: curved,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
-              child: child,
+            opacity: fadeCurved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: isContent ? const Offset(0, 0.045) : Offset.zero,
+                end: Offset.zero,
+              ).animate(springCurved),
+              child: ScaleTransition(
+                scale: Tween<double>(
+                  begin: isContent ? 0.92 : 0.94,
+                  end: 1.0,
+                ).animate(springCurved),
+                child: child,
+              ),
             ),
           );
         },
