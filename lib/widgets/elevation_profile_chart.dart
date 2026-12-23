@@ -125,6 +125,33 @@ final class ElevationProfileChart extends StatefulWidget {
     return raw.reversed.toList(growable: false);
   }
 
+  /// Calcule la pente longitudinale réelle (°) le long du profil à la fraction [frac] (`0..1`),
+  /// sur une fenêtre centrée (`±1` segment) pour lisser le bruit MNT tout en restant fidèle
+  /// aux ruptures de pente locales (ne confond jamais avec le dévers du versant).
+  static double computeLongitudinalSlopeDeg({
+    required List<double> orientedElevations,
+    required double totalDistanceMeters,
+    required double frac,
+  }) {
+    final n = orientedElevations.length;
+    if (n < 2 || totalDistanceMeters <= 1.0) return 0.0;
+
+    final clampedFrac = frac.clamp(0.0, 1.0);
+    final segDistM = totalDistanceMeters / (n - 1);
+    if (segDistM <= 0.5) return 0.0;
+
+    final pos = clampedFrac * (n - 1);
+    final centerIdx = pos.round().clamp(0, n - 1);
+    final lo = (centerIdx - 1).clamp(0, n - 1);
+    final hi = (centerIdx + 1).clamp(0, n - 1);
+    final spanSegs = hi - lo;
+    if (spanSegs <= 0) return 0.0;
+
+    final dElev = (orientedElevations[hi] - orientedElevations[lo]).abs();
+    final runM = segDistM * spanSegs;
+    return math.atan(dElev / runM) * (180.0 / math.pi);
+  }
+
   @override
   State<ElevationProfileChart> createState() => _ElevationProfileChartState();
 }
@@ -162,19 +189,11 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
     final elevM = oriented[idx] + (oriented[idx + 1] - oriented[idx]) * t;
 
     final distM = widget.totalDistanceMeters * frac;
-    final double slopeDeg;
-    if (orientedSlopes != null && orientedSlopes.length == n) {
-      slopeDeg = orientedSlopes[idx] +
-          (orientedSlopes[idx + 1] - orientedSlopes[idx]) * t;
-    } else {
-      final segDistM = widget.totalDistanceMeters / (n - 1);
-      if (segDistM > 0.5) {
-        final dElev = (oriented[idx + 1] - oriented[idx]).abs();
-        slopeDeg = math.atan(dElev / segDistM) * (180.0 / math.pi);
-      } else {
-        slopeDeg = 0.0;
-      }
-    }
+    final slopeDeg = ElevationProfileChart.computeLongitudinalSlopeDeg(
+      orientedElevations: oriented,
+      totalDistanceMeters: widget.totalDistanceMeters,
+      frac: frac,
+    );
 
     return (elevM: elevM, slopeDeg: slopeDeg, distM: distM);
   }
