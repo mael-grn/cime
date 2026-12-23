@@ -141,7 +141,7 @@ final class TrackTypeTag extends StatelessWidget {
         ? AppColors.pureWhite.withAlpha(0x16)
         : AppColors.iconContainerLight;
     final (String label, Color bg, Color fg) = track.isPoint
-        ? ('Point', neutralBg, neutralFg)
+        ? (track.typeLabel, neutralBg, neutralFg)
         : track.isActivity
             ? ('Activité', neutralBg, neutralFg)
             : ('Tracé', neutralBg, neutralFg);

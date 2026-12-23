@@ -307,7 +307,7 @@ final class _PinnedCircleTileState extends State<_PinnedCircleTile>
       CarnetFolderComposite(:final folder) => (folder.name, 'Dossier'),
       CarnetTrackLeaf(:final track) => (
           track.massif.isNotEmpty ? track.massif : track.name,
-          track.points.length <= 1 ? 'Point' : 'Tracé',
+          track.typeLabel,
         ),
     };
   }

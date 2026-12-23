@@ -15,6 +15,7 @@ final class Track {
     this.massif = 'Alpes',
     this.isActivity = false,
     this.isPoint = false,
+    this.placeType,
     this.duration,
     this.maxSpeedKmh,
     this.folderName,
@@ -31,9 +32,18 @@ final class Track {
   final String massif;
   final bool isActivity;
   final bool isPoint;
+  final String? placeType;
   final Duration? duration;
   final double? maxSpeedKmh;
   final String? folderName;
+
+  /// Libellé lisible du type d'élément (Station, Sommet, Refuge, Ville, Point, Activité, Tracé…).
+  String get typeLabel {
+    final custom = placeType?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    if (isPoint || points.length <= 1) return 'Point';
+    return isActivity ? 'Activité' : 'Tracé';
+  }
 
   Track copyWith({
     String? name,
@@ -45,6 +55,7 @@ final class Track {
     String? massif,
     bool? isActivity,
     bool? isPoint,
+    String? placeType,
     Duration? duration,
     double? maxSpeedKmh,
     String? folderName,
@@ -62,6 +73,7 @@ final class Track {
       massif: massif ?? this.massif,
       isActivity: isActivity ?? this.isActivity,
       isPoint: isPoint ?? this.isPoint,
+      placeType: placeType ?? this.placeType,
       duration: duration ?? this.duration,
       maxSpeedKmh: maxSpeedKmh ?? this.maxSpeedKmh,
       folderName: clearFolder ? null : (folderName ?? this.folderName),

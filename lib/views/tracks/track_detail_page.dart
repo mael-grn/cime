@@ -172,12 +172,7 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
         final isVisibleOnMap = widget.mapController.isTrackVisible(current.id);
         final secondaryText = AppColors.secondaryText(isDark);
         final infoRows = <(String, String)>[
-          (
-            'Type',
-            current.isPoint
-                ? 'Point'
-                : (current.isActivity ? 'Activité' : 'Tracé'),
-          ),
+          ('Type', current.typeLabel),
           ('Date', GeoUtils.formatDateShort(current.createdAt)),
         ];
         if (current.isPoint) {

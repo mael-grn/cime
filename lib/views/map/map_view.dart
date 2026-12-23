@@ -648,7 +648,18 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       name: place.name,
       lat: place.lat,
       lng: place.lng,
+      placeType: _formatPlaceType(place.kind),
     );
+  }
+
+  static String? _formatPlaceType(String? rawKind) {
+    final trimmed = rawKind?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    if (lower.contains('station')) return 'Station';
+    if (lower == 'commune') return 'Ville';
+    if (lower.startsWith('lieu-dit')) return 'Lieu-dit';
+    return trimmed[0].toUpperCase() + trimmed.substring(1);
   }
 
   void _syncCameraToFocusedTrack(AppScope scope) {
