@@ -124,7 +124,11 @@ final class _SnowTileImageProvider
     }
 
     var cancelled = false;
-    cancelLoading.then((_) => cancelled = true);
+    var loaded = false;
+    cancelLoading.then((_) {
+      cancelled = true;
+      if (!loaded) PaintingBinding.instance.imageCache.evict(key);
+    });
 
     try {
       final pngBytes = await demService.fetchDemPngTile(
@@ -139,6 +143,7 @@ final class _SnowTileImageProvider
         return null;
       }
       if (pngBytes == null) {
+        loaded = true;
         return await _decodeRgbaImage(_emptyRgba, 1, 1);
       }
 
@@ -164,19 +169,21 @@ final class _SnowTileImageProvider
       }
 
       SnowRenderWorker.instance.putCached(cacheKey, rgba);
+      loaded = true;
       return await _decodeRgbaImage(rgba, size, size);
     } on TileCancelledException {
       PaintingBinding.instance.imageCache.evict(key);
       return null;
     } on TileDownloadException catch (e) {
       if (e.statusCode == 400 || e.statusCode == 404) {
+        loaded = true;
         return _decodeRgbaImage(_emptyRgba, 1, 1);
       }
       PaintingBinding.instance.imageCache.evict(key);
-      return null;
+      rethrow;
     } catch (_) {
       PaintingBinding.instance.imageCache.evict(key);
-      return null;
+      rethrow;
     }
   }
 

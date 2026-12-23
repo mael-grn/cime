@@ -33,8 +33,13 @@ final class DemTileService {
         _cacheService.getMemoryTile(IgnConfig.terrariumDemLayer, z, x, y);
     if (mem != null) return mem;
 
-    final cached =
-        await _cacheService.getTile(IgnConfig.terrariumDemLayer, z, x, y);
+    final cached = await _cacheService.getTile(
+      IgnConfig.terrariumDemLayer,
+      z,
+      x,
+      y,
+      cancelLoading: cancelLoading,
+    );
     if (cached != null) return cached;
 
     if (offlineOnly) return null;

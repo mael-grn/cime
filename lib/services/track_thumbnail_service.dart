@@ -201,7 +201,10 @@ final class TrackThumbnailService {
               x: tx,
               y: ty,
             );
-            tileBytes = await httpClient.fetchTileBytes(url);
+            tileBytes = await httpClient.fetchTileBytes(
+              url,
+              priority: TileRequestPriority.background,
+            );
             cacheService.queueTileSave(
               LayerType.planIgn.id,
               zoom,

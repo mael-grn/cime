@@ -69,6 +69,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   bool _wasNorthLocked = false;
   bool _wasOutsideFrance = false;
   bool _isOutOfFranceDialogOpen = false;
+  bool _orthoFullyOpaque = false;
   LatLng? _lastSnowBubblePoint;
   Track? _inspectedSavedPoint;
   final SkiResortService _skiResortService = SkiResortService();
@@ -935,20 +936,32 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   ),
                 ),
                 children: <Widget>[
-                  TileLayer(
-                    key: ValueKey<String>('plan_ign_${mapState.tileRefreshSeq}'),
-                    tileProvider: _providerFor(scope, LayerType.planIgn),
-                    maxNativeZoom: 17,
-                    panBuffer: 0,
-                    keepBuffer: 4,
-                    tileDisplay: const TileDisplay.fadeIn(
-                      duration: Duration(milliseconds: 100),
+                  if (mapState.baseLayer != LayerType.ortho ||
+                      !_orthoFullyOpaque)
+                    TileLayer(
+                      key: ValueKey<String>(
+                        'plan_ign_${mapState.tileRefreshSeq}',
+                      ),
+                      tileProvider: _providerFor(scope, LayerType.planIgn),
+                      maxNativeZoom: 17,
+                      panBuffer: 0,
+                      keepBuffer: 4,
+                      tileDisplay: const TileDisplay.fadeIn(
+                        duration: Duration(milliseconds: 100),
+                      ),
+                      evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                     ),
-                    evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
-                  ),
                   RadialPropagationLayer(
                     visible: mapState.baseLayer == LayerType.ortho,
                     targetOpacity: 1.0,
+                    onFullyOpaqueChanged: (opaque) {
+                      if (!mounted || _orthoFullyOpaque == opaque) return;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && _orthoFullyOpaque != opaque) {
+                          setState(() => _orthoFullyOpaque = opaque);
+                        }
+                      });
+                    },
                     child: TileLayer(
                       key: ValueKey<String>('ortho_${mapState.tileRefreshSeq}'),
                       tileProvider: _providerFor(scope, LayerType.ortho),
@@ -958,7 +971,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                       tileDisplay: const TileDisplay.fadeIn(
                         duration: Duration(milliseconds: 100),
                       ),
-                      evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+                      evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
                     ),
                   ),
                   Builder(
@@ -984,7 +997,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                   duration: Duration(milliseconds: 120),
                                 ),
                                 evictErrorTileStrategy:
-                                    EvictErrorTileStrategy.dispose,
+                                    EvictErrorTileStrategy.notVisible,
                               ),
                       );
                     },
@@ -1012,7 +1025,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                   duration: Duration(milliseconds: 120),
                                 ),
                                 evictErrorTileStrategy:
-                                    EvictErrorTileStrategy.dispose,
+                                    EvictErrorTileStrategy.notVisible,
                               ),
                       );
                     },
@@ -1034,7 +1047,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           keepBuffer: 2,
                           tileDisplay: const TileDisplay.instantaneous(),
                           evictErrorTileStrategy:
-                              EvictErrorTileStrategy.dispose,
+                              EvictErrorTileStrategy.notVisible,
                         ),
                       );
                     },
@@ -1057,7 +1070,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           keepBuffer: 1,
                           tileDisplay: const TileDisplay.instantaneous(),
                           evictErrorTileStrategy:
-                              EvictErrorTileStrategy.dispose,
+                              EvictErrorTileStrategy.notVisible,
                         ),
                       );
                     },

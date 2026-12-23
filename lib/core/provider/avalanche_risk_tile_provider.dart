@@ -8,7 +8,6 @@ import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/snow_render_worker.dart';
 import 'package:cime/utils/avalanche_risk_utils.dart';
-import 'package:cime/utils/dem_terrain_utils.dart';
 
 typedef BeraBulletinGetter = BeraBulletin? Function();
 
@@ -122,7 +121,11 @@ final class _RiskTileImageProvider
     }
 
     var cancelled = false;
-    cancelLoading.then((_) => cancelled = true);
+    var loaded = false;
+    cancelLoading.then((_) {
+      cancelled = true;
+      if (!loaded) PaintingBinding.instance.imageCache.evict(key);
+    });
 
     try {
       final pngBytes = await demService.fetchDemPngTile(
@@ -136,6 +139,7 @@ final class _RiskTileImageProvider
         return null;
       }
       if (pngBytes == null) {
+        loaded = true;
         return await _decodeRgbaImage(_emptyRgba, 1, 1);
       }
 
@@ -161,19 +165,21 @@ final class _RiskTileImageProvider
       }
 
       SnowRenderWorker.instance.putCached(cacheKey, rgba);
+      loaded = true;
       return await _decodeRgbaImage(rgba, size, size);
     } on TileCancelledException {
       PaintingBinding.instance.imageCache.evict(key);
       return null;
     } on TileDownloadException catch (e) {
       if (e.statusCode == 400 || e.statusCode == 404) {
+        loaded = true;
         return _decodeRgbaImage(_emptyRgba, 1, 1);
       }
       PaintingBinding.instance.imageCache.evict(key);
-      return null;
+      rethrow;
     } catch (_) {
       PaintingBinding.instance.imageCache.evict(key);
-      return null;
+      rethrow;
     }
   }
 

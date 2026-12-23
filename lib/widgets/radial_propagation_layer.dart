@@ -12,11 +12,13 @@ final class RadialPropagationLayer extends StatefulWidget {
     required this.visible,
     required this.targetOpacity,
     required this.child,
+    this.onFullyOpaqueChanged,
   });
 
   final bool visible;
   final double targetOpacity;
   final Widget child;
+  final ValueChanged<bool>? onFullyOpaqueChanged;
 
   @override
   State<RadialPropagationLayer> createState() => _RadialPropagationLayerState();
@@ -25,6 +27,17 @@ final class RadialPropagationLayer extends StatefulWidget {
 final class _RadialPropagationLayerState extends State<RadialPropagationLayer>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _reportedFullyOpaque = false;
+
+  void _syncFullyOpaque() {
+    final isOpaque = widget.visible &&
+        widget.targetOpacity >= 0.999 &&
+        _controller.value >= 0.999;
+    if (isOpaque != _reportedFullyOpaque) {
+      _reportedFullyOpaque = isOpaque;
+      widget.onFullyOpaqueChanged?.call(isOpaque);
+    }
+  }
 
   @override
   void initState() {
@@ -34,7 +47,12 @@ final class _RadialPropagationLayerState extends State<RadialPropagationLayer>
       duration: const Duration(milliseconds: 950),
       reverseDuration: const Duration(milliseconds: 550),
       value: widget.visible ? 1.0 : 0.0,
-    );
+    )..addStatusListener((_) => _syncFullyOpaque());
+    if (widget.visible && widget.targetOpacity >= 0.999) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncFullyOpaque();
+      });
+    }
   }
 
   @override
@@ -45,6 +63,7 @@ final class _RadialPropagationLayerState extends State<RadialPropagationLayer>
     } else if (!widget.visible && oldWidget.visible) {
       _controller.reverse();
     }
+    _syncFullyOpaque();
   }
 
   @override

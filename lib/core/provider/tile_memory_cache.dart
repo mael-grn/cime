@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 /// Cache mémoire LRU (L1) borné pour servir les tuiles récentes en < 0.1 ms.
 final class TileMemoryCache {
-  TileMemoryCache({this.maxEntries = 160});
+  TileMemoryCache({this.maxEntries = 360});
 
   final int maxEntries;
   final LinkedHashMap<String, Uint8List> _entries =

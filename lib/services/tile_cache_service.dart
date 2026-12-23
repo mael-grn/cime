@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cache_database.dart';
@@ -11,6 +12,7 @@ typedef DownloadProgressCallback = void Function(int completed, int total);
 
 final class _PendingTileWrite {
   const _PendingTileWrite(
+    this.key,
     this.layer,
     this.z,
     this.x,
@@ -19,6 +21,7 @@ final class _PendingTileWrite {
     this.outingId,
   });
 
+  final String key;
   final String layer;
   final int z;
   final int x;
@@ -28,14 +31,16 @@ final class _PendingTileWrite {
 }
 
 final class _PendingTileRead {
-  _PendingTileRead(this.layer, this.z, this.x, this.y);
+  _PendingTileRead(this.key, this.layer, this.z, this.x, this.y);
 
+  final String key;
   final String layer;
   final int z;
   final int x;
   final int y;
-  final Completer<Uint8List?> completer = Completer<Uint8List?>();
+  final Set<Completer<Uint8List?>> subscribers = <Completer<Uint8List?>>{};
   bool isCancelled = false;
+  bool isRunning = false;
 }
 
 /// Cache 2 niveaux (L1 LRU RAM + L2 SQLite WAL `cime_cache.db`) avec comptage
@@ -50,19 +55,25 @@ final class TileCacheService {
         _httpClient = httpClient,
         _memoryCache = memoryCache ?? TileMemoryCache();
 
-  static const int _batchFlushThreshold = 60;
-  static const Duration _batchFlushDelay = Duration(milliseconds: 1400);
-  static const int _maxConcurrentReads = 4;
+  static const int _batchFlushThreshold = 24;
+  static const Duration _batchFlushDelay = Duration(milliseconds: 800);
+  static const int _maxConcurrentReads = 2;
   static const int _livePruneCheckBytes = 10 * 1024 * 1024;
   static const double _pruneHysteresisRatio = 0.90;
+  static const int _pruneChunkSize = 200;
 
   final CacheDatabase _db;
   final HttpTileClient _httpClient;
   final TileMemoryCache _memoryCache;
-  final List<_PendingTileRead> _readQueue = <_PendingTileRead>[];
+  final Queue<_PendingTileRead> _readQueue = Queue<_PendingTileRead>();
+  final Map<String, _PendingTileRead> _inFlightReads =
+      <String, _PendingTileRead>{};
   int _activeReads = 0;
   final List<_PendingTileWrite> _writeQueue = <_PendingTileWrite>[];
+  final Map<String, Uint8List> _pendingWritesByKey = <String, Uint8List>{};
   Timer? _flushTimer;
+  Timer? _deferredPruneTimer;
+  Future<void>? _flushInFlight;
   int? _tempCacheLimitMb;
   int _tempBytesWrittenSincePrune = 0;
   bool _isPruning = false;
@@ -71,11 +82,27 @@ final class TileCacheService {
     _tempCacheLimitMb = limitMb > 0 ? limitMb : null;
   }
 
+  /// Programme l'élagage initial après le démarrage afin de ne pas bloquer
+  /// les premières lectures de tuiles sur le thread unique SQLite.
+  void scheduleDeferredPrune(
+    int limitMb, {
+    Duration delay = const Duration(seconds: 6),
+  }) {
+    setTemporaryCacheLimitMb(limitMb);
+    _deferredPruneTimer?.cancel();
+    if (limitMb <= 0) return;
+    _deferredPruneTimer = Timer(delay, () {
+      _deferredPruneTimer = null;
+      unawaited(pruneTemporaryCacheToLimit(limitMb));
+    });
+  }
+
   void clearMemoryCache() => _memoryCache.clear();
 
-  /// Lecture synchrone L1 RAM (zéro I/O disque).
+  /// Lecture synchrone L1 RAM + buffer d'écriture en attente (zéro I/O disque).
   Uint8List? getMemoryTile(String layer, int z, int x, int y) {
-    return _memoryCache.get(TileMemoryCache.keyOf(layer, z, x, y));
+    final key = TileMemoryCache.keyOf(layer, z, x, y);
+    return _memoryCache.get(key) ?? _pendingWritesByKey[key];
   }
 
   Future<Uint8List?> getTile(
@@ -86,37 +113,68 @@ final class TileCacheService {
     Future<void>? cancelLoading,
   }) {
     final memKey = TileMemoryCache.keyOf(layer, z, x, y);
-    final memHit = _memoryCache.get(memKey);
+    final memHit = _memoryCache.get(memKey) ?? _pendingWritesByKey[memKey];
     if (memHit != null) return Future<Uint8List?>.value(memHit);
 
-    final job = _PendingTileRead(layer, z, x, y);
+    final caller = Completer<Uint8List?>();
+    var job = _inFlightReads[memKey];
+    if (job != null && !job.isCancelled) {
+      job.subscribers.add(caller);
+    } else {
+      job = _PendingTileRead(memKey, layer, z, x, y)..subscribers.add(caller);
+      _inFlightReads[memKey] = job;
+      _readQueue.addLast(job);
+    }
+
+    final boundJob = job;
     cancelLoading?.then((_) {
-      job.isCancelled = true;
-      if (_readQueue.remove(job) && !job.completer.isCompleted) {
-        job.completer.complete(null);
+      if (!boundJob.subscribers.remove(caller)) return;
+      if (!caller.isCompleted) caller.complete(null);
+      if (boundJob.subscribers.isEmpty) {
+        boundJob.isCancelled = true;
+        if (_inFlightReads[boundJob.key] == boundJob) {
+          _inFlightReads.remove(boundJob.key);
+        }
+        if (!boundJob.isRunning) {
+          _readQueue.remove(boundJob);
+        }
       }
     });
 
-    _readQueue.add(job);
     _pumpReadQueue();
-    return job.completer.future;
+    return caller.future;
   }
 
   void _pumpReadQueue() {
     while (_activeReads < _maxConcurrentReads && _readQueue.isNotEmpty) {
-      final job = _readQueue.removeLast();
-      if (job.isCancelled) {
-        if (!job.completer.isCompleted) job.completer.complete(null);
+      final job = _readQueue.removeFirst();
+      if (job.isCancelled || job.subscribers.isEmpty) {
+        if (_inFlightReads[job.key] == job) {
+          _inFlightReads.remove(job.key);
+        }
         continue;
       }
 
+      job.isRunning = true;
       _activeReads++;
       _readFromSqlite(job).then(
         (bytes) {
-          if (!job.completer.isCompleted) job.completer.complete(bytes);
+          if (_inFlightReads[job.key] == job) {
+            _inFlightReads.remove(job.key);
+          }
+          for (final sub in List<Completer<Uint8List?>>.of(job.subscribers)) {
+            if (!sub.isCompleted) sub.complete(bytes);
+          }
+          job.subscribers.clear();
         },
         onError: (Object err, StackTrace st) {
-          if (!job.completer.isCompleted) job.completer.complete(null);
+          if (_inFlightReads[job.key] == job) {
+            _inFlightReads.remove(job.key);
+          }
+          for (final sub in List<Completer<Uint8List?>>.of(job.subscribers)) {
+            if (!sub.isCompleted) sub.complete(null);
+          }
+          job.subscribers.clear();
         },
       ).whenComplete(() {
         _activeReads--;
@@ -127,8 +185,7 @@ final class TileCacheService {
 
   Future<Uint8List?> _readFromSqlite(_PendingTileRead job) async {
     if (job.isCancelled) return null;
-    final memKey = TileMemoryCache.keyOf(job.layer, job.z, job.x, job.y);
-    final memHit = _memoryCache.get(memKey);
+    final memHit = _memoryCache.get(job.key) ?? _pendingWritesByKey[job.key];
     if (memHit != null) return memHit;
 
     final db = await _db.database;
@@ -142,7 +199,7 @@ final class TileCacheService {
     if (rows.isEmpty) return null;
     final raw = rows.first['data'];
     if (raw is Uint8List) {
-      _memoryCache.put(memKey, raw);
+      _memoryCache.put(job.key, raw);
       return raw;
     }
     return null;
@@ -180,10 +237,15 @@ final class TileCacheService {
     int y,
     Uint8List bytes, {
     String? outingId,
+    bool cacheInMemory = true,
   }) {
-    _memoryCache.put(TileMemoryCache.keyOf(layer, z, x, y), bytes);
+    final key = TileMemoryCache.keyOf(layer, z, x, y);
+    if (cacheInMemory) {
+      _memoryCache.put(key, bytes);
+    }
+    _pendingWritesByKey[key] = bytes;
     _writeQueue.add(
-      _PendingTileWrite(layer, z, x, y, bytes, outingId: outingId),
+      _PendingTileWrite(key, layer, z, x, y, bytes, outingId: outingId),
     );
 
     if (_writeQueue.length >= _batchFlushThreshold) {
@@ -196,67 +258,96 @@ final class TileCacheService {
     });
   }
 
-  Future<void> flushPendingWrites() async {
+  Future<void> flushPendingWrites() {
     _flushTimer?.cancel();
     _flushTimer = null;
-    if (_writeQueue.isEmpty) return;
+    final inFlight = _flushInFlight;
+    if (inFlight != null) {
+      return inFlight.then((_) => _writeQueue.isEmpty ? null : flushPendingWrites());
+    }
+    if (_writeQueue.isEmpty) return Future<void>.value();
 
-    final items = List<_PendingTileWrite>.of(_writeQueue);
-    _writeQueue.clear();
+    final future = _drainWriteQueue();
+    _flushInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_flushInFlight, future)) {
+        _flushInFlight = null;
+      }
+    });
+  }
 
-    try {
-      final db = await _db.database;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final batch = db.batch();
-      var writtenTempBytes = 0;
-      for (final item in items) {
-        if (item.outingId == null) {
-          writtenTempBytes += item.bytes.lengthInBytes;
-        }
-        batch.rawInsert(
-          '''
-          INSERT INTO tiles (layer, z, x, y, data, size_bytes, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(layer, z, x, y) DO UPDATE SET
-            data = excluded.data,
-            size_bytes = excluded.size_bytes,
-            updated_at = excluded.updated_at
-          ''',
-          <Object>[
-            item.layer,
-            item.z,
-            item.x,
-            item.y,
-            item.bytes,
-            item.bytes.lengthInBytes,
-            now,
-          ],
-        );
-        final oid = item.outingId;
-        if (oid != null) {
+  Future<void> _drainWriteQueue() async {
+    while (_writeQueue.isNotEmpty) {
+      final count = _writeQueue.length > _batchFlushThreshold
+          ? _batchFlushThreshold
+          : _writeQueue.length;
+      final items = _writeQueue.sublist(0, count);
+      _writeQueue.removeRange(0, count);
+
+      try {
+        final db = await _db.database;
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final batch = db.batch();
+        var writtenTempBytes = 0;
+        for (final item in items) {
+          if (item.outingId == null) {
+            writtenTempBytes += item.bytes.lengthInBytes;
+          }
           batch.rawInsert(
             '''
-            INSERT OR IGNORE INTO outing_tile_refs (outing_id, layer, z, x, y)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO tiles (layer, z, x, y, data, size_bytes, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(layer, z, x, y) DO UPDATE SET
+              data = excluded.data,
+              size_bytes = excluded.size_bytes,
+              updated_at = excluded.updated_at
             ''',
-            <Object>[oid, item.layer, item.z, item.x, item.y],
+            <Object>[
+              item.layer,
+              item.z,
+              item.x,
+              item.y,
+              item.bytes,
+              item.bytes.lengthInBytes,
+              now,
+            ],
           );
+          final oid = item.outingId;
+          if (oid != null) {
+            batch.rawInsert(
+              '''
+              INSERT OR IGNORE INTO outing_tile_refs (outing_id, layer, z, x, y)
+              VALUES (?, ?, ?, ?, ?)
+              ''',
+              <Object>[oid, item.layer, item.z, item.x, item.y],
+            );
+          }
         }
-      }
-      await batch.commit(noResult: true);
+        await batch.commit(noResult: true);
+        for (final item in items) {
+          if (identical(_pendingWritesByKey[item.key], item.bytes)) {
+            _pendingWritesByKey.remove(item.key);
+          }
+        }
 
-      final limitMb = _tempCacheLimitMb;
-      if (limitMb != null && writtenTempBytes > 0) {
-        _tempBytesWrittenSincePrune += writtenTempBytes;
-        if (_tempBytesWrittenSincePrune >= _livePruneCheckBytes && !_isPruning) {
-          _tempBytesWrittenSincePrune = 0;
-          unawaited(
-            _pruneTemporaryCache(limitMb, targetRatio: _pruneHysteresisRatio),
-          );
+        final limitMb = _tempCacheLimitMb;
+        if (limitMb != null && writtenTempBytes > 0) {
+          _tempBytesWrittenSincePrune += writtenTempBytes;
+          if (_tempBytesWrittenSincePrune >= _livePruneCheckBytes &&
+              !_isPruning) {
+            _tempBytesWrittenSincePrune = 0;
+            unawaited(
+              _pruneTemporaryCache(limitMb, targetRatio: _pruneHysteresisRatio),
+            );
+          }
         }
+      } catch (e) {
+        debugPrint('TileCacheService.flushPendingWrites error: $e');
       }
-    } catch (e) {
-      debugPrint('TileCacheService.flushPendingWrites error: $e');
+
+      if (_writeQueue.isNotEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
     }
   }
 
@@ -395,11 +486,15 @@ final class TileCacheService {
         coord.y,
         cached,
         outingId: outingId,
+        cacheInMemory: false,
       );
       return (bytes: cached.lengthInBytes, fromNetwork: false);
     }
     try {
-      final bytes = await _httpClient.fetchTileBytes(url);
+      final bytes = await _httpClient.fetchTileBytes(
+        url,
+        priority: TileRequestPriority.background,
+      );
       queueTileSave(
         layerId,
         coord.z,
@@ -407,6 +502,7 @@ final class TileCacheService {
         coord.y,
         bytes,
         outingId: outingId,
+        cacheInMemory: false,
       );
       return (bytes: bytes.lengthInBytes, fromNetwork: true);
     } catch (_) {
@@ -417,7 +513,15 @@ final class TileCacheService {
   /// Supprime les références de [outingId] et uniquement les tuiles qui ne sont
   /// plus référencées par aucune autre sortie (sans toucher au cache temporaire).
   Future<void> deleteOutingTiles(String outingId) async {
-    _writeQueue.removeWhere((w) => w.outingId == outingId);
+    _writeQueue.removeWhere((w) {
+      if (w.outingId == outingId) {
+        if (identical(_pendingWritesByKey[w.key], w.bytes)) {
+          _pendingWritesByKey.remove(w.key);
+        }
+        return true;
+      }
+      return false;
+    });
     await flushPendingWrites();
     _memoryCache.clear();
     final db = await _db.database;
@@ -455,7 +559,15 @@ final class TileCacheService {
   /// Vide uniquement le cache temporaire de navigation (tuiles non référencées
   /// par une sortie hors-ligne).
   Future<void> clearTemporaryCache() async {
-    _writeQueue.removeWhere((w) => w.outingId == null);
+    _writeQueue.removeWhere((w) {
+      if (w.outingId == null) {
+        if (identical(_pendingWritesByKey[w.key], w.bytes)) {
+          _pendingWritesByKey.remove(w.key);
+        }
+        return true;
+      }
+      return false;
+    });
     await flushPendingWrites();
     _memoryCache.clear();
     final db = await _db.database;
@@ -474,7 +586,15 @@ final class TileCacheService {
   /// Supprime toutes les tuiles référencées par des sorties hors-ligne
   /// sans toucher au cache temporaire.
   Future<void> clearAllDownloadedTiles() async {
-    _writeQueue.removeWhere((w) => w.outingId != null);
+    _writeQueue.removeWhere((w) {
+      if (w.outingId != null) {
+        if (identical(_pendingWritesByKey[w.key], w.bytes)) {
+          _pendingWritesByKey.remove(w.key);
+        }
+        return true;
+      }
+      return false;
+    });
     await flushPendingWrites();
     _memoryCache.clear();
     final db = await _db.database;
@@ -497,7 +617,10 @@ final class TileCacheService {
   Future<void> clearAllTiles() async {
     _flushTimer?.cancel();
     _flushTimer = null;
+    _deferredPruneTimer?.cancel();
+    _deferredPruneTimer = null;
     _writeQueue.clear();
+    _pendingWritesByKey.clear();
     _memoryCache.clear();
     final db = await _db.database;
     await db.transaction((txn) async {
@@ -553,35 +676,47 @@ final class TileCacheService {
       final targetBytes = (limitBytes * targetRatio).round();
       final db = await _db.database;
       final toFree = stats.tempBytes - targetBytes;
-      final oldest = await db.rawQuery('''
-        SELECT t.layer, t.z, t.x, t.y, t.size_bytes
-        FROM tiles t
-        WHERE NOT EXISTS (
-          SELECT 1 FROM outing_tile_refs r
-          WHERE r.layer = t.layer AND r.z = t.z AND r.x = t.x AND r.y = t.y
-        )
-        ORDER BY t.updated_at ASC
-      ''');
       var freed = 0;
-      final batch = db.batch();
-      final evictedKeys = <String>[];
-      for (final row in oldest) {
-        if (freed >= toFree) break;
-        final layer = row['layer'] as String;
-        final z = row['z'] as int;
-        final x = row['x'] as int;
-        final y = row['y'] as int;
-        batch.delete(
-          'tiles',
-          where: 'layer = ? AND z = ? AND x = ? AND y = ?',
-          whereArgs: <Object>[layer, z, x, y],
+
+      while (freed < toFree) {
+        final oldest = await db.rawQuery(
+          '''
+          SELECT t.layer, t.z, t.x, t.y, t.size_bytes
+          FROM tiles t
+          WHERE NOT EXISTS (
+            SELECT 1 FROM outing_tile_refs r
+            WHERE r.layer = t.layer AND r.z = t.z AND r.x = t.x AND r.y = t.y
+          )
+          ORDER BY t.updated_at ASC
+          LIMIT ?
+          ''',
+          <Object>[_pruneChunkSize],
         );
-        evictedKeys.add(TileMemoryCache.keyOf(layer, z, x, y));
-        freed += (row['size_bytes'] as int?) ?? 0;
-      }
-      await batch.commit(noResult: true);
-      for (final key in evictedKeys) {
-        _memoryCache.remove(key);
+        if (oldest.isEmpty) break;
+
+        final batch = db.batch();
+        final evictedKeys = <String>[];
+        for (final row in oldest) {
+          if (freed >= toFree) break;
+          final layer = row['layer'] as String;
+          final z = row['z'] as int;
+          final x = row['x'] as int;
+          final y = row['y'] as int;
+          batch.delete(
+            'tiles',
+            where: 'layer = ? AND z = ? AND x = ? AND y = ?',
+            whereArgs: <Object>[layer, z, x, y],
+          );
+          evictedKeys.add(TileMemoryCache.keyOf(layer, z, x, y));
+          freed += (row['size_bytes'] as int?) ?? 0;
+        }
+        await batch.commit(noResult: true);
+        for (final key in evictedKeys) {
+          _memoryCache.remove(key);
+        }
+        if (freed < toFree) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
       }
     } catch (e) {
       debugPrint('TileCacheService._pruneTemporaryCache error: $e');

@@ -8,7 +8,7 @@ final class CacheDatabase {
 
   static final CacheDatabase instance = CacheDatabase._();
   static const String dbName = 'cime_cache.db';
-  static const int _dbVersion = 3;
+  static const int _dbVersion = 4;
 
   Database? _database;
   Future<Database>? _opening;
@@ -68,6 +68,12 @@ final class CacheDatabase {
         await _addColumnIfMissing(db, 'nivose_cache', col);
       }
     }
+    if (oldVersion < 4) {
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_tiles_updated_at '
+        'ON tiles(updated_at)',
+      );
+    }
   }
 
   Future<void> _addColumnIfMissing(
@@ -101,6 +107,10 @@ final class CacheDatabase {
         PRIMARY KEY (layer, z, x, y)
       )
     ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_tiles_updated_at '
+      'ON tiles(updated_at)',
+    );
 
     await db.execute('''
       CREATE TABLE outing_tile_refs (

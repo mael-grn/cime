@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -35,8 +36,26 @@ final class LayerLoadingTracker extends ChangeNotifier {
   }
 }
 
-/// TileProvider 100 % Offline-First haute performance avec annulation des tuiles hors écran.
-/// Utilise systématiquement les tuiles téléchargées et en cache local en priorité.
+/// Regroupe les demandes d'annulation pour une même coordonnée de tuile.
+/// N'annule réellement le chargement sous-jacent (et n'évince le cache d'images)
+/// que lorsque TOUS les demandeurs actifs ont été disposés, éliminant ainsi la
+/// race condition `ImageCache` × `cancelLoading` lors d'un zoom/pan aller-retour.
+final class _TileCancelGroup {
+  int activeCount = 0;
+  bool loaded = false;
+  final Completer<void> cancelCompleter = Completer<void>();
+
+  bool get isCancelled => cancelCompleter.isCompleted;
+
+  void triggerCancel() {
+    if (!cancelCompleter.isCompleted) {
+      cancelCompleter.complete();
+    }
+  }
+}
+
+/// TileProvider 100 % Offline-First haute performance avec annulation mutualisée
+/// des tuiles hors écran et gestion stricte des erreurs pour `flutter_map`.
 final class CachedIgnTileProvider extends TileProvider {
   CachedIgnTileProvider({
     required this.layer,
@@ -50,8 +69,11 @@ final class CachedIgnTileProvider extends TileProvider {
   final HttpTileClient httpClient;
 
   /// Quand `true`, ignore totalement la RAM, le cache temporaire et le réseau :
-  /// n'affiche strictement que les tuiles téléchargées (`is_downloaded = 1`).
+  /// n'affiche strictement que les tuiles téléchargées (`outing_tile_refs`).
   final bool Function()? strictDownloadedOnly;
+
+  final Map<String, _TileCancelGroup> _cancelGroups =
+      <String, _TileCancelGroup>{};
 
   @override
   bool get supportsCancelLoading => true;
@@ -62,16 +84,45 @@ final class CachedIgnTileProvider extends TileProvider {
     TileLayer options,
     Future<void> cancelLoading,
   ) {
-    return _CachedTileImageProvider(
+    final strict = strictDownloadedOnly?.call() ?? false;
+    final groupKey =
+        '${layer.id}/${coordinates.z}/${coordinates.x}/${coordinates.y}/$strict';
+    var group = _cancelGroups[groupKey];
+    if (group == null || group.isCancelled || group.loaded) {
+      group = _TileCancelGroup();
+      _cancelGroups[groupKey] = group;
+    }
+    group.activeCount++;
+
+    final provider = _CachedTileImageProvider(
       layer: layer,
       z: coordinates.z,
       x: coordinates.x,
       y: coordinates.y,
       cacheService: cacheService,
       httpClient: httpClient,
-      cancelLoading: cancelLoading,
-      strictDownloadedOnly: strictDownloadedOnly?.call() ?? false,
+      cancelGroup: group,
+      strictDownloadedOnly: strict,
+      onGroupFinished: () {
+        if (identical(_cancelGroups[groupKey], group)) {
+          _cancelGroups.remove(groupKey);
+        }
+      },
     );
+
+    final boundGroup = group;
+    cancelLoading.then((_) {
+      boundGroup.activeCount--;
+      if (boundGroup.activeCount <= 0 && !boundGroup.loaded) {
+        PaintingBinding.instance.imageCache.evict(provider);
+        boundGroup.triggerCancel();
+        if (identical(_cancelGroups[groupKey], boundGroup)) {
+          _cancelGroups.remove(groupKey);
+        }
+      }
+    });
+
+    return provider;
   }
 }
 
@@ -84,8 +135,9 @@ final class _CachedTileImageProvider
     required this.y,
     required this.cacheService,
     required this.httpClient,
-    required this.cancelLoading,
+    required this.cancelGroup,
     required this.strictDownloadedOnly,
+    required this.onGroupFinished,
   });
 
   final LayerType layer;
@@ -94,17 +146,9 @@ final class _CachedTileImageProvider
   final int y;
   final TileCacheService cacheService;
   final HttpTileClient httpClient;
-  final Future<void> cancelLoading;
+  final _TileCancelGroup cancelGroup;
   final bool strictDownloadedOnly;
-
-  static final Uint8List _transparentPng = Uint8List.fromList(const <int>[
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-    0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-    0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-  ]);
+  final VoidCallback onGroupFinished;
 
   @override
   Future<_CachedTileImageProvider> obtainKey(ImageConfiguration configuration) {
@@ -126,70 +170,80 @@ final class _CachedTileImageProvider
     _CachedTileImageProvider key,
     ImageDecoderCallback decode,
   ) async {
-    // Mode hors-ligne strict : n'affiche QUE les tuiles explicitement téléchargées
-    // (`is_downloaded = 1`), ignore RAM, cache temporaire et réseau.
-    if (strictDownloadedOnly) {
-      final downloaded =
-          await cacheService.getDownloadedTile(layer.id, z, x, y);
-      return _decodeBytes(decode, downloaded ?? _transparentPng);
-    }
-
-    // 1. L1 RAM synchrone
-    Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
-    var isCancelled = false;
-    cancelLoading.then((_) => isCancelled = true);
-
-    // 2. L2 SQLite WAL (file LIFO annulable : les tuiles hors écran sont ignorées)
-    if (bytes == null) {
-      bytes = await cacheService.getTile(
-        layer.id,
-        z,
-        x,
-        y,
-        cancelLoading: cancelLoading,
-      );
-      if (isCancelled) {
-        PaintingBinding.instance.imageCache.evict(key);
-        return _decodeBytes(decode, _transparentPng);
-      }
-    }
-
-    // 3. Réseau HTTP/2 LIFO annulable uniquement si absente localement.
-    if (bytes == null) {
-      LayerLoadingTracker.instance.begin(layer);
-      try {
-        final url = layer == LayerType.skiResorts
-            ? IgnConfig.buildOpenSnowMapUrl(z: z, x: x, y: y)
-            : IgnConfig.buildWmtsUrl(
-                layer: layer.id,
-                format: layer.format,
-                z: z,
-                x: x,
-                y: y,
-              );
-        bytes = await httpClient.fetchTileBytes(
-          url,
-          cancelLoading: cancelLoading,
+    try {
+      // Mode hors-ligne strict : n'affiche QUE les tuiles explicitement
+      // téléchargées, ignore RAM, cache temporaire et réseau.
+      if (strictDownloadedOnly) {
+        final downloaded =
+            await cacheService.getDownloadedTile(layer.id, z, x, y);
+        cancelGroup.loaded = true;
+        return await _decodeBytes(
+          decode,
+          downloaded ?? TileProvider.transparentImage,
         );
-        cacheService.queueTileSave(layer.id, z, x, y, bytes);
-      } on TileCancelledException {
-        PaintingBinding.instance.imageCache.evict(key);
-        return _decodeBytes(decode, _transparentPng);
-      } on TileDownloadException catch (e) {
-        if (e.statusCode == 400 || e.statusCode == 404) {
-          return _decodeBytes(decode, _transparentPng);
-        }
-        PaintingBinding.instance.imageCache.evict(key);
-        return _decodeBytes(decode, _transparentPng);
-      } catch (_) {
-        PaintingBinding.instance.imageCache.evict(key);
-        return _decodeBytes(decode, _transparentPng);
-      } finally {
-        LayerLoadingTracker.instance.end(layer);
       }
-    }
 
-    return _decodeBytes(decode, bytes);
+      // 1. L1 RAM synchrone (+ buffer d'écriture en attente)
+      Uint8List? bytes = cacheService.getMemoryTile(layer.id, z, x, y);
+
+      // 2. L2 SQLite WAL (file FIFO dédupliquée & annulable)
+      if (bytes == null) {
+        bytes = await cacheService.getTile(
+          layer.id,
+          z,
+          x,
+          y,
+          cancelLoading: cancelGroup.cancelCompleter.future,
+        );
+        if (cancelGroup.isCancelled) {
+          PaintingBinding.instance.imageCache.evict(key);
+          return await _decodeBytes(decode, TileProvider.transparentImage);
+        }
+      }
+
+      // 3. Réseau HTTP/2 & QUIC uniquement si absente localement.
+      if (bytes == null) {
+        LayerLoadingTracker.instance.begin(layer);
+        try {
+          final url = layer == LayerType.skiResorts
+              ? IgnConfig.buildOpenSnowMapUrl(z: z, x: x, y: y)
+              : IgnConfig.buildWmtsUrl(
+                  layer: layer.id,
+                  format: layer.format,
+                  z: z,
+                  x: x,
+                  y: y,
+                );
+          bytes = await httpClient.fetchTileBytes(
+            url,
+            cancelLoading: cancelGroup.cancelCompleter.future,
+            priority: TileRequestPriority.interactive,
+          );
+          cacheService.queueTileSave(layer.id, z, x, y, bytes);
+        } on TileCancelledException {
+          PaintingBinding.instance.imageCache.evict(key);
+          return await _decodeBytes(decode, TileProvider.transparentImage);
+        } on TileDownloadException catch (e) {
+          if (e.statusCode == 400 || e.statusCode == 404) {
+            cancelGroup.loaded = true;
+            return await _decodeBytes(decode, TileProvider.transparentImage);
+          }
+          PaintingBinding.instance.imageCache.evict(key);
+          rethrow;
+        } catch (_) {
+          PaintingBinding.instance.imageCache.evict(key);
+          rethrow;
+        } finally {
+          LayerLoadingTracker.instance.end(layer);
+        }
+      }
+
+      final codec = await _decodeBytes(decode, bytes);
+      cancelGroup.loaded = true;
+      return codec;
+    } finally {
+      onGroupFinished();
+    }
   }
 
   Future<ui.Codec> _decodeBytes(
