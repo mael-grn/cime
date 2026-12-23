@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 
@@ -34,14 +35,6 @@ final class GeocodingService {
     'ski',
     'sports d\'hiver',
     'domaine skiable',
-    'remontée',
-    'remontee',
-    'téléphérique',
-    'telepherique',
-    'télésiège',
-    'telesiege',
-    'télécabine',
-    'telecabine',
     'massif',
     'montagne',
     'pic',
@@ -85,6 +78,25 @@ final class GeocodingService {
     'foret',
   ];
 
+  /// Éléments explicitement exclus des résultats (remontées mécaniques, pistes).
+  static const List<String> _excludedKeywords = <String>[
+    'remontée',
+    'remontee',
+    'téléphérique',
+    'telepherique',
+    'télésiège',
+    'telesiege',
+    'télécabine',
+    'telecabine',
+    'téléski',
+    'teleski',
+    'télébenne',
+    'telebenne',
+    'funiculaire',
+    'piste de ski',
+    'piste',
+  ];
+
   final http.Client _client;
 
   Future<List<SearchPlace>> search(
@@ -110,6 +122,9 @@ final class GeocodingService {
           ),
     ];
 
+    final matchingResorts = _searchSkiResorts(trimmed);
+    results.addAll(matchingResorts);
+
     if (offlineOnly) return results;
 
     try {
@@ -119,12 +134,20 @@ final class GeocodingService {
         maxResponses: _poiFetchLimit,
       );
 
-      final ranked = _rankMountainFirst(poiPlaces, trimmed);
-      final remote = ranked.take(_maxRemoteResults).toList();
+      final filtered = <SearchPlace>[
+        for (final place in poiPlaces)
+          if (!_isExcluded(place) &&
+              !_isDuplicateOfResort(place, matchingResorts))
+            place,
+      ];
 
-      // Repli adresses uniquement si très peu de POI correspondent
-      // (ex. saisie explicite d'une rue ou d'une adresse).
-      if (remote.length < 3) {
+      final ranked = _rankMountainFirst(filtered, trimmed);
+      final remainingSlots =
+          (_maxRemoteResults - matchingResorts.length).clamp(0, _maxRemoteResults);
+      final remote = ranked.take(remainingSlots).toList();
+
+      // Repli adresses uniquement si très peu de POI/stations correspondent.
+      if (matchingResorts.isEmpty && remote.length < 3) {
         final addresses = await _fetchCompletion(
           text: trimmed,
           type: 'StreetAddress',
@@ -132,7 +155,7 @@ final class GeocodingService {
         );
         for (final addr in addresses) {
           if (remote.length >= _maxRemoteResults) break;
-          remote.add(addr);
+          if (!_isExcluded(addr)) remote.add(addr);
         }
       }
 
@@ -141,6 +164,74 @@ final class GeocodingService {
       // Hors-ligne ou timeout : renvoie proprement les résultats locaux uniquement.
     }
     return results;
+  }
+
+  List<SearchPlace> _searchSkiResorts(String query) {
+    final tokens = _tokenize(query);
+    if (tokens.isEmpty) return const <SearchPlace>[];
+
+    final matches = <SearchPlace>[];
+    for (final resort in SkiResortsCatalog.resorts) {
+      final normName = _foldAccents(_normalize(resort.name));
+      final allMatch = tokens.every((t) => normName.contains(t));
+      if (allMatch) {
+        matches.add(resort);
+        if (matches.length >= 3) break;
+      }
+    }
+    return matches;
+  }
+
+  bool _isExcluded(SearchPlace place) {
+    final kind = _foldAccents((place.kind ?? '').toLowerCase());
+    final name = _foldAccents(place.name.toLowerCase());
+    for (final kw in _excludedKeywords) {
+      final foldedKw = _foldAccents(kw);
+      if (kind.contains(foldedKw)) return true;
+      if (name.startsWith('$foldedKw ') || name.contains(' $foldedKw ')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _isDuplicateOfResort(
+    SearchPlace place,
+    List<SearchPlace> resorts,
+  ) {
+    for (final resort in resorts) {
+      final dLat = (place.lat - resort.lat).abs();
+      final dLng = (place.lng - resort.lng).abs();
+      if (dLat < 0.02 && dLng < 0.02) {
+        final placeName = _foldAccents(_normalize(place.name));
+        final resortName = _foldAccents(_normalize(resort.name));
+        if (placeName.contains(_stripLeadingArticle(resortName)) ||
+            resortName.contains(_stripLeadingArticle(placeName))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static List<String> _tokenize(String input) {
+    final folded = _foldAccents(_normalize(input))
+        .replaceAll('\'', ' ')
+        .replaceAll('-', ' ');
+    return folded
+        .split(' ')
+        .where((w) => w.isNotEmpty && w != 'l' && w != 'd' && w != 'de' && w != 'du')
+        .toList(growable: false);
+  }
+
+  static String _foldAccents(String input) {
+    return input
+        .replaceAll(RegExp(r'[àâä]'), 'a')
+        .replaceAll(RegExp(r'[éèêë]'), 'e')
+        .replaceAll(RegExp(r'[îï]'), 'i')
+        .replaceAll(RegExp(r'[ôö]'), 'o')
+        .replaceAll(RegExp(r'[ùûü]'), 'u')
+        .replaceAll('ç', 'c');
   }
 
   Future<List<SearchPlace>> _fetchCompletion({
