@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:cime/core/config/french_ski_resorts.dart';
 import 'package:cime/core/config/ign_config.dart';
-import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 
@@ -158,11 +158,19 @@ final class GeocodingService {
     if (tokens.isEmpty) return const <SearchPlace>[];
 
     final matches = <SearchPlace>[];
-    for (final resort in SkiResortsCatalog.resorts) {
+    for (final resort in FrenchSkiResorts.all) {
       final normName = _foldAccents(_normalize(resort.name));
       final allMatch = tokens.every((t) => normName.contains(t));
       if (allMatch) {
-        matches.add(resort);
+        matches.add(
+          SearchPlace(
+            name: resort.name,
+            subtitle: 'Station de ski',
+            lat: resort.lat,
+            lng: resort.lng,
+            kind: 'Station de ski',
+          ),
+        );
         if (matches.length >= 3) break;
       }
     }

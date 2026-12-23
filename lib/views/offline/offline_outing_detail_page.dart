@@ -1,8 +1,8 @@
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
+import 'package:cime/core/config/french_ski_resorts.dart';
 import 'package:cime/core/config/ign_config.dart';
-import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/cancel_download_dialog.dart';
@@ -78,7 +78,7 @@ final class _OfflineOutingDetailPageState
     final pt = track.points.first;
     final normTitle =
         (track.massif.isNotEmpty ? track.massif : track.name).toLowerCase();
-    for (final resort in SkiResortsCatalog.resorts) {
+    for (final resort in FrenchSkiResorts.all) {
       if (resort.name.toLowerCase() == normTitle) return true;
       if ((pt.lat - resort.lat).abs() < 0.015 &&
           (pt.lng - resort.lng).abs() < 0.015) {
