@@ -258,7 +258,7 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                         minElev: minElev,
                         maxElev: maxElev,
                         lineColor: widget.accentColor,
-                        indicatorColor: primaryText,
+                        indicatorColor: widget.accentColor,
                         padH: _padH,
                         topMargin: _extraTopMargin,
                         scrubFrac: frac,
