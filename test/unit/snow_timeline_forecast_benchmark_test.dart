@@ -455,5 +455,51 @@ void main() {
       final samples = SnowRouteSample.fromElevationPoints(const []);
       expect(samples, isEmpty);
     });
+
+    test('Cas 7 — Fort recalage (physique ~5 cm vs ancre 120 cm) : zéro saut Aujourd\'hui → Demain', () {
+      final hours = buildSyntheticSeries(
+        modelElevM: 2000.0,
+        tempAtModel: (day, h) => day <= 0 ? 1.0 : -5.0,
+        precipMmAt: (day, h) => day == -1 ? 0.4 : 0.0,
+      );
+
+      final report = SnowAlgorithm.analyzePoint(
+        SnowPointAnalysisInput(
+          sectorKey: 'bench_strong_recal',
+          lat: 45.9711,
+          lng: 6.9556,
+          elevationM: 2050.0,
+          slopeDeg: 20.0,
+          aspectDeg: 0.0,
+          hours: hours,
+          anchors: const <SnowAnchorPoint>[
+            SnowAnchorPoint(elevationM: 2050.0, depthCm: 120.0),
+          ],
+          targetTimeUtc: nowUtc,
+          config: cfg,
+        ),
+      );
+
+      final window = extractUiWindow(report);
+      assertWindowInvariants('Cas 7 Fort recalage continu', report, window);
+
+      final todayEv = window[7];
+      final tomorrowEv = window[8];
+      final today12 = todayEv.snapshotForHour(12)?.depthCm ?? todayEv.depthAfterCm;
+      final tomorrow12 =
+          tomorrowEv.snapshotForHour(12)?.depthCm ?? tomorrowEv.depthAfterCm;
+      expect(
+        (tomorrow12 - today12).abs(),
+        lessThan(10.0),
+        reason:
+            'Sans chute de neige, aucun saut entre Aujourd\'hui 12h ($today12 cm) '
+            'et Demain 12h ($tomorrow12 cm)',
+      );
+      expect(
+        report.finalProfile.depthCm,
+        lessThanOrEqualTo(120.0 * 1.40),
+        reason: 'Une face Nord recalée sur 120 cm ne doit pas exploser à 2.2x',
+      );
+    });
   });
 }

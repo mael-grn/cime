@@ -1108,8 +1108,9 @@ abstract final class SnowAlgorithm {
 
           final double nextDepth;
           if (meanSim > 1.0) {
-            // Plancher 0.0 : une face Sud fondue physiquement reste déneigée !
-            final mod = (raw.depthCm / meanSim).clamp(0.0, 2.2);
+            // Plancher 0.0 (face Sud fondue reste déneigée) et plafond 1.35 :
+            // une face Nord conserve mieux la neige mais ne reçoit pas 2× plus qu'un plat.
+            final mod = (raw.depthCm / meanSim).clamp(0.0, 1.35);
             nextDepth = anchorCm * mod;
           } else if (anchorCm > 2.0) {
             final aspectMod = 1.0 + 0.25 * math.cos(aspectDeg * _degToRad);
@@ -1519,12 +1520,16 @@ abstract final class SnowAlgorithm {
 
     final stratigraphy =
         _buildStratigraphy(state, finalProfile, avgDensity, cfg);
+    // Continuité mathématique stricte C0 entre historique recalé et prévisions :
+    // `rawPhysicalDepthCm * depthScale + depthOffset == finalProfile.depthCm`
+    // même en cas de fort recalage (évite tout saut fantôme Aujourd'hui -> Demain).
     final depthScale = rawPhysicalDepthCm > 1.0
-        ? (finalProfile.depthCm / rawPhysicalDepthCm).clamp(0.2, 3.0)
+        ? (finalProfile.depthCm / rawPhysicalDepthCm).clamp(0.0, 2.5)
         : 1.0;
-    final depthOffset = rawPhysicalDepthCm > 1.0
-        ? 0.0
-        : math.max(0.0, finalProfile.depthCm - rawPhysicalDepthCm);
+    final depthOffset = math.max(
+      0.0,
+      finalProfile.depthCm - rawPhysicalDepthCm * depthScale,
+    );
     final pastEvents = timeline.build(
       finalTimeUtc: nowUtc,
       finalDepthCm: finalProfile.depthCm,
