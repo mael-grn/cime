@@ -16,6 +16,7 @@ import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
+import 'package:cime/widgets/avalanche_alert_banner.dart';
 import 'package:cime/widgets/cime_dock_swap_transition.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 import 'package:cime/utils/cime_haptics.dart';
@@ -220,6 +221,17 @@ final class _AppShellViewState extends State<AppShellView> {
                             },
                       child: _pages[i],
                     ),
+                  // Alerte zone avalanche (risque 4/5 ou 5/5) pendant une activité
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SafeArea(
+                      bottom: false,
+                      child: AvalancheAlertBanner(
+                        event: trackController.activeAvalancheAlert,
+                        onDismiss: trackController.dismissAvalancheAlert,
+                      ),
+                    ),
+                  ),
                   // Barrière invisible pour refermer la pilule dépliée au clic en dehors
                   if (activityExpanded)
                     Positioned.fill(

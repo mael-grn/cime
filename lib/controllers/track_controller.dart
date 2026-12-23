@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
+import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/services/avalanche_zone_monitor.dart';
 import 'package:cime/services/background_activity_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
@@ -21,11 +23,13 @@ final class TrackController extends ChangeNotifier {
     required GpsService gpsService,
     BackgroundActivityService backgroundActivityService =
         const BackgroundActivityService(),
+    AvalancheZoneMonitor? avalancheMonitor,
     TrackStore? trackStore,
     Future<void> Function(Iterable<String> trackIds)? onTracksDeleted,
   })  : _gpxService = gpxService,
         _gpsService = gpsService,
         _backgroundActivityService = backgroundActivityService,
+        _avalancheMonitor = avalancheMonitor,
         _trackStore = trackStore ?? TrackStore(),
         _onTracksDeleted = onTracksDeleted,
         _tracks = List<Track>.of(_starterTracks) {
@@ -35,6 +39,7 @@ final class TrackController extends ChangeNotifier {
   final GpxService _gpxService;
   final GpsService _gpsService;
   final BackgroundActivityService _backgroundActivityService;
+  final AvalancheZoneMonitor? _avalancheMonitor;
   final TrackStore _trackStore;
   final Future<void> Function(Iterable<String> trackIds)? _onTracksDeleted;
 
@@ -53,6 +58,9 @@ final class TrackController extends ChangeNotifier {
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
   bool _autoPauseEnabled = true;
+  bool _avalancheAlertsEnabled = true;
+  AvalancheAlertEvent? _activeAvalancheAlert;
+  bool _isEvaluatingAvalanche = false;
   bool _speedHapticsEnabled = true;
   bool _gForceHapticsEnabled = false;
   double _gForceMaxG = 2.5;
@@ -163,6 +171,8 @@ final class TrackController extends ChangeNotifier {
   bool get isPaused => _isPaused;
   GpsAccuracyMode get accuracyMode => _accuracyMode;
   bool get autoPauseEnabled => _autoPauseEnabled;
+  bool get avalancheAlertsEnabled => _avalancheAlertsEnabled;
+  AvalancheAlertEvent? get activeAvalancheAlert => _activeAvalancheAlert;
   bool get speedHapticsEnabled => _speedHapticsEnabled;
   double get currentSpeedKmh => _currentSpeedKmh;
   List<ElevationPoint> get recordingPoints =>
@@ -188,6 +198,26 @@ final class TrackController extends ChangeNotifier {
   void setAutoPauseEnabled(bool value) {
     if (_autoPauseEnabled == value) return;
     _autoPauseEnabled = value;
+    notifyListeners();
+  }
+
+  void setAvalancheAlertsEnabled(bool value) {
+    if (_avalancheAlertsEnabled == value) return;
+    _avalancheAlertsEnabled = value;
+    if (!value) {
+      _activeAvalancheAlert = null;
+      _avalancheMonitor?.reset(stopAudio: true);
+    }
+    notifyListeners();
+  }
+
+  void dismissAvalancheAlert() {
+    if (_activeAvalancheAlert == null) return;
+    _activeAvalancheAlert = null;
+    final monitor = _avalancheMonitor;
+    if (monitor != null) {
+      unawaited(monitor.stopAlert());
+    }
     notifyListeners();
   }
 
@@ -396,6 +426,8 @@ final class TrackController extends ChangeNotifier {
     _recordingLossMeters = 0.0;
     _recordingMaxSpeedKmh = 0.0;
     _lastNotifMetricsKey = '';
+    _activeAvalancheAlert = null;
+    _avalancheMonitor?.reset();
     _isPaused = false;
     _isRecording = true;
     _syncSpeedHaptics();
@@ -460,6 +492,8 @@ final class TrackController extends ChangeNotifier {
       }
       _segmentStartedAt = null;
       _isPaused = true;
+      _activeAvalancheAlert = null;
+      _avalancheMonitor?.reset(stopAudio: true);
     }
     notifyListeners();
     _syncSpeedHaptics();
@@ -545,8 +579,31 @@ final class TrackController extends ChangeNotifier {
     if (_speedHapticTimer == null && _speedHapticsEnabled) {
       _syncSpeedHaptics();
     }
+    if (_avalancheAlertsEnabled &&
+        _avalancheMonitor != null &&
+        !_isEvaluatingAvalanche) {
+      unawaited(_evaluateAvalancheRisk(point));
+    }
     notifyListeners();
     _syncBackgroundNotification();
+  }
+
+  Future<void> _evaluateAvalancheRisk(ElevationPoint point) async {
+    final monitor = _avalancheMonitor;
+    if (monitor == null) return;
+    _isEvaluatingAvalanche = true;
+    try {
+      final event = await monitor.evaluate(point);
+      if (event != null &&
+          _isRecording &&
+          !_isPaused &&
+          _avalancheAlertsEnabled) {
+        _activeAvalancheAlert = event;
+        notifyListeners();
+      }
+    } finally {
+      _isEvaluatingAvalanche = false;
+    }
   }
 
   void addTrack(Track track) {
@@ -658,6 +715,8 @@ final class TrackController extends ChangeNotifier {
     }
     _recordingPoints.clear();
     _lastNotifMetricsKey = '';
+    _activeAvalancheAlert = null;
+    _avalancheMonitor?.reset(stopAudio: true);
     unawaited(_backgroundActivityService.stop());
     notifyListeners();
     return track;
@@ -669,6 +728,7 @@ final class TrackController extends ChangeNotifier {
     _speedHapticTimer?.cancel();
     CimeHaptics.stopGForceHaptics();
     _gpsSub?.cancel();
+    _avalancheMonitor?.reset(stopAudio: true);
     _backgroundActivityService.setTogglePauseHandler(null);
     unawaited(_backgroundActivityService.stop());
     super.dispose();

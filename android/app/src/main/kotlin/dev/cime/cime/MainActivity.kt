@@ -27,6 +27,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var activityChannel: MethodChannel? = null
+    private var avalancheAlertPlayer: AvalancheAlertPlayer? = null
     private var gForceListener: SensorEventListener? = null
     private var gForceFiltered: Double = 1.0
     private var gForceLastUpdateMs: Long = 0L
@@ -128,10 +129,35 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        val alertPlayer = AvalancheAlertPlayer(applicationContext)
+        avalancheAlertPlayer = alertPlayer
+        MethodChannel(messenger, "dev.cime.cime/avalanche_alert")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "triggerAlert" -> {
+                        val title = call.argument<String>("title") ?: "Zone avalanche · Risque 4/5"
+                        val body = call.argument<String>("body") ?: ""
+                        alertPlayer.triggerAlert(title, body)
+                        result.success(true)
+                    }
+                    "previewAlert" -> {
+                        alertPlayer.previewAlert()
+                        result.success(true)
+                    }
+                    "stopAlert" -> {
+                        alertPlayer.stopAlert()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onDestroy() {
         stopGForceHaptics()
+        avalancheAlertPlayer?.stopAlert()
+        avalancheAlertPlayer = null
         ActivityTrackingService.onTogglePauseListener = null
         activityChannel = null
         super.onDestroy()

@@ -4,6 +4,7 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/gps_eco_warning_dialog.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
+import 'package:cime/services/avalanche_alert_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
@@ -84,6 +85,41 @@ final class GpsSettingsPage extends StatelessWidget {
                       onChanged: (enabled) {
                         settings.setAutoPauseEnabled(enabled);
                         trackController.setAutoPauseEnabled(enabled);
+                      },
+                    ),
+                  ],
+                ),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'Alerte zone avalanche (risque 4+)',
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w500,
+                          color: primaryText,
+                        ),
+                      ),
+                    ),
+                    if (settings.avalancheAlertsEnabled) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'Tester l\'alerte',
+                        child: CimeCloseButton(
+                          size: 32,
+                          iconSize: 16,
+                          icon: Icons.volume_up_rounded,
+                          isPrimary: false,
+                          onTap: () => const AvalancheAlertService().previewAlert(),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 12),
+                    ModernToggle(
+                      value: settings.avalancheAlertsEnabled,
+                      onChanged: (enabled) {
+                        settings.setAvalancheAlertsEnabled(enabled);
+                        trackController.setAvalancheAlertsEnabled(enabled);
                       },
                     ),
                   ],

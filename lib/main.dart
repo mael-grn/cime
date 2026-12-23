@@ -16,6 +16,7 @@ import 'package:cime/core/router/app_router.dart';
 import 'package:cime/core/router/app_routes.dart';
 import 'package:cime/core/theme/app_color_palettes.dart';
 import 'package:cime/core/theme/app_theme.dart';
+import 'package:cime/services/avalanche_zone_monitor.dart';
 import 'package:cime/services/compass_service.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/dynamic_color_service.dart';
@@ -136,6 +137,10 @@ final class _CimeAppState extends State<CimeApp> {
     _trackController = TrackController(
       gpxService: const GpxService(),
       gpsService: _gpsService,
+      avalancheMonitor: AvalancheZoneMonitor.fromServices(
+        demService: _demTileService,
+        meteoFranceService: _meteoFranceService,
+      ),
       onTracksDeleted: (trackIds) async {
         await _offlineController.deleteOutingsForTracks(trackIds);
         _snowController.clearPointCaches();
@@ -144,6 +149,7 @@ final class _CimeAppState extends State<CimeApp> {
     )
       ..setAccuracyMode(_settingsController.savedAccuracyMode)
       ..setAutoPauseEnabled(_settingsController.autoPauseEnabled)
+      ..setAvalancheAlertsEnabled(_settingsController.avalancheAlertsEnabled)
       ..setSpeedHapticsEnabled(_settingsController.speedHapticsEnabled)
       ..setGForceHapticsEnabled(_settingsController.gForceHapticsEnabled)
       ..setGForceMaxG(_settingsController.gForceMaxG)
@@ -159,9 +165,7 @@ final class _CimeAppState extends State<CimeApp> {
     if (widget.initialSettings == null) {
       _hydratePersistedSettings();
     } else {
-      _tileCacheService.pruneTemporaryCacheToLimit(
-        _settingsController.cacheLimitMb,
-      );
+      _tileCacheService.scheduleDeferredPrune(_settingsController.cacheLimitMb);
     }
   }
 
@@ -174,6 +178,9 @@ final class _CimeAppState extends State<CimeApp> {
     _themeController.setColorPalette(_settingsController.savedColorPalette);
     _trackController.setAccuracyMode(_settingsController.savedAccuracyMode);
     _trackController.setAutoPauseEnabled(_settingsController.autoPauseEnabled);
+    _trackController.setAvalancheAlertsEnabled(
+      _settingsController.avalancheAlertsEnabled,
+    );
     _trackController.setSpeedHapticsEnabled(
       _settingsController.speedHapticsEnabled,
     );
@@ -192,7 +199,7 @@ final class _CimeAppState extends State<CimeApp> {
     _snowController.updateAlgorithmConfig(
       _settingsController.snowAlgorithmConfig,
     );
-    _tileCacheService.pruneTemporaryCacheToLimit(
+    _tileCacheService.scheduleDeferredPrune(
       _settingsController.cacheLimitMb,
     );
   }

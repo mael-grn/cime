@@ -23,6 +23,7 @@ final class SettingsController extends ChangeNotifier {
   CoordinateFormat _coordinateFormat = CoordinateFormat.decimalDegrees;
   bool _hapticsEnabled = true;
   bool _autoPauseEnabled = true;
+  bool _avalancheAlertsEnabled = true;
   bool _speedHapticsEnabled = true;
   bool _gForceHapticsEnabled = false;
   double _gForceMaxG = 2.5;
@@ -42,6 +43,7 @@ final class SettingsController extends ChangeNotifier {
   CoordinateFormat get coordinateFormat => _coordinateFormat;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get autoPauseEnabled => _autoPauseEnabled;
+  bool get avalancheAlertsEnabled => _avalancheAlertsEnabled;
   bool get speedHapticsEnabled => _speedHapticsEnabled;
   bool get gForceHapticsEnabled => _gForceHapticsEnabled;
   double get gForceMaxG => _gForceMaxG;
@@ -75,6 +77,7 @@ final class SettingsController extends ChangeNotifier {
     );
     _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
     _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
+    _avalancheAlertsEnabled = _parseBool(map['avalancheAlertsEnabled'], true);
     _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
     _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
     if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
@@ -152,6 +155,13 @@ final class SettingsController extends ChangeNotifier {
     if (_autoPauseEnabled == value) return;
     _autoPauseEnabled = value;
     unawaited(_store.set('autoPauseEnabled', value.toString()));
+    notifyListeners();
+  }
+
+  void setAvalancheAlertsEnabled(bool value) {
+    if (_avalancheAlertsEnabled == value) return;
+    _avalancheAlertsEnabled = value;
+    unawaited(_store.set('avalancheAlertsEnabled', value.toString()));
     notifyListeners();
   }
 
@@ -263,6 +273,7 @@ final class SettingsController extends ChangeNotifier {
     _coordinateFormat = CoordinateFormat.decimalDegrees;
     _hapticsEnabled = true;
     _autoPauseEnabled = true;
+    _avalancheAlertsEnabled = true;
     _speedHapticsEnabled = true;
     _gForceHapticsEnabled = false;
     _gForceMaxG = 2.5;
