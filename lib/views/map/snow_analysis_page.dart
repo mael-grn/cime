@@ -459,14 +459,22 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
             )
           : null,
       body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 360),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
+        duration: const Duration(milliseconds: 560),
+        reverseDuration: const Duration(milliseconds: 240),
         transitionBuilder: (child, animation) {
+          final isContent =
+              child.key == const ValueKey<String>('content');
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: isContent
+                ? const Interval(0.46, 1.0, curve: Curves.easeOutCubic)
+                : const Interval(0.0, 1.0, curve: Curves.easeOutCubic),
+            reverseCurve: const Interval(0.54, 1.0, curve: Curves.easeInCubic),
+          );
           return FadeTransition(
-            opacity: animation,
+            opacity: curved,
             child: ScaleTransition(
-              scale: Tween<double>(begin: 0.95, end: 1.0).animate(animation),
+              scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
               child: child,
             ),
           );
