@@ -62,8 +62,8 @@ final class _TracksSelectionBarState extends State<TracksSelectionBar> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final secondaryBg = isDark
-        ? AppColors.pureWhite.withAlpha(0x1A)
-        : AppColors.inkBlack.withAlpha(0x0B);
+        ? AppColors.surfaceDarkTranslucent
+        : AppColors.pillIdleLight;
 
     final buttons = <_ConnectedAction>[
       _ConnectedAction(
