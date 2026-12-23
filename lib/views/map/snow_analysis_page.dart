@@ -342,14 +342,14 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
       bodyContent = Center(
         key: const ValueKey<String>('loading'),
         child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeInCubic,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
           opacity: _loaderFadingOut ? 0.0 : 1.0,
           onEnd: _onLoaderFadeOutEnd,
           child: AnimatedScale(
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeInCubic,
-            scale: _loaderFadingOut ? 0.86 : 1.0,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            scale: _loaderFadingOut ? 0.82 : 1.0,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
               child: Column(
