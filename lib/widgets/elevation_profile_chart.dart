@@ -309,8 +309,8 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                   decoration: BoxDecoration(
                     color: widget.backgroundColor ??
                         (isDark
-                            ? AppColors.darkPillIdle
-                            : AppColors.pillIdleLight),
+                            ? AppColors.darkSurface
+                            : AppColors.pureWhite),
                   ),
                   child: SizedBox(
                     height: widget.height,
