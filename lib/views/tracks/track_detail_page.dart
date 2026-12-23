@@ -10,6 +10,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
+import 'package:cime/views/offline/offline_pack_page.dart';
 import 'package:cime/widgets/carnet_point_conditions_section.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
 import 'package:cime/widgets/cime_pill_button.dart';
@@ -339,6 +340,43 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
                     ],
                   ),
                 ),
+                if (current.points.isNotEmpty)
+                  CimeGroupedTapTile(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 15,
+                    ),
+                    onTap: () {
+                      CimeHaptics.selection();
+                      OfflinePackPage.push(context, track: current);
+                    },
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.download_for_offline_rounded,
+                          size: 21,
+                          color: primaryText,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Préparer une sortie hors ligne',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: secondaryText,
+                        ),
+                      ],
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,

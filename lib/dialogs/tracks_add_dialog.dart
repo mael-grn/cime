@@ -11,7 +11,6 @@ enum TracksAddAction {
   addPoint,
   importGpx,
   createFolder,
-  downloadData,
 }
 
 /// Popup unifiée ouverte depuis le bouton `+` de l'onglet Traces pour choisir
@@ -124,22 +123,6 @@ final class TracksAddDialog extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              CimePillButton(
-                variant: CimeButtonVariant.secondary,
-                onPressed: () {
-                  CimeHaptics.selection();
-                  Navigator.of(context).pop(TracksAddAction.downloadData);
-                },
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(Icons.download_rounded, size: 20),
-                    SizedBox(width: 10),
-                    Text('Télécharger les données'),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
