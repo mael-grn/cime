@@ -1,5 +1,7 @@
 /// Configuration des endpoints publics Open-Meteo (sans clé API).
 abstract final class OpenMeteoConfig {
+  static const String archiveBaseUrl =
+      'https://archive-api.open-meteo.com/v1/archive';
   static const String historicalForecastBaseUrl =
       'https://historical-forecast-api.open-meteo.com/v1/forecast';
   static const String forecastBaseUrl =
@@ -7,7 +9,8 @@ abstract final class OpenMeteoConfig {
   /// Modèle haute résolution Météo-France (AROME 1,3 km + repli ARPEGE) sur la fenêtre récente.
   static const String forecastModel = 'meteofrance_seamless';
 
-  static const String hourlyFields = 'temperature_2m,'
+  /// Variables surface + étages nuageux (0.13 s sur 92 jours via `api.open-meteo.com`).
+  static const String surfaceHourlyFields = 'temperature_2m,'
       'relative_humidity_2m,'
       'freezing_level_height,'
       'precipitation,'
@@ -21,13 +24,34 @@ abstract final class OpenMeteoConfig {
       'cloud_cover,'
       'cloud_cover_low,'
       'cloud_cover_mid,'
-      'cloud_cover_high,'
+      'cloud_cover_high';
+
+  /// Variables compatibles réanalyse ERA5 (`archive-api` pour la queue > 92 jours).
+  static const String era5HourlyFields = 'temperature_2m,'
+      'relative_humidity_2m,'
+      'precipitation,'
+      'rain,'
+      'snowfall,'
+      'snow_depth,'
+      'direct_radiation,'
+      'diffuse_radiation,'
+      'wind_speed_10m,'
+      'wind_direction_10m,'
+      'cloud_cover,'
+      'cloud_cover_low,'
+      'cloud_cover_mid,'
+      'cloud_cover_high';
+
+  /// Variables complètes incluant les niveaux pression 850/700/800 hPa
+  /// (rapides ~0.35 s sur la fenêtre récente J-2..J+7).
+  static const String hourlyFields = '$surfaceHourlyFields,'
       'temperature_850hPa,'
       'temperature_700hPa,'
       'wind_speed_800hPa,'
       'wind_direction_800hPa';
 
-  static const Duration requestTimeout = Duration(seconds: 25);
+  static const Duration requestTimeout = Duration(seconds: 12);
+  static const Duration anchorsTimeout = Duration(seconds: 8);
   static const Duration cacheFreshness = Duration(hours: 3);
   static const Duration anchorsFreshness = Duration(hours: 2);
 

@@ -58,6 +58,7 @@ final class SnowController extends ChangeNotifier {
   ({double lat, double lng})? _pendingInspectLocation;
   int _inspectRequestSeq = 0;
   String? _activeLoadSectorKey;
+  Future<void>? _activeLoadFuture;
   SnowAlgorithmConfig _algorithmConfig = SnowAlgorithmConfig.defaults;
 
   static const Duration _pointCacheTtl = Duration(minutes: 15);
@@ -226,12 +227,35 @@ final class SnowController extends ChangeNotifier {
       return;
     }
 
-    if (_activeLoadSectorKey == sector.key) return;
+    if (_activeLoadSectorKey == sector.key && _activeLoadFuture != null) {
+      return _activeLoadFuture!;
+    }
     _activeLoadSectorKey = sector.key;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
+    final future = _loadSectorInternal(
+      sector: sector,
+      hasOfflineOuting: hasOfflineOuting,
+    );
+    _activeLoadFuture = future;
+    try {
+      await future;
+    } finally {
+      if (_activeLoadSectorKey == sector.key) {
+        _activeLoadSectorKey = null;
+        _activeLoadFuture = null;
+      }
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadSectorInternal({
+    required ({String key, double lat, double lng}) sector,
+    required bool hasOfflineOuting,
+  }) async {
     try {
       final results = await Future.wait<List<SnowAnchorPoint>>(
         <Future<List<SnowAnchorPoint>>>[
@@ -270,12 +294,6 @@ final class SnowController extends ChangeNotifier {
     } catch (e, st) {
       debugPrint('SnowController.ensureSectorLoaded error: $e\n$st');
       _errorMessage = 'Données neige indisponibles';
-    } finally {
-      if (_activeLoadSectorKey == sector.key) {
-        _activeLoadSectorKey = null;
-      }
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
@@ -373,12 +391,10 @@ final class SnowController extends ChangeNotifier {
       return;
     }
 
-    await Future.wait<Object?>(<Future<Object?>>[
-      ensureSectorLoaded(lat: lat, lng: lng),
-      pointBeraFuture,
-    ]);
+    // Affiche la hauteur dès que les ancres du secteur sont prêtes, sans jamais
+    // bloquer la bulle sur l'appel réseau BERA Météo-France.
+    await ensureSectorLoaded(lat: lat, lng: lng);
     if (reqId != _inspectRequestSeq) return;
-    final pointBera = await pointBeraFuture;
 
     final loadedCurve = _sectorDepthCurves[sector.key] ??
         (_currentDepthCurve?.sectorKey == sector.key
@@ -397,8 +413,24 @@ final class SnowController extends ChangeNotifier {
               slopeDeg: terrain.slopeDeg,
             )
           : SnowProfile.bare,
-      bera: pointBera,
       isOfflinePack: hasOfflineOuting,
+    );
+    notifyListeners();
+
+    // Enrichit la bulle avec le BERA de façon asynchrone une fois disponible.
+    final pointBera = await pointBeraFuture;
+    if (reqId != _inspectRequestSeq || pointBera == null) return;
+    final current = _inspectedPoint;
+    if (current == null) return;
+    _inspectedPoint = SnowPointEstimate(
+      lat: current.lat,
+      lng: current.lng,
+      elevationM: current.elevationM,
+      slopeDeg: current.slopeDeg,
+      aspectDeg: current.aspectDeg,
+      profile: current.profile,
+      bera: pointBera,
+      isOfflinePack: current.isOfflinePack,
     );
     notifyListeners();
   }

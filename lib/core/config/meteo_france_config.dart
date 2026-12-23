@@ -47,7 +47,7 @@ abstract final class MeteoFranceConfig {
     'METEOFRANCE_DPOBS_API_KEY',
   );
 
-  static const Duration requestTimeout = Duration(seconds: 12);
+  static const Duration requestTimeout = Duration(seconds: 6);
   static const Duration beraFreshness = Duration(hours: 6);
   static const Duration nivoseFreshness = Duration(hours: 2);
 

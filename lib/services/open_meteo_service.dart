@@ -99,9 +99,7 @@ final class OpenMeteoService {
     required DateTime referenceUtc,
   }) async {
     final merged = <int, WeatherHour>{};
-    final yesterday = referenceUtc.subtract(const Duration(days: 1));
-    // Consolide toujours au moins les 7 derniers jours depuis l'archive réelle
-    // (car les anciennes prévisions J+7 en base peuvent avoir glissé dans le passé).
+    // Consolide toujours au moins les 7 derniers jours depuis les données récentes.
     final consolidationFloor = referenceUtc.subtract(const Duration(days: 7));
     DateTime fetchStart;
     if (lastCachedTime == null || !lastCachedTime.isAfter(seasonStart)) {
@@ -116,26 +114,23 @@ final class OpenMeteoService {
       }
     }
 
-    // 1. Historique saisonnier (si plus ancien que 2 jours).
-    if (fetchStart.isBefore(referenceUtc.subtract(const Duration(days: 2)))) {
-      final archiveUri = Uri.parse(OpenMeteoConfig.historicalForecastBaseUrl)
-          .replace(
-        queryParameters: <String, String>{
-          'latitude': lat.toStringAsFixed(4),
-          'longitude': lng.toStringAsFixed(4),
-          'start_date': OpenMeteoConfig.formatIsoDate(fetchStart),
-          'end_date': OpenMeteoConfig.formatIsoDate(yesterday),
-          'hourly': OpenMeteoConfig.hourlyFields,
-          'timezone': 'GMT',
-        },
-      );
-      for (final h in await _getAndParse(archiveUri)) {
-        merged[h.timeUtc.millisecondsSinceEpoch] = h;
-      }
-    }
+    final daysNeeded = referenceUtc.difference(fetchStart).inDays + 1;
+    final fastPastDays = daysNeeded.clamp(2, 92);
 
-    // 2. Fenêtre récente + prévisions jusqu'à J+7 (best_match : AROME + ECMWF/ICON).
-    final forecastUri = Uri.parse(OpenMeteoConfig.forecastBaseUrl).replace(
+    // 1. Fenêtre rapide jusqu'à 92 jours passés + 8 jours futurs (15 variables surface+nuages, ~0.15 s).
+    final fastSeasonUri = Uri.parse(OpenMeteoConfig.forecastBaseUrl).replace(
+      queryParameters: <String, String>{
+        'latitude': lat.toStringAsFixed(4),
+        'longitude': lng.toStringAsFixed(4),
+        'past_days': '$fastPastDays',
+        'forecast_days': '8',
+        'hourly': OpenMeteoConfig.surfaceHourlyFields,
+        'timezone': 'GMT',
+      },
+    );
+
+    // 2. Fenêtre récente + J+7 enrichie avec niveaux pression 850/700/800 hPa (~0.35 s).
+    final upperAirUri = Uri.parse(OpenMeteoConfig.forecastBaseUrl).replace(
       queryParameters: <String, String>{
         'latitude': lat.toStringAsFixed(4),
         'longitude': lng.toStringAsFixed(4),
@@ -145,8 +140,50 @@ final class OpenMeteoService {
         'timezone': 'GMT',
       },
     );
-    for (final h in await _getAndParse(forecastUri)) {
-      merged[h.timeUtc.millisecondsSinceEpoch] = h;
+
+    // 3. Queue saisonnière au-delà de 92 jours (si milieu/fin d'hiver) via ERA5 archive (non bloquant).
+    Future<List<WeatherHour>>? olderArchiveFuture;
+    final archiveCutoff = referenceUtc.subtract(const Duration(days: 91));
+    if (fetchStart.isBefore(archiveCutoff)) {
+      final archiveUri = Uri.parse(OpenMeteoConfig.archiveBaseUrl).replace(
+        queryParameters: <String, String>{
+          'latitude': lat.toStringAsFixed(4),
+          'longitude': lng.toStringAsFixed(4),
+          'start_date': OpenMeteoConfig.formatIsoDate(fetchStart),
+          'end_date': OpenMeteoConfig.formatIsoDate(archiveCutoff),
+          'hourly': OpenMeteoConfig.era5HourlyFields,
+          'timezone': 'GMT',
+        },
+      );
+      olderArchiveFuture = _getAndParse(
+        archiveUri,
+        maxAttempts: 1,
+        timeout: const Duration(seconds: 4),
+      ).catchError((Object e) {
+        debugPrint('OpenMeteoService ERA5 tail skipped: $e');
+        return const <WeatherHour>[];
+      });
+    }
+
+    // Exécution 100 % parallèle (les requêtes ne s'attendent plus en cascade).
+    final results = await Future.wait<List<WeatherHour>>(<Future<List<WeatherHour>>>[
+      olderArchiveFuture ?? Future<List<WeatherHour>>.value(const <WeatherHour>[]),
+      _getAndParse(fastSeasonUri),
+      _getAndParse(
+        upperAirUri,
+        maxAttempts: 1,
+        timeout: const Duration(seconds: 5),
+      ).catchError((Object e) {
+        debugPrint('OpenMeteoService upper-air enrichment skipped: $e');
+        return const <WeatherHour>[];
+      }),
+    ]);
+
+    // Ordre de fusion : archive ERA5 -> 92j haute résolution -> 10j enrichi 850/700/800 hPa.
+    for (final batch in results) {
+      for (final h in batch) {
+        merged[h.timeUtc.millisecondsSinceEpoch] = h;
+      }
     }
 
     final result = merged.values.toList(growable: false)
@@ -154,8 +191,11 @@ final class OpenMeteoService {
     return result;
   }
 
-  Future<List<WeatherHour>> _getAndParse(Uri uri) async {
-    const maxAttempts = 2;
+  Future<List<WeatherHour>> _getAndParse(
+    Uri uri, {
+    int maxAttempts = 2,
+    Duration timeout = OpenMeteoConfig.requestTimeout,
+  }) async {
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
         final response = await _client
@@ -163,9 +203,13 @@ final class OpenMeteoService {
               uri,
               headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
             )
-            .timeout(OpenMeteoConfig.requestTimeout);
+            .timeout(timeout);
 
         if (response.statusCode == 200) {
+          // Déporte le parsing JSON lourd hors du thread UI principal.
+          if (response.body.length > 32768) {
+            return await compute(parseOpenMeteoJson, response.body);
+          }
           return parseOpenMeteoJson(response.body);
         }
         final isTransient = response.statusCode == 429 ||
@@ -264,7 +308,7 @@ final class OpenMeteoService {
             uri,
             headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
           )
-          .timeout(OpenMeteoConfig.requestTimeout);
+          .timeout(OpenMeteoConfig.anchorsTimeout);
 
       if (response.statusCode != 200) return cached;
       final fetched = parseSnowAnchorsJson(response.body, nowUtc: referenceUtc);
