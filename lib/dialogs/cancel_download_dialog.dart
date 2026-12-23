@@ -58,7 +58,7 @@ final class CancelDownloadDialog extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               CimePillButton(
-                variant: CimeButtonVariant.secondary,
+                variant: CimeButtonVariant.danger,
                 onPressed: () {
                   CimeHaptics.medium();
                   Navigator.of(context).pop(true);

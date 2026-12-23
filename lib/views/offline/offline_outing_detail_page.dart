@@ -172,7 +172,7 @@ final class OfflineOutingDetailPage extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               CimePillButton(
-                variant: CimeButtonVariant.secondary,
+                variant: CimeButtonVariant.danger,
                 height: 44,
                 onPressed: () async {
                   final ok = await CancelDownloadDialog.show(context);
@@ -240,7 +240,7 @@ final class OfflineOutingDetailPage extends StatelessWidget {
             Opacity(
               opacity: outing.isDownloading ? 0.45 : 1.0,
               child: CimePillButton(
-                variant: CimeButtonVariant.secondary,
+                variant: CimeButtonVariant.danger,
                 height: 48,
                 onPressed: outing.isDownloading
                     ? null
@@ -256,7 +256,7 @@ final class OfflineOutingDetailPage extends StatelessWidget {
                   children: <Widget>[
                     Icon(Icons.delete_outline_rounded, size: 20),
                     SizedBox(width: 8),
-                    Text('Supprimer la sortie hors ligne'),
+                    Text('Supprimer la sortie'),
                   ],
                 ),
               ),
