@@ -18,6 +18,7 @@ import 'package:cime/views/offline/offline_pack_page.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/activity_recording_pill.dart';
+import 'package:cime/widgets/cime_dock_swap_transition.dart';
 import 'package:cime/widgets/pill_nav_bar.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
@@ -183,15 +184,6 @@ final class _AppShellViewState extends State<AppShellView> {
                 icon: Icons.layers_rounded,
                 onTap: () => _openLayersPopup(context),
               );
-            } else if (isOnTracks && nav.isSelectionMode) {
-              trailingAction = PillNavAction(
-                icon: Icons.add_rounded,
-                iconTurns: 0.125,
-                onTap: () {
-                  CimeHaptics.selection();
-                  nav.requestExitSelectionMode();
-                },
-              );
             } else if (isOnTracks && !trackController.isRecording) {
               trailingAction = PillNavAction(
                 icon: Icons.add_rounded,
@@ -200,6 +192,7 @@ final class _AppShellViewState extends State<AppShellView> {
             } else {
               trailingAction = null;
             }
+            final hideNavBar = nav.isSelectionMode;
             final activityExpanded =
                 trackController.isRecording && _isActivityExpanded;
             final activityBottomPadding = isOnMap
@@ -267,12 +260,14 @@ final class _AppShellViewState extends State<AppShellView> {
                   ),
                   Align(
                     alignment: Alignment.bottomCenter,
-                    child: RepaintBoundary(
-                      child: PillNavBar(
-                        currentTab: nav.currentTab,
-                        onSelect: nav.selectTab,
-                        hidePillOnly: nav.isSelectionMode,
-                        trailingAction: trailingAction,
+                    child: CimeDockSwapTransition(
+                      visible: !hideNavBar,
+                      child: RepaintBoundary(
+                        child: PillNavBar(
+                          currentTab: nav.currentTab,
+                          onSelect: nav.selectTab,
+                          trailingAction: trailingAction,
+                        ),
                       ),
                     ),
                   ),

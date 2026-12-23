@@ -22,7 +22,6 @@ final class NavigationController extends ChangeNotifier {
   bool _downloadIncludeTomorrow = false;
   OfflineRegion? _activeOfflineRegion;
   bool _isSelectionMode = false;
-  VoidCallback? _exitSelectionHandler;
   bool _instantTabSwitch = false;
 
   AppTab get currentTab => _currentTab;
@@ -92,13 +91,5 @@ final class NavigationController extends ChangeNotifier {
     if (_isSelectionMode == active) return;
     _isSelectionMode = active;
     notifyListeners();
-  }
-
-  void setExitSelectionHandler(VoidCallback? handler) {
-    _exitSelectionHandler = handler;
-  }
-
-  void requestExitSelectionMode() {
-    _exitSelectionHandler?.call();
   }
 }

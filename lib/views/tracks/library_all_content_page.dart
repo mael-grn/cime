@@ -116,15 +116,9 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
         _selectedIds.add(trackId);
       }
     });
-    if (_selectedIds.isEmpty) {
-      AppScope.of(context).navigationController
-        ..setExitSelectionHandler(null)
-        ..setSelectionMode(false);
-    } else {
-      AppScope.of(context).navigationController
-        ..setExitSelectionHandler(_clearSelection)
-        ..setSelectionMode(true);
-    }
+    AppScope.of(context).navigationController.setSelectionMode(
+          _selectedIds.isNotEmpty,
+        );
   }
 
   void _clearSelection() {
