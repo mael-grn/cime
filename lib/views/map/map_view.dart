@@ -648,7 +648,6 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       name: place.name,
       lat: place.lat,
       lng: place.lng,
-      massif: place.subtitle.isNotEmpty ? place.subtitle : null,
     );
   }
 
