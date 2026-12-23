@@ -14,7 +14,6 @@ import 'package:cime/views/offline/offline_outing_detail_page.dart';
 import 'package:cime/views/offline/offline_pack_page.dart';
 import 'package:cime/widgets/carnet_point_conditions_section.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
 import 'package:cime/widgets/elevation_profile_chart.dart';
 import 'package:cime/widgets/modern_toggle.dart';
@@ -473,11 +472,15 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
                     ],
                   ),
                 ),
-                Padding(
+                CimeGroupedTapTile(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
-                    vertical: 14,
+                    vertical: 15,
                   ),
+                  onTap: () {
+                    CimeHaptics.selection();
+                    _editTitle(context, current);
+                  },
                   child: Row(
                     children: <Widget>[
                       Icon(
@@ -496,25 +499,29 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      CimePillButton(
-                        variant: CimeButtonVariant.secondary,
-                        height: 40,
-                        expand: false,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        onPressed: () => _editTitle(context, current),
-                        child: const Text('Modifier'),
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: secondaryText,
                       ),
                     ],
                   ),
                 ),
                 ColoredBox(
                   color: AppColors.dangerRed.withAlpha(isDark ? 0x28 : 0x16),
-                  child: Padding(
+                  child: CimeGroupedTapTile(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
-                      vertical: 14,
+                      vertical: 15,
                     ),
+                    onTap: () async {
+                      CimeHaptics.medium();
+                      final deleted = await widget.onDelete();
+                      if (deleted && context.mounted) {
+                        Navigator.of(context).pop();
+                      }
+                    },
                     child: Row(
                       children: <Widget>[
                         Icon(
@@ -533,19 +540,11 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        CimePillButton(
-                          variant: CimeButtonVariant.danger,
-                          height: 40,
-                          expand: false,
-                          padding: const EdgeInsets.symmetric(horizontal: 18),
-                          onPressed: () async {
-                            final deleted = await widget.onDelete();
-                            if (deleted && context.mounted) {
-                              Navigator.of(context).pop();
-                            }
-                          },
-                          child: const Text('Supprimer'),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: secondaryText,
                         ),
                       ],
                     ),
