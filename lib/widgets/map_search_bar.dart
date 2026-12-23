@@ -230,11 +230,15 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     final normName = place.name.trim().toLowerCase();
     for (final track in widget.localTracks) {
       if (!track.isPoint || track.points.isEmpty) continue;
-      if (track.name.trim().toLowerCase() == normName) return true;
-      final pt = track.points.first;
-      if ((pt.lat - place.lat).abs() < 0.002 &&
-          (pt.lng - place.lng).abs() < 0.002) {
-        return true;
+      final trackName = (track.massif.isNotEmpty ? track.massif : track.name)
+          .trim()
+          .toLowerCase();
+      if (trackName == normName) {
+        final pt = track.points.first;
+        if ((pt.lat - place.lat).abs() < 0.01 &&
+            (pt.lng - place.lng).abs() < 0.01) {
+          return true;
+        }
       }
     }
     return false;
