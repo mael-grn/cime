@@ -27,12 +27,14 @@ final class MapSearchBar extends StatefulWidget {
     required this.isActive,
     required this.onActiveChanged,
     required this.onPlaceSelected,
+    this.onPlaceSave,
   });
 
   final List<Track> localTracks;
   final bool isActive;
   final ValueChanged<bool> onActiveChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
+  final ValueChanged<SearchPlace>? onPlaceSave;
 
   @override
   State<MapSearchBar> createState() => _MapSearchBarState();
@@ -69,6 +71,11 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     super.didUpdateWidget(oldWidget);
     if (!widget.isActive && oldWidget.isActive && _overlayEntry != null) {
       _closeOverlay(unfocus: true, notifyParent: false);
+    } else if (_overlayEntry != null &&
+        oldWidget.localTracks != widget.localTracks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _overlayEntry?.markNeedsBuild();
+      });
     }
   }
 
@@ -124,6 +131,8 @@ final class _MapSearchBarState extends State<MapSearchBar> {
           shapeIndex: _shapeIndex,
           onQueryChanged: _onQueryChanged,
           onPlaceSelected: _selectPlace,
+          onPlaceSave: widget.onPlaceSave != null ? _savePlace : null,
+          isPlaceSaved: _isPlaceSaved,
           onDismiss: () => _closeOverlay(unfocus: true, notifyParent: true),
         );
       },
@@ -216,6 +225,28 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     widget.onPlaceSelected(place);
   }
 
+  bool _isPlaceSaved(SearchPlace place) {
+    if (place.isLocalTrack) return true;
+    final normName = place.name.trim().toLowerCase();
+    for (final track in widget.localTracks) {
+      if (!track.isPoint || track.points.isEmpty) continue;
+      if (track.name.trim().toLowerCase() == normName) return true;
+      final pt = track.points.first;
+      if ((pt.lat - place.lat).abs() < 0.002 &&
+          (pt.lng - place.lng).abs() < 0.002) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _savePlace(SearchPlace place) {
+    if (_isPlaceSaved(place)) return;
+    CimeHaptics.selection();
+    widget.onPlaceSave?.call(place);
+    _overlayEntry?.markNeedsBuild();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -305,7 +336,9 @@ final class _SearchKeyboardOverlay extends StatefulWidget {
     required this.shapeIndex,
     required this.onQueryChanged,
     required this.onPlaceSelected,
+    required this.isPlaceSaved,
     required this.onDismiss,
+    this.onPlaceSave,
   });
 
   final Rect? sourceRect;
@@ -317,6 +350,8 @@ final class _SearchKeyboardOverlay extends StatefulWidget {
   final int shapeIndex;
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
+  final ValueChanged<SearchPlace>? onPlaceSave;
+  final bool Function(SearchPlace) isPlaceSaved;
   final VoidCallback onDismiss;
 
   @override
@@ -637,7 +672,11 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
         for (var i = 0; i < widget.results.length; i++) ...<Widget>[
           _ResultRow(
             place: widget.results[i],
+            isSaved: widget.isPlaceSaved(widget.results[i]),
             onTap: () => widget.onPlaceSelected(widget.results[i]),
+            onSave: widget.onPlaceSave != null
+                ? () => widget.onPlaceSave?.call(widget.results[i])
+                : null,
           ),
           if (i < widget.results.length - 1) const SizedBox(height: 14),
         ],
@@ -833,54 +872,85 @@ final class _M3KeystrokeShapePainter extends CustomPainter {
 }
 
 final class _ResultRow extends StatelessWidget {
-  const _ResultRow({required this.place, required this.onTap});
+  const _ResultRow({
+    required this.place,
+    required this.isSaved,
+    required this.onTap,
+    this.onSave,
+  });
 
   final SearchPlace place;
+  final bool isSaved;
   final VoidCallback onTap;
+  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Row(
-        children: <Widget>[
-          Icon(
-            place.isLocalTrack ? Icons.route_rounded : Icons.place_rounded,
-            size: 19,
-            color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final fgColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.opaque,
+            child: Row(
               children: <Widget>[
-                Text(
-                  place.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.listTitle.copyWith(
-                    color: isDark ? AppColors.snowWhite : AppColors.inkBlack,
+                Icon(
+                  place.isLocalTrack
+                      ? Icons.route_rounded
+                      : Icons.place_rounded,
+                  size: 19,
+                  color: fgColor,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        place.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.listTitle.copyWith(
+                          color: fgColor,
+                        ),
+                      ),
+                      if (place.subtitle.isNotEmpty)
+                        Text(
+                          place.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: fgColor.withAlpha(0xA6),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (place.subtitle.isNotEmpty)
-                  Text(
-                    place.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark
-                          ? AppColors.snowWhite.withAlpha(0xA6)
-                          : AppColors.inkBlack.withAlpha(0xA6),
-                    ),
-                  ),
               ],
             ),
           ),
+        ),
+        if (!place.isLocalTrack && onSave != null) ...<Widget>[
+          const SizedBox(width: 8),
+          GestureDetector(
+            onTap: isSaved ? null : onSave,
+            behavior: HitTestBehavior.opaque,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(
+                isSaved
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
+                size: 21,
+                color: isSaved ? fgColor : fgColor.withAlpha(0xB3),
+              ),
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 }

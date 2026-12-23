@@ -526,13 +526,17 @@ final class TrackController extends ChangeNotifier {
     required String name,
     required double lat,
     required double lng,
+    String? massif,
   }) {
     final trimmed = name.trim();
     final label = trimmed.isNotEmpty ? trimmed : 'Point';
+    final trimmedMassif = massif?.trim();
     final pointTrack = Track(
       id: 'pt_${DateTime.now().millisecondsSinceEpoch}',
       name: label,
-      massif: label,
+      massif: (trimmedMassif != null && trimmedMassif.isNotEmpty)
+          ? trimmedMassif
+          : label,
       points: <ElevationPoint>[ElevationPoint(lat: lat, lng: lng)],
       createdAt: DateTime.now(),
       isPoint: true,

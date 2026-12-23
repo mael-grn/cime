@@ -642,6 +642,16 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     unawaited(_checkFranceBounds(place.lat, place.lng, forcePrompt: true));
   }
 
+  void _saveSearchedPlace(SearchPlace place) {
+    final scope = AppScope.of(context);
+    scope.trackController.addPoint(
+      name: place.name,
+      lat: place.lat,
+      lng: place.lng,
+      massif: place.subtitle.isNotEmpty ? place.subtitle : null,
+    );
+  }
+
   void _syncCameraToFocusedTrack(AppScope scope) {
     final mapState = scope.mapController;
     final seq = mapState.focusRequestSeq;
@@ -1294,6 +1304,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               isActive: searchActive,
                               onActiveChanged: nav.setSearchActive,
                               onPlaceSelected: _flyToPlace,
+                              onPlaceSave: _saveSearchedPlace,
                             ),
                           ),
                           if (!_isDownloadMode)
