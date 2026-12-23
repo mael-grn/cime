@@ -578,6 +578,9 @@ final class OfflineController extends ChangeNotifier {
   }
 
   Future<void> clearAll() async {
+    _outings = const <OfflineOuting>[];
+    await _persistOutings();
+    await SnowTable4DStore().deleteAll();
     await _cacheService.clearAllTiles();
     await refresh();
   }
