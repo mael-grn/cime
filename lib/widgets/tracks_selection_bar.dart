@@ -156,6 +156,7 @@ final class _TracksSelectionBarState extends State<TracksSelectionBar> {
               CimeCloseButton(
                 size: _barHeight,
                 iconSize: 24,
+                isPrimary: true,
                 onTap: widget.onClose,
               ),
             ],
