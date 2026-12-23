@@ -7,7 +7,7 @@ import 'package:cime/widgets/bottom_wave_fill.dart';
 import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/deep_blue_relief.dart';
 
-/// Toggle officiel Cîme :
+/// Toggle officiel Cime :
 /// - Remplissage organique depuis le bas (`BottomWaveFill`)
 /// - Large pouce pilule liquide élastique au toucher (`66 × 36`)
 /// - Glissement au doigt fluide avec activation dès l'arrivée en bout de course

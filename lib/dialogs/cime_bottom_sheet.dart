@@ -7,7 +7,7 @@ import 'package:cime/dialogs/cime_sheet_morph_frame.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
-/// Composant unique pour toutes les popups ancrées en bas de Cîme :
+/// Composant unique pour toutes les popups ancrées en bas de Cime :
 /// - Voile d'arrière-plan léger sans flou GPU
 /// - Surface opaque avec reflet bruité bleu venant du bas, léger volume bombé,
 ///   coins inférieurs concentriques et animation Apple ease-out.

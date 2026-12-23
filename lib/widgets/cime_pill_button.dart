@@ -6,7 +6,7 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/deep_blue_relief.dart';
 
-/// Variantes visuelles du bouton pilule unifié de Cîme.
+/// Variantes visuelles du bouton pilule unifié de Cime.
 enum CimeButtonVariant {
   /// Action principale unie (`deepMidnightBlue` / `darkAccentBlue`).
   primary,

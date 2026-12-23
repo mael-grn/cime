@@ -1,4 +1,4 @@
-/// Palettes d'accentuation disponibles dans Cîme (adaptées clair et sombre).
+/// Palettes d'accentuation disponibles dans Cime (adaptées clair et sombre).
 enum AppColorPalette {
   glacier('Glacier'),
   granit('Granit'),

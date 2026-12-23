@@ -244,7 +244,7 @@ final class _CimeAppState extends State<CimeApp> {
         listenable: _themeController,
         builder: (context, _) {
           return MaterialApp(
-            title: 'Cîme',
+            title: 'Cime',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,

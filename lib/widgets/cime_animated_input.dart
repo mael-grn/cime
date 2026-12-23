@@ -7,7 +7,7 @@ import 'package:cime/widgets/animated_typing_text_field.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/deep_blue_relief.dart';
 
-/// Champ de saisie global Cîme (100 % flat + Material 3 Expressive) :
+/// Champ de saisie global Cime (100 % flat + Material 3 Expressive) :
 /// - Reste à sa place dans le formulaire au repos (pilule `56 px`)
 /// - Au tap, l'input se déplace directement au-dessus du clavier en version
 ///   agrandie (`64 px`), garde exactement la même couleur de fond et morphose

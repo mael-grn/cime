@@ -1,7 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/physics.dart';
 
-/// Courbes et ressorts d'animation globaux de Cîme (Material 3 Expressive).
+/// Courbes et ressorts d'animation globaux de Cime (Material 3 Expressive).
 abstract final class AppAnimations {
   static const Curve appleCurve = Cubic(0.22, 1.0, 0.36, 1.0);
   static const Curve appleReverseCurve = FlippedCurve(appleCurve);

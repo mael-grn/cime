@@ -31,7 +31,7 @@ final class CimeSubPageRoute<T> extends MaterialPageRoute<T> {
   }
 }
 
-/// Gabarit global de sous-page Cîme (Large Top App Bar Material 3 Expressive) :
+/// Gabarit global de sous-page Cime (Large Top App Bar Material 3 Expressive) :
 /// - En-tête fixe avec bouton retour rond à gauche et actions éventuelles à droite
 /// - Grand titre expressif (`32 px`) en haut du contenu avec marges généreuses
 /// - Au scroll, le titre remonte, se réduit (`19 px`) et vient se caler dans la

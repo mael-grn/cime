@@ -5,7 +5,7 @@ import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/models/waypoint.dart';
 
-/// Données restaurées depuis un fichier de sauvegarde Cîme.
+/// Données restaurées depuis un fichier de sauvegarde Cime.
 final class CimeBackupData {
   const CimeBackupData({
     required this.tracks,

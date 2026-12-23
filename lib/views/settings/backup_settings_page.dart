@@ -34,7 +34,7 @@ final class BackupSettingsPage extends StatelessWidget {
 
     try {
       final savedPath = await FilePicker.saveFile(
-        dialogTitle: 'Exporter une sauvegarde Cîme',
+        dialogTitle: 'Exporter une sauvegarde Cime',
         fileName: 'cime_backup_$stamp.json',
         bytes: Uint8List.fromList(utf8.encode(json)),
       );

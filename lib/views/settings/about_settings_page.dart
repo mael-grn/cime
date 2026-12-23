@@ -79,7 +79,7 @@ final class AboutSettingsPage extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Cîme 0.1.0',
+                  'Cime 0.1.0',
                   style: TextStyle(fontSize: 14, color: secondaryText),
                 ),
               ],

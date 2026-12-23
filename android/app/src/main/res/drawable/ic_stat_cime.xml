@@ -3,7 +3,7 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Silhouette monochrome fidèle à la crête enneigée de l'icône Cîme -->
+    <!-- Silhouette monochrome fidèle à la crête enneigée de l'icône Cime -->
     <path
         android:fillColor="#FFFFFFFF"
         android:fillType="evenOdd"

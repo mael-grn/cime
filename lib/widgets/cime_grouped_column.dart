@@ -5,7 +5,7 @@ import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/widgets/frosted_glass_surface.dart';
 
-/// Conteneur groupé Cîme pour les pages de réglages :
+/// Conteneur groupé Cime pour les pages de réglages :
 /// - Dégradé, reflet bleu glacier, volume et grain bruité appliqués en continu
 ///   sur l'ensemble du groupe plutôt qu'indépendamment sur chaque élément
 /// - Marge réduite (`itemSpacing`) entre éléments adjacents
