@@ -352,7 +352,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
                 const hourToShapeGap = 16.0;
                 const shapeH = 312.0;
                 const shapeToBentoGap = 14.0;
-                const bentoH = 178.0;
+                const bentoH = 118.0;
                 const totalH = dateBlockH +
                     dateToHourGap +
                     hourWheelH +
@@ -490,7 +490,6 @@ final class _SnowDaySlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pillRadius = BorderRadius.circular(999);
     final snap = event.snapshotForHour(selectedHour);
     final tempValue = '${(snap?.tempC ?? event.tempC).round()}°C';
     final windValue = '${(snap?.windKmh ?? event.windKmh).round()} km/h';
@@ -502,8 +501,7 @@ final class _SnowDaySlide extends StatelessWidget {
       _ => event.weekdayFull,
     };
 
-    return SingleChildScrollView(
-      physics: const ClampingScrollPhysics(),
+    return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppDimensions.screenMargin,
       ),
@@ -536,56 +534,73 @@ final class _SnowDaySlide extends StatelessWidget {
           // Espace réservé pour la roue d'heures + la grande forme fixe
           SizedBox(height: middleSpacerH),
 
-          // Tuiles Bento full-rounded en dessous (2 × 2)
+          // Tuiles Bento 2 × 2 resserrées avec rayons M3 Expressive appairés
+          // (coins extérieurs 26, coins intérieurs 8) et hint au maintien.
           Row(
             children: <Widget>[
               Expanded(
                 child: _BentoTile(
                   surface: surface,
                   value: weatherValue,
-                  label: 'Météo',
+                  hint: 'Météo',
                   primaryText: primaryText,
-                  secondaryText: secondaryText,
-                  radius: pillRadius,
+                  radius: const BorderRadius.only(
+                    topLeft: Radius.circular(26),
+                    topRight: Radius.circular(8),
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 4),
               Expanded(
                 child: _BentoTile(
                   surface: surface,
                   value: event.depthEvolutionLabel,
-                  label: event.title == 'Conditions stables'
-                      ? 'Stable'
+                  hint: event.title == 'Conditions stables'
+                      ? 'Évolution neige · Stable'
                       : event.type.label,
                   primaryText: primaryText,
-                  secondaryText: secondaryText,
-                  radius: pillRadius,
+                  radius: const BorderRadius.only(
+                    topLeft: Radius.circular(8),
+                    topRight: Radius.circular(26),
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(8),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           Row(
             children: <Widget>[
               Expanded(
                 child: _BentoTile(
                   surface: surface,
                   value: tempValue,
-                  label: 'Température',
+                  hint: 'Température',
                   primaryText: primaryText,
-                  secondaryText: secondaryText,
-                  radius: pillRadius,
+                  radius: const BorderRadius.only(
+                    topLeft: Radius.circular(8),
+                    topRight: Radius.circular(8),
+                    bottomLeft: Radius.circular(26),
+                    bottomRight: Radius.circular(8),
+                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 4),
               Expanded(
                 child: _BentoTile(
                   surface: surface,
                   value: windValue,
-                  label: 'Vent',
+                  hint: 'Vent',
                   primaryText: primaryText,
-                  secondaryText: secondaryText,
-                  radius: pillRadius,
+                  radius: const BorderRadius.only(
+                    topLeft: Radius.circular(8),
+                    topRight: Radius.circular(8),
+                    bottomLeft: Radius.circular(8),
+                    bottomRight: Radius.circular(26),
+                  ),
                 ),
               ),
             ],
@@ -620,54 +635,40 @@ final class _BentoTile extends StatelessWidget {
   const _BentoTile({
     required this.surface,
     required this.value,
-    required this.label,
+    required this.hint,
     required this.primaryText,
-    required this.secondaryText,
     required this.radius,
   });
 
   final Color surface;
   final String value;
-  final String label;
+  final String hint;
   final Color primaryText;
-  final Color secondaryText;
   final BorderRadius radius;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-      decoration: BoxDecoration(color: surface, borderRadius: radius),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 23,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
-              color: primaryText,
-            ),
+    return Tooltip(
+      message: hint,
+      triggerMode: TooltipTriggerMode.longPress,
+      preferBelow: false,
+      child: Container(
+        height: 57,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(color: surface, borderRadius: radius),
+        alignment: Alignment.center,
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+            color: primaryText,
           ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: secondaryText,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
