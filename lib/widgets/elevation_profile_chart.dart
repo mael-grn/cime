@@ -357,7 +357,7 @@ final class _ElevationProfilePainter extends CustomPainter {
     if (elevations.length < 2 || size.isEmpty) return;
 
     final span = math.max(10.0, maxElev - minElev);
-    const padTop = 24.0;
+    const padTop = 36.0;
     const padBottom = 14.0;
     final usableW = math.max(1.0, size.width - padH * 2.0);
     final usableH = math.max(1.0, size.height - padTop - padBottom);
@@ -410,38 +410,33 @@ final class _ElevationProfilePainter extends CustomPainter {
         ..isAntiAlias = true,
     );
 
-    // Épaississement dynamique organique de la courbe sous le doigt (cloche gaussienne)
+    // Barre verticale nette qui suit le doigt lors du survol
     final frac = scrubFrac;
     if (frac != null) {
-      final metrics = linePath.computeMetrics().toList(growable: false);
-      if (metrics.isEmpty) return;
-      final metric = metrics.first;
-      final totalLen = metric.length;
-      if (totalLen <= 1.0) return;
+      final scrubX = padH + usableW * frac;
+      final pos = frac * (count - 1);
+      final idx = pos.floor().clamp(0, count - 2);
+      final t = (pos - idx).clamp(0.0, 1.0);
+      final elev = elevations[idx] + (elevations[idx + 1] - elevations[idx]) * t;
+      final norm = ((elev - minElev) / span).clamp(0.0, 1.0);
+      final scrubY = padTop + usableH * (1.0 - norm);
 
-      const sigma = 0.032;
-      const steps = 32;
-      final startU = (frac - sigma * 2.6).clamp(0.0, 1.0);
-      final endU = (frac + sigma * 2.6).clamp(0.0, 1.0);
-      final segPaint = Paint()
-        ..color = lineColor
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..isAntiAlias = true;
-
-      for (var s = 0; s < steps; s++) {
-        final u0 = startU + (endU - startU) * (s / steps);
-        final u1 = startU + (endU - startU) * ((s + 1) / steps);
-        final uMid = (u0 + u1) * 0.5;
-        final d = (uMid - frac) / sigma;
-        final boost = math.exp(-d * d);
-        if (boost < 0.02) continue;
-
-        segPaint.strokeWidth = 3.2 + 14.0 * boost;
-        final sub = metric.extractPath(totalLen * u0, totalLen * u1);
-        canvas.drawPath(sub, segPaint);
-      }
+      canvas.drawLine(
+        Offset(scrubX, 0.0),
+        Offset(scrubX, scrubY),
+        Paint()
+          ..color = lineColor.withAlpha(0x66)
+          ..strokeWidth = 1.6
+          ..isAntiAlias = true,
+      );
+      canvas.drawCircle(
+        Offset(scrubX, scrubY),
+        4.5,
+        Paint()
+          ..color = lineColor
+          ..style = PaintingStyle.fill
+          ..isAntiAlias = true,
+      );
     }
   }
 
