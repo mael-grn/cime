@@ -150,32 +150,26 @@ final class _OfflineOutingDetailPageState
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(
-                          '${(outing.progress * 100).round()} %',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const <FontFeature>[
-                              FontFeature.tabularFigures(),
-                            ],
-                            color: primaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        ExpressiveWavyProgressBar(
-                          progress: outing.progress,
-                          activeColor: primaryText,
-                          trackColor: isDark
-                              ? AppColors.pureWhite.withAlpha(0x22)
-                              : AppColors.inkBlack.withAlpha(0x14),
-                          height: 14,
-                        ),
+                  Text(
+                    '${(outing.progress * 100).round()} %',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
                       ],
+                      color: primaryText,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ExpressiveWavyProgressBar(
+                      progress: outing.progress,
+                      activeColor: primaryText,
+                      trackColor: isDark
+                          ? AppColors.pureWhite.withAlpha(0x22)
+                          : AppColors.inkBlack.withAlpha(0x14),
+                      height: 14,
                     ),
                   ),
                   const SizedBox(width: 12),
