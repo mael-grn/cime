@@ -133,10 +133,8 @@ final class MeteoFranceService {
     required int nowMs,
   }) async {
     if (offlineOnly || !MeteoFranceConfig.hasDpobsKey) {
-      final cached = await _loadCachedNivose(st.id);
-      return cached != null
-          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
-          : null;
+      final cached = await _loadCachedNivose(st.id, st.elevationM);
+      return cached?.anchor;
     }
 
     final existing = _inFlightNivose[st.id];
@@ -155,11 +153,11 @@ final class MeteoFranceService {
     NivoseStation st, {
     required int nowMs,
   }) async {
-    final cached = await _loadCachedNivose(st.id);
+    final cached = await _loadCachedNivose(st.id, st.elevationM);
     if (cached != null &&
         nowMs - cached.updatedAtMs <
             MeteoFranceConfig.nivoseFreshness.inMilliseconds) {
-      return SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm);
+      return cached.anchor;
     }
 
     try {
@@ -187,17 +185,13 @@ final class MeteoFranceService {
           elevationM: st.elevationM,
         );
         if (obs != null) {
-          await _saveCachedNivose(st.id, st.elevationM, obs.depthCm, nowMs);
+          await _saveCachedNivose(st.id, obs, nowMs);
           return obs;
         }
       }
-      return cached != null
-          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
-          : null;
+      return cached?.anchor;
     } catch (_) {
-      return cached != null
-          ? SnowAnchorPoint(elevationM: st.elevationM, depthCm: cached.depthCm)
-          : null;
+      return cached?.anchor;
     }
   }
 
@@ -310,8 +304,9 @@ final class MeteoFranceService {
     } catch (_) {}
   }
 
-  Future<({double depthCm, int updatedAtMs})?> _loadCachedNivose(
+  Future<({SnowAnchorPoint anchor, int updatedAtMs})?> _loadCachedNivose(
     String stationId,
+    double fallbackElevationM,
   ) async {
     try {
       final db = await _db.database;
@@ -322,9 +317,16 @@ final class MeteoFranceService {
         limit: 1,
       );
       if (rows.isEmpty) return null;
+      final r = rows.first;
       return (
-        depthCm: (rows.first['depth_cm'] as num).toDouble(),
-        updatedAtMs: (rows.first['updated_at'] as num).toInt(),
+        anchor: SnowAnchorPoint(
+          elevationM: (r['elev_m'] as num?)?.toDouble() ?? fallbackElevationM,
+          depthCm: (r['depth_cm'] as num).toDouble(),
+          airTempC: (r['air_temp_c'] as num?)?.toDouble(),
+          windSpeedKmh: (r['wind_kmh'] as num?)?.toDouble(),
+          depthDelta24hCm: (r['depth_delta_24h'] as num?)?.toDouble(),
+        ),
+        updatedAtMs: (r['updated_at'] as num).toInt(),
       );
     } catch (_) {
       return null;
@@ -333,8 +335,7 @@ final class MeteoFranceService {
 
   Future<void> _saveCachedNivose(
     String stationId,
-    double elevM,
-    double depthCm,
+    SnowAnchorPoint obs,
     int updatedAtMs,
   ) async {
     try {
@@ -343,8 +344,11 @@ final class MeteoFranceService {
         'nivose_cache',
         <String, Object?>{
           'station_id': stationId,
-          'elev_m': elevM,
-          'depth_cm': depthCm,
+          'elev_m': obs.elevationM,
+          'depth_cm': obs.depthCm,
+          'air_temp_c': obs.airTempC,
+          'wind_kmh': obs.windSpeedKmh,
+          'depth_delta_24h': obs.depthDelta24hCm,
           'updated_at': updatedAtMs,
         },
         conflictAlgorithm: ConflictAlgorithm.replace,

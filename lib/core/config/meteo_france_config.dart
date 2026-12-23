@@ -54,8 +54,9 @@ abstract final class MeteoFranceConfig {
   static bool get hasDpbraKey => dpbraApiKey.isNotEmpty;
   static bool get hasDpobsKey => dpobsApiKey.isNotEmpty;
 
-  /// Massifs officiels des Alpes françaises (identifiants Météo-France DPBRA).
+  /// Massifs officiels France (Alpes, Pyrénées, Corse — identifiants Météo-France DPBRA).
   static const List<BeraMassif> massifs = <BeraMassif>[
+    // Alpes (1..23)
     BeraMassif(id: 1, name: 'Chablais', lat: 46.23, lng: 6.72),
     BeraMassif(id: 2, name: 'Aravis', lat: 45.92, lng: 6.48),
     BeraMassif(id: 3, name: 'Mont-Blanc', lat: 45.87, lng: 6.87),
@@ -79,21 +80,55 @@ abstract final class MeteoFranceConfig {
     BeraMassif(id: 21, name: 'Ubaye', lat: 44.40, lng: 6.77),
     BeraMassif(id: 22, name: 'Haut-Var / Haut-Verdon', lat: 44.20, lng: 6.67),
     BeraMassif(id: 23, name: 'Mercantour', lat: 44.15, lng: 7.22),
+    // Corse (40..41)
+    BeraMassif(id: 40, name: 'Cinto-Rotondo', lat: 42.33, lng: 9.01),
+    BeraMassif(id: 41, name: 'Renoso-Incudine', lat: 42.02, lng: 9.15),
+    // Pyrénées (64..74)
+    BeraMassif(id: 64, name: 'Pays Basque', lat: 43.02, lng: -1.05),
+    BeraMassif(id: 65, name: 'Aspe-Ossau', lat: 42.90, lng: -0.45),
+    BeraMassif(id: 66, name: 'Haute-Bigorre', lat: 42.87, lng: 0.05),
+    BeraMassif(id: 67, name: 'Aure-Louron', lat: 42.80, lng: 0.35),
+    BeraMassif(id: 68, name: 'Luchonnais', lat: 42.73, lng: 0.60),
+    BeraMassif(id: 69, name: 'Couserans', lat: 42.82, lng: 1.05),
+    BeraMassif(id: 70, name: 'Haute-Ariège', lat: 42.70, lng: 1.65),
+    BeraMassif(id: 71, name: 'Andorre', lat: 42.55, lng: 1.60),
+    BeraMassif(id: 72, name: 'Orlu-St-Barthélemy', lat: 42.75, lng: 1.92),
+    BeraMassif(id: 73, name: 'Capcir-Puymorens', lat: 42.57, lng: 2.00),
+    BeraMassif(id: 74, name: 'Cerdagne-Canigou', lat: 42.50, lng: 2.35),
   ];
 
-  /// Balises Nivôse principales des Alpes françaises (DPObs v2).
+  /// Balises Nivôse principales (Alpes, Pyrénées, Corse — DPObs v2).
   static const List<NivoseStation> nivoseStations = <NivoseStation>[
+    // Alpes du Nord
     NivoseStation(id: '74085402', name: 'Aiguilles Rouges', elevationM: 2330, lat: 45.98, lng: 6.89),
-    NivoseStation(id: '73054402', name: 'Grande Parei', elevationM: 2240, lat: 45.62, lng: 6.66),
-    NivoseStation(id: '73290401', name: 'Bellecôte', elevationM: 3000, lat: 45.49, lng: 6.77),
+    NivoseStation(id: '74191401', name: 'Le Tour (Chamonix)', elevationM: 2150, lat: 46.00, lng: 6.95),
+    NivoseStation(id: '73054402', name: 'Grande Parei (Beaufortain)', elevationM: 2240, lat: 45.62, lng: 6.66),
+    NivoseStation(id: '73015401', name: 'Allant (Bauges)', elevationM: 1630, lat: 45.67, lng: 6.23),
+    NivoseStation(id: '73290401', name: 'Bellecôte (Vanoise)', elevationM: 3000, lat: 45.49, lng: 6.77),
     NivoseStation(id: '73304401', name: 'Bonneval-sur-Arc', elevationM: 2740, lat: 45.38, lng: 7.05),
+    NivoseStation(id: '73296401', name: 'Le Chevril (Hte-Tarentaise)', elevationM: 2560, lat: 45.48, lng: 6.93),
+    NivoseStation(id: '73306401', name: 'Galibier (Maurienne)', elevationM: 2560, lat: 45.06, lng: 6.41),
+    NivoseStation(id: '38472401', name: 'Col de Porte (Chartreuse)', elevationM: 1325, lat: 45.30, lng: 5.77),
     NivoseStation(id: '38191401', name: 'Aigleton (Belledonne)', elevationM: 2240, lat: 45.23, lng: 6.02),
     NivoseStation(id: '38462401', name: 'La Meije (Oisans)', elevationM: 3100, lat: 45.01, lng: 6.25),
+    NivoseStation(id: '38548401', name: 'Gua / Vercors', elevationM: 1680, lat: 45.02, lng: 5.58),
+    // Alpes du Sud
     NivoseStation(id: '05101401', name: 'Les Écrins', elevationM: 2940, lat: 44.91, lng: 6.38),
     NivoseStation(id: '05132401', name: 'Col Agnel (Queyras)', elevationM: 2630, lat: 44.68, lng: 6.98),
-    NivoseStation(id: '05103401', name: 'Orcières', elevationM: 2280, lat: 44.71, lng: 6.33),
+    NivoseStation(id: '05103401', name: 'Orcières (Champsaur)', elevationM: 2280, lat: 44.71, lng: 6.33),
+    NivoseStation(id: '05004401', name: 'Dévoluy', elevationM: 2420, lat: 44.66, lng: 5.91),
     NivoseStation(id: '04118401', name: 'Parpaillon (Ubaye)', elevationM: 2550, lat: 44.49, lng: 6.65),
+    NivoseStation(id: '04102401', name: 'Restefond (Ubaye)', elevationM: 2550, lat: 44.34, lng: 6.80),
     NivoseStation(id: '06150401', name: 'Millefonts (Mercantour)', elevationM: 2430, lat: 44.11, lng: 7.19),
+    // Pyrénées
+    NivoseStation(id: '64035401', name: 'Soum Couy (Aspe-Ossau)', elevationM: 2150, lat: 42.96, lng: -0.72),
+    NivoseStation(id: '65138401', name: 'Lac d\'Ardiden (Bigorre)', elevationM: 2445, lat: 42.86, lng: -0.06),
+    NivoseStation(id: '31042401', name: 'Maupas (Luchonnais)', elevationM: 2430, lat: 42.71, lng: 0.56),
+    NivoseStation(id: '09322401', name: 'Port d\'Aula (Couserans)', elevationM: 2140, lat: 42.76, lng: 1.11),
+    NivoseStation(id: '09139401', name: 'Hospitalet (Haute-Ariège)', elevationM: 2290, lat: 42.59, lng: 1.79),
+    NivoseStation(id: '66045401', name: 'Canigou (Cerdagne)', elevationM: 2150, lat: 42.54, lng: 2.45),
+    // Corse
+    NivoseStation(id: '2B033401', name: 'Maniccia (Cinto-Rotondo)', elevationM: 2425, lat: 42.20, lng: 9.05),
   ];
 
   /// Retourne le massif BERA le plus proche (ou `null` si > 55 km hors massif).
