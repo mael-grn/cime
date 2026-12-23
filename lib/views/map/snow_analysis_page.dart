@@ -53,8 +53,15 @@ final class SnowAnalysisPage extends StatefulWidget {
   State<SnowAnalysisPage> createState() => _SnowAnalysisPageState();
 }
 
-final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
+final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
+    with SingleTickerProviderStateMixin {
   static const List<String> _bandLabels = <String>['Bas', 'Milieu', 'Sommet'];
+
+  late final AnimationController _entryCtrl;
+  late final Animation<double> _entryFade;
+  late final Animation<double> _entrySpring;
+  bool _loaderFadingOut = false;
+  bool _contentVisible = false;
 
   List<SnowAnalysisReport> _bandReports = const <SnowAnalysisReport>[];
   int _selectedBand = 0;
@@ -72,6 +79,23 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
   int _lastHapticIdx = 0;
 
   @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 460),
+    );
+    _entryFade = CurvedAnimation(
+      parent: _entryCtrl,
+      curve: const Interval(0.0, 0.72, curve: Curves.easeOutCubic),
+    );
+    _entrySpring = CurvedAnimation(
+      parent: _entryCtrl,
+      curve: AppAnimations.expressiveSpringCurve,
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_started) {
@@ -82,6 +106,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
 
   @override
   void dispose() {
+    _entryCtrl.dispose();
     _pageCtrl?.dispose();
     super.dispose();
   }
@@ -162,6 +187,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
         existingCtrl.jumpToPage(targetIdx);
       }
     }
+    final isFirstReveal = !_contentVisible;
     setState(() {
       if (allBands != null) _bandReports = allBands;
       if (bandIdx != null) _selectedBand = bandIdx;
@@ -172,7 +198,16 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
       _barHeights = _computeNormalizedDepths(events);
       _page = targetIdx.toDouble();
       _lastHapticIdx = targetIdx;
+      if (isFirstReveal) _loaderFadingOut = true;
     });
+
+    if (isFirstReveal) {
+      Future<void>.delayed(const Duration(milliseconds: 230), () {
+        if (!mounted) return;
+        setState(() => _contentVisible = true);
+        _entryCtrl.forward(from: 0.0);
+      });
+    }
   }
 
   void _selectBand(int index) {
@@ -302,21 +337,34 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
           ),
         ),
       );
-    } else if (report == null || _events.isEmpty || _pageCtrl == null) {
+    } else if (!_contentVisible ||
+        report == null ||
+        _events.isEmpty ||
+        _pageCtrl == null) {
       bodyContent = Center(
         key: const ValueKey<String>('loading'),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              CimeLoader(size: 36, color: primaryText),
-              const SizedBox(height: 18),
-              _StatusTicker(
-                message: _statusMessage,
-                color: primaryText,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInCubic,
+          opacity: _loaderFadingOut ? 0.0 : 1.0,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInCubic,
+            scale: _loaderFadingOut ? 0.88 : 1.0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  CimeLoader(size: 36, color: primaryText),
+                  const SizedBox(height: 18),
+                  _StatusTicker(
+                    message: _statusMessage,
+                    color: primaryText,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -458,49 +506,24 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage> {
               color: primaryText,
             )
           : null,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 680),
-        reverseDuration: const Duration(milliseconds: 240),
-        transitionBuilder: (child, animation) {
-          final isContent =
-              child.key == const ValueKey<String>('content');
-          final fadeCurved = CurvedAnimation(
-            parent: animation,
-            curve: isContent
-                ? const Interval(0.42, 0.85, curve: Curves.easeOutCubic)
-                : const Interval(0.0, 1.0, curve: Curves.easeOutCubic),
-            reverseCurve: const Interval(0.56, 1.0, curve: Curves.easeInCubic),
-          );
-          final springCurved = CurvedAnimation(
-            parent: animation,
-            curve: isContent
-                ? const Interval(
-                    0.40,
-                    1.0,
-                    curve: AppAnimations.expressiveSpringCurve,
-                  )
-                : const Interval(0.0, 1.0, curve: Curves.easeOutCubic),
-            reverseCurve: const Interval(0.56, 1.0, curve: Curves.easeInCubic),
-          );
-          return FadeTransition(
-            opacity: fadeCurved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: isContent ? const Offset(0, 0.045) : Offset.zero,
-                end: Offset.zero,
-              ).animate(springCurved),
-              child: ScaleTransition(
-                scale: Tween<double>(
-                  begin: isContent ? 0.92 : 0.94,
-                  end: 1.0,
-                ).animate(springCurved),
-                child: child,
+      body: _contentVisible
+          ? FadeTransition(
+              opacity: _entryFade,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.045),
+                  end: Offset.zero,
+                ).animate(_entrySpring),
+                child: ScaleTransition(
+                  scale: Tween<double>(
+                    begin: 0.92,
+                    end: 1.0,
+                  ).animate(_entrySpring),
+                  child: bodyContent,
+                ),
               ),
-            ),
-          );
-        },
-        child: bodyContent,
-      ),
+            )
+          : bodyContent,
     );
   }
 }
