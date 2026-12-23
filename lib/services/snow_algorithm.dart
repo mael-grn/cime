@@ -559,9 +559,9 @@ abstract final class SnowAlgorithm {
     state.totalRainMm += rainMm;
 
     // 1. Décroissance métamorphique physique de la neige fraîche (Arrhenius + soleil absorbé) :
-    // une poudre en face Sud ensoleillée s'alourdit/se tasse ~2-3× plus vite qu'à l'ombre.
+    // une poudre en face Sud ensoleillée s'alourdit/se tasse plus vite qu'à l'ombre.
     final absorbedSwWm2 = (1.0 - state.albedo) * slopeRadWm2;
-    final solarDecayBoost = 1.0 + (absorbedSwWm2 / 55.0).clamp(0.0, 2.5);
+    final solarDecayBoost = 1.0 + (absorbedSwWm2 / 85.0).clamp(0.0, 1.8);
     final metaDecay = 0.026 *
         math.exp(0.07 * math.min(0.0, state.lastSurfaceTempC)) *
         solarDecayBoost;
@@ -1486,7 +1486,13 @@ abstract final class SnowAlgorithm {
               (rawPhysicalDepthCm / unshadedState.depthCm).clamp(0.75, 1.45);
         }
       }
-      final calibratedDepth = tableProfile.depthCm * horizonDepthRatio;
+      final rawTableDepth = tableProfile.depthCm * horizonDepthRatio;
+      // En l'absence de vraie ancre terrain (Nivôse ou BERA), le seul `snow_depth`
+      // Open-Meteo (maille 9 km) est moins fiable que la physique pure : blend doux 75/25.
+      final hasFieldAnchors = input.anchors.isNotEmpty || beraAnchors.isNotEmpty;
+      final calibratedDepth = hasFieldAnchors
+          ? rawTableDepth
+          : (rawPhysicalDepthCm * 0.75 + rawTableDepth * 0.25);
       final sweScale = rawProfile.depthCm > 1.0
           ? calibratedDepth / rawProfile.depthCm
           : 1.0;

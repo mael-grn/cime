@@ -249,7 +249,10 @@ final class SnowController extends ChangeNotifier {
       );
       final nwpAnchors = results[0];
       final nivoseAnchors = results[1];
-      final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
+      final mergedAnchors = _mergeAnchorsPrioritizingNivose(
+        nivoseAnchors,
+        nwpAnchors,
+      );
 
       final curve = SnowDepthCurve.fromAnchors(
         sectorKey: sector.key,
@@ -624,7 +627,10 @@ final class SnowController extends ChangeNotifier {
     final bera = results[3] as BeraBulletin?;
     final horizon = results[4] as HorizonProfile;
 
-    final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
+    final mergedAnchors = _mergeAnchorsPrioritizingNivose(
+      nivoseAnchors,
+      nwpAnchors,
+    );
 
     onStatus?.call('Simulation du manteau neigeux…');
     return compute(
@@ -645,5 +651,21 @@ final class SnowController extends ChangeNotifier {
         config: _algorithmConfig,
       ),
     );
+  }
+
+  /// Privilégie les vraies balises Nivôse en filtrant les points Open-Meteo
+  /// situés à moins de ±300 m d'altitude d'une balise réelle (évite la dilution PAVA).
+  static List<SnowAnchorPoint> _mergeAnchorsPrioritizingNivose(
+    List<SnowAnchorPoint> nivoseAnchors,
+    List<SnowAnchorPoint> nwpAnchors,
+  ) {
+    if (nivoseAnchors.isEmpty) return nwpAnchors;
+    final filteredNwp = nwpAnchors.where((nwp) {
+      for (final niv in nivoseAnchors) {
+        if ((nwp.elevationM - niv.elevationM).abs() < 300.0) return false;
+      }
+      return true;
+    });
+    return <SnowAnchorPoint>[...nivoseAnchors, ...filteredNwp];
   }
 }
