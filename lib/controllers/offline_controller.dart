@@ -421,10 +421,7 @@ final class OfflineController extends ChangeNotifier {
       _activeOutingRegionIds.remove(outing.id);
       await completeOutingDownload(outing.id, regionId: regionId);
       await refresh();
-      await DownloadNotificationService.showComplete(
-        title: '$trackName prêt',
-        subtitle: '$tileNet tuiles téléchargées',
-      );
+      await DownloadNotificationService.cancel();
     } catch (_) {
       _activeOutingRegionIds.remove(outing.id);
       _outings =
