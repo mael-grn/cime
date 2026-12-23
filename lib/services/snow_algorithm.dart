@@ -70,12 +70,16 @@ final class SnowSimulationInput {
 final class _SlopeState {
   double sweMm = 0.0;
   double depthCm = 0.0;
-  double surfaceDensityKgM3 = 100.0;
+  double surfaceDensityKgM3 = 100.0; // Pellicule de surface (0-4 cm)
+  double subDensityKgM3 = 120.0; // Sous-couche portante (4-25 cm)
   double albedo = 0.82;
   double coldContentMm = 0.0;
   double recentSnowCm = 0.0;
-  double surfaceLiquidMm = 0.0;
-  double crustStrengthMm = 0.0;
+  double skinLiquidMm = 0.0; // Eau liquide pellicule (0-4 cm)
+  double subLiquidMm = 0.0; // Eau liquide sous-couche (4-25 cm)
+  double surfaceLiquidMm = 0.0; // Somme skinLiquidMm + subLiquidMm
+  double crustStrengthMm = 0.0; // Regel pellicule (0-4 cm)
+  double subFrozenStrengthMm = 0.0; // Cohésion/regel sous-couche (4-25 cm)
   double windWorked = 0.0;
   double leewardLoadBalance = 0.0; // >0 sous le vent (plaque), <0 au vent (érodé)
   double facetIndex = 0.0;
@@ -91,6 +95,11 @@ final class _SlopeState {
   double totalThermalMeltMm = 0.0;
   double totalSolarMeltMm = 0.0;
   double totalRainMeltMm = 0.0;
+
+  bool get isSubsurfaceSupporting =>
+      subDensityKgM3 >= 300.0 ||
+      subFrozenStrengthMm >= 1.0 ||
+      meltFreezeCycles >= 3.0;
 }
 
 /// Algorithme physique V4 complet et isolé de calcul d'enneigement (hauteur & qualité) :
@@ -539,10 +548,13 @@ abstract final class SnowAlgorithm {
       state.depthCm += freshCm;
       state.recentSnowCm += freshCm;
 
-      // Mélange densité de la couche active de surface (~20 cm).
-      final mixW = (freshCm / (freshCm + 18.0)).clamp(0.0, 1.0);
+      // Mélange densité 2 couches : pellicule 0-4 cm (rapide) et sous-couche 4-25 cm (lent).
+      final mixSkin = (freshCm / (freshCm + 5.0)).clamp(0.0, 1.0);
       state.surfaceDensityKgM3 =
-          state.surfaceDensityKgM3 * (1.0 - mixW) + freshDensity * mixW;
+          state.surfaceDensityKgM3 * (1.0 - mixSkin) + freshDensity * mixSkin;
+      final mixSub = (freshCm / (freshCm + 22.0)).clamp(0.0, 1.0);
+      state.subDensityKgM3 =
+          state.subDensityKgM3 * (1.0 - mixSub) + freshDensity * mixSub;
 
       // Rafraîchissement continu albédo et enfouissement progressif des traces de surface.
       state.albedo = (state.albedo +
@@ -557,8 +569,13 @@ abstract final class SnowAlgorithm {
       if (state.crustStrengthMm >= cfg.crustThresholdMm && freshCm > 0.3) {
         state.buriedCrustMm =
             math.max(state.buriedCrustMm, state.crustStrengthMm);
+        state.subFrozenStrengthMm = math.min(
+          8.0,
+          math.max(state.subFrozenStrengthMm, state.crustStrengthMm * 0.7),
+        );
       }
       state.crustStrengthMm *= bury;
+      state.subFrozenStrengthMm *= math.exp(-freshCm / 22.0);
       state.windWorked = (state.windWorked * math.exp(-freshCm / 12.0)).clamp(0.0, 1.0);
       state.leewardLoadBalance *= math.exp(-freshCm / 15.0);
       state.meltFreezeCycles *= math.exp(-freshCm / 10.0);
@@ -569,9 +586,13 @@ abstract final class SnowAlgorithm {
       state.sweMm = 0.0;
       state.depthCm = 0.0;
       state.surfaceDensityKgM3 = 100.0;
+      state.subDensityKgM3 = 120.0;
       state.coldContentMm = 0.0;
+      state.skinLiquidMm = 0.0;
+      state.subLiquidMm = 0.0;
       state.surfaceLiquidMm = 0.0;
       state.crustStrengthMm = 0.0;
+      state.subFrozenStrengthMm = 0.0;
       state.recentSnowCm = 0.0;
       state.windWorked = 0.0;
       state.leewardLoadBalance = 0.0;
@@ -638,10 +659,15 @@ abstract final class SnowAlgorithm {
     final totalCoolInput = coolingCapMm + turbCool;
     final netEnergyMm = totalMeltInput - totalCoolInput;
 
-    // Couche active de surface (~20 cm, SWE max 55 mm) & borne thermodynamique du contenu en froid.
-    final activeSweMm =
-        math.min(state.sweMm, math.min(55.0, 0.20 * state.surfaceDensityKgM3));
-    final maxSurfaceLiq = math.max(1.5, 0.08 * activeSweMm);
+    // Couche active 2 niveaux : pellicule 0-4 cm (max 14 mm SWE) + sous-couche 4-25 cm (max 55 mm SWE).
+    final skinSweMm =
+        math.min(state.sweMm, math.min(14.0, 0.04 * state.surfaceDensityKgM3));
+    final subSweMm = math.min(
+      math.max(0.0, state.sweMm - skinSweMm),
+      math.min(55.0, 0.21 * state.subDensityKgM3),
+    );
+    final maxSkinLiq = math.max(0.7, 0.10 * skinSweMm);
+    final maxSubLiq = math.max(1.2, 0.08 * subSweMm);
     final eqColdMm = (0.094 / 15.0) *
         math.min(state.sweMm, 200.0) *
         math.min(15.0, math.max(0.0, -effectiveTempC));
@@ -649,7 +675,7 @@ abstract final class SnowAlgorithm {
     if (netEnergyMm < 0.0) {
       var freezeCap = -netEnergyMm;
 
-      // Pluie verglaçante sur surface gelée : conserve la chaleur latente libérée.
+      // Pluie verglaçante sur surface gelée : forme une croûte en pellicule.
       if (rainMm > 0.05 && effectiveTempC < -0.2) {
         final frozenRain = math.min(rainMm, freezeCap);
         state.sweMm += frozenRain;
@@ -658,31 +684,58 @@ abstract final class SnowAlgorithm {
         state.wasWetLastStep = true;
       }
 
-      if (state.surfaceLiquidMm > 0.05 && freezeCap > 0.0) {
-        final refrozen = math.min(state.surfaceLiquidMm, freezeCap);
-        state.surfaceLiquidMm -= refrozen;
-        state.sweMm += refrozen;
-        state.crustStrengthMm = math.min(8.0, state.crustStrengthMm + refrozen);
+      // 1) Regel prioritaire de la pellicule 0-4 cm (rapide par ciel clair).
+      var totalRefrozen = 0.0;
+      if (state.skinLiquidMm > 0.03 && freezeCap > 0.0) {
+        final refrozenSkin = math.min(state.skinLiquidMm, freezeCap);
+        state.skinLiquidMm -= refrozenSkin;
+        state.sweMm += refrozenSkin;
+        state.crustStrengthMm =
+            math.min(8.0, state.crustStrengthMm + refrozenSkin);
         state.surfaceDensityKgM3 =
-            math.min(440.0, state.surfaceDensityKgM3 + 12.0 * refrozen);
-        freezeCap -= refrozen;
-        if (state.wasWetLastStep) {
-          state.refrozenSinceWetMm += refrozen;
-          if (state.refrozenSinceWetMm >= 0.30) {
-            state.meltFreezeCycles =
-                (state.meltFreezeCycles + 1.0).clamp(0.0, 20.0);
-            state.wasWetLastStep = false;
-            state.refrozenSinceWetMm = 0.0;
-          }
+            math.min(440.0, state.surfaceDensityKgM3 + 14.0 * refrozenSkin);
+        freezeCap -= refrozenSkin;
+        totalRefrozen += refrozenSkin;
+      }
+
+      // 2) Propagation par conduction du regel vers la sous-couche 4-25 cm.
+      if (state.subLiquidMm > 0.05 && freezeCap > 0.0) {
+        final refrozenSub = math.min(state.subLiquidMm, freezeCap * 0.65);
+        state.subLiquidMm -= refrozenSub;
+        state.sweMm += refrozenSub;
+        state.subFrozenStrengthMm =
+            math.min(8.0, state.subFrozenStrengthMm + refrozenSub);
+        // Le regel de la sous-couche directement sous la pellicule consolide la croûte portante.
+        state.crustStrengthMm =
+            math.min(8.0, state.crustStrengthMm + refrozenSub * 0.55);
+        state.subDensityKgM3 =
+            math.min(480.0, state.subDensityKgM3 + 10.0 * refrozenSub);
+        freezeCap -= refrozenSub;
+        totalRefrozen += refrozenSub;
+      }
+
+      if (totalRefrozen > 0.0 && state.wasWetLastStep) {
+        state.refrozenSinceWetMm += totalRefrozen;
+        if (state.refrozenSinceWetMm >= 0.30) {
+          state.meltFreezeCycles =
+              (state.meltFreezeCycles + 1.0).clamp(0.0, 20.0);
+          state.wasWetLastStep = false;
+          state.refrozenSinceWetMm = 0.0;
         }
       }
 
       // Surplus de refroidissement stocké dans coldContentMm (borné par eqColdMm).
-      if (freezeCap > 0.0 && state.surfaceLiquidMm <= 0.05 && state.coldContentMm < eqColdMm) {
+      if (freezeCap > 0.0 &&
+          state.skinLiquidMm <= 0.05 &&
+          state.coldContentMm < eqColdMm) {
         state.coldContentMm = math.min(eqColdMm, state.coldContentMm + freezeCap);
       }
-      state.lastSurfaceTempC =
-          state.surfaceLiquidMm > 0.1 ? 0.0 : math.min(0.0, effectiveTempC);
+      // Inertie thermique de la pellicule 0-4 cm (lissage vs saut instantané).
+      final targetT =
+          state.skinLiquidMm > 0.08 ? 0.0 : math.min(0.0, effectiveTempC);
+      state.lastSurfaceTempC = state.skinLiquidMm > 0.08
+          ? 0.0
+          : state.lastSurfaceTempC * 0.30 + targetT * 0.70;
     } else if (netEnergyMm > 0.0) {
       var energyMm = netEnergyMm;
       if (state.coldContentMm > 0.0) {
@@ -706,47 +759,74 @@ abstract final class SnowAlgorithm {
         state.sweMm -= melted;
         state.depthCm = math.max(0.0, state.depthCm - meltedDepthCm);
         state.recentSnowCm = math.max(0.0, state.recentSnowCm - meltedDepthCm);
-        // Une fois la couche fraîche fondue, réaligner la densité de surface sur le fond.
         if (state.recentSnowCm < 1.0 && state.depthCm > 1.0 && state.sweMm > 0.1) {
           final colDensity = (state.sweMm / state.depthCm) * 100.0;
           state.surfaceDensityKgM3 =
               math.max(state.surfaceDensityKgM3, colDensity * 0.85).clamp(80.0, 480.0);
+          state.subDensityKgM3 =
+              math.max(state.subDensityKgM3, colDensity * 0.90).clamp(100.0, 480.0);
         }
         state.crustStrengthMm = math.max(0.0, state.crustStrengthMm - melted * 0.90);
-        state.surfaceLiquidMm =
-            math.min(maxSurfaceLiq, state.surfaceLiquidMm + melted + rainMm);
+
+        // Répartition eau liquide : remplit d'abord la pellicule 0-4 cm, puis percole en sous-couche.
+        final waterIn = melted + rainMm;
+        final skinSpace = math.max(0.0, maxSkinLiq - state.skinLiquidMm);
+        final toSkin = math.min(waterIn, skinSpace);
+        final overflowToSub = waterIn - toSkin;
+        state.skinLiquidMm += toSkin;
+        if (overflowToSub > 0.0) {
+          state.subLiquidMm = math.min(maxSubLiq, state.subLiquidMm + overflowToSub);
+          state.subFrozenStrengthMm =
+              math.max(0.0, state.subFrozenStrengthMm - overflowToSub * 0.55);
+        }
         state.wasWetLastStep = true;
         state.refrozenSinceWetMm = 0.0;
         state.lastSurfaceTempC = 0.0;
       } else {
         if (rainMm > 0.1) {
-          state.surfaceLiquidMm =
-              math.min(maxSurfaceLiq, state.surfaceLiquidMm + rainMm);
+          final skinSpace = math.max(0.0, maxSkinLiq - state.skinLiquidMm);
+          final toSkin = math.min(rainMm, skinSpace);
+          state.skinLiquidMm += toSkin;
+          state.subLiquidMm =
+              math.min(maxSubLiq, state.subLiquidMm + (rainMm - toSkin));
           state.wasWetLastStep = true;
           state.refrozenSinceWetMm = 0.0;
         }
-        state.lastSurfaceTempC =
-            state.surfaceLiquidMm > 0.1 ? 0.0 : math.min(0.0, effectiveTempC);
+        final targetT =
+            state.skinLiquidMm > 0.08 ? 0.0 : math.min(0.0, effectiveTempC);
+        state.lastSurfaceTempC = state.skinLiquidMm > 0.08
+            ? 0.0
+            : state.lastSurfaceTempC * 0.30 + targetT * 0.70;
       }
     } else if (rainMm > 0.1) {
-      state.surfaceLiquidMm =
-          math.min(maxSurfaceLiq, state.surfaceLiquidMm + rainMm);
+      final skinSpace = math.max(0.0, maxSkinLiq - state.skinLiquidMm);
+      final toSkin = math.min(rainMm, skinSpace);
+      state.skinLiquidMm += toSkin;
+      state.subLiquidMm =
+          math.min(maxSubLiq, state.subLiquidMm + (rainMm - toSkin));
       state.wasWetLastStep = true;
       state.refrozenSinceWetMm = 0.0;
       state.lastSurfaceTempC = 0.0;
     }
 
-    // 4. Drainage gravitaire exponentiel continu hors de la couche active de surface.
-    // Teneur en eau liquide irréductible ~2,5 % SWE (Coléou & Lesaffre 1998 / Crocus).
-    final irrLiq = 0.025 * activeSweMm;
-    if (state.surfaceLiquidMm > irrLiq) {
-      final drainDecay = math.exp(-1.0 / cfg.liquidDrainageTauHours);
-      final nextLiq = irrLiq + (state.surfaceLiquidMm - irrLiq) * drainDecay;
-      final drained = state.surfaceLiquidMm - nextLiq;
-      state.surfaceLiquidMm = nextLiq;
-      // L'eau percolée humidifie progressivement le cœur du manteau (suivi isotherme).
-      state.deepWetnessMm = (state.deepWetnessMm + drained).clamp(0.0, 40.0);
+    // 4. Drainage gravitaire en cascade : pellicule (0-4 cm) -> sous-couche (4-25 cm) -> cœur.
+    final irrSkin = 0.025 * skinSweMm;
+    if (state.skinLiquidMm > irrSkin) {
+      final skinDecay = math.exp(-1.0 / 2.5);
+      final nextSkin = irrSkin + (state.skinLiquidMm - irrSkin) * skinDecay;
+      final drainedSkin = state.skinLiquidMm - nextSkin;
+      state.skinLiquidMm = nextSkin;
+      state.subLiquidMm = math.min(maxSubLiq, state.subLiquidMm + drainedSkin);
     }
+    final irrSub = 0.025 * subSweMm;
+    if (state.subLiquidMm > irrSub) {
+      final drainDecay = math.exp(-1.0 / cfg.liquidDrainageTauHours);
+      final nextSub = irrSub + (state.subLiquidMm - irrSub) * drainDecay;
+      final drainedSub = state.subLiquidMm - nextSub;
+      state.subLiquidMm = nextSub;
+      state.deepWetnessMm = (state.deepWetnessMm + drainedSub).clamp(0.0, 40.0);
+    }
+    state.surfaceLiquidMm = state.skinLiquidMm + state.subLiquidMm;
     state.deepWetnessMm *= math.exp(-1.0 / 48.0);
     if (state.deepWetnessMm > 4.0) {
       state.buriedWeakLayerStrength *= 0.96;
@@ -811,7 +891,7 @@ abstract final class SnowAlgorithm {
         state.depthCm = state.sweMm / (nextDensity / 100.0);
       }
 
-      // Tassement destructif propre à la couche active de surface (poudreuse sur fond dense).
+      // Tassement destructif propre à la pellicule 0-4 cm et à la sous-couche 4-25 cm.
       if (state.surfaceDensityKgM3 < maxDensity) {
         final surfDestructive = 0.018 *
             math.exp(0.08 * snowT) *
@@ -821,6 +901,21 @@ abstract final class SnowAlgorithm {
                 .clamp(0.0, 0.05);
         state.surfaceDensityKgM3 =
             math.min(maxDensity, state.surfaceDensityKgM3 * (1.0 + surfRate));
+      }
+      if (state.subDensityKgM3 < maxDensity) {
+        final subDestructive = 0.014 *
+            math.exp(0.08 * snowT) *
+            math.max(0.0, 1.0 - state.subDensityKgM3 / 240.0);
+        final subViscous = 2.0e-4 *
+            math.min(state.sweMm, 120.0) /
+            math.exp(0.021 * state.subDensityKgM3 - 0.08 * snowT);
+        final subRate = ((subDestructive + subViscous) *
+                wetBoost *
+                facetBrake *
+                cfg.compactionRateMultiplier)
+            .clamp(0.0, 0.05);
+        state.subDensityKgM3 =
+            math.min(maxDensity, state.subDensityKgM3 * (1.0 + subRate));
       }
     }
 
@@ -885,25 +980,30 @@ abstract final class SnowAlgorithm {
   static SnowProfile _toProfile(_SlopeState state, SnowAlgorithmConfig cfg) {
     if (state.depthCm < cfg.bareSnowThresholdCm) return SnowProfile.bare;
 
-    final effectiveWetThresholdMm = state.meltFreezeCycles >= 2.0
-        ? math.max(cfg.wetLiquidThresholdMm, 2.2)
-        : cfg.wetLiquidThresholdMm;
+    final isSupporting = state.isSubsurfaceSupporting;
+    final wetThreshSupporting = math.max(cfg.wetLiquidThresholdMm, 2.0);
+    final isWet = state.lastSurfaceTempC >= -0.5 &&
+        (isSupporting
+            ? (state.subLiquidMm > cfg.wetLiquidThresholdMm * 1.15 ||
+                state.surfaceLiquidMm > wetThreshSupporting)
+            : state.surfaceLiquidMm > cfg.wetLiquidThresholdMm);
 
     final SnowQuality quality;
-    if (state.surfaceLiquidMm > effectiveWetThresholdMm &&
-        state.lastSurfaceTempC >= -0.5) {
+    if (isWet) {
       quality = SnowQuality.wet;
-    } else if (state.meltFreezeCycles >= 2.0 &&
-        state.surfaceLiquidMm >= 0.35 &&
+    } else if (isSupporting &&
+        state.skinLiquidMm >= 0.22 &&
         state.lastSurfaceTempC >= -0.5 &&
         state.recentSnowCm < 5.0) {
-      // Moquette de printemps : pellicule décaillée (0,35..seuil humide) sur fond regelé portant.
+      // Moquette de printemps : pellicule 0-4 cm décaillée sur sous-couche 4-25 cm portante.
       quality = SnowQuality.springCorn;
-    } else if (state.meltFreezeCycles >= 3.0 &&
+    } else if (isSupporting &&
         state.crustStrengthMm >= cfg.crustThresholdMm &&
-        state.surfaceLiquidMm < 0.25) {
+        state.skinLiquidMm < 0.20) {
+      // Neige dure / gelée portante : pellicule regelée sur sous-couche dense/portante.
       quality = SnowQuality.hardFrozen;
     } else if (state.crustStrengthMm >= cfg.crustThresholdMm) {
+      // Croûte de regel cassante : pellicule regelée sur sous-couche non portante.
       quality = SnowQuality.crust;
     } else if (cfg.enableWindEffect &&
         state.windWorked > cfg.windPackedThreshold) {
@@ -1404,6 +1504,9 @@ abstract final class SnowAlgorithm {
       rawPhysicalDepthCm: rawPhysicalDepthCm,
       averageDensityKgM3: avgDensity,
       surfaceDensityKgM3: state.surfaceDensityKgM3,
+      skinLiquidMm: state.skinLiquidMm,
+      subLiquidMm: state.subLiquidMm,
+      isSubsurfaceSupporting: state.isSubsurfaceSupporting,
       albedo: state.albedo,
       coldContentMm: state.coldContentMm,
       windWorked: state.windWorked,

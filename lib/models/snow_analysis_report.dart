@@ -36,6 +36,9 @@ final class SnowAnalysisReport {
     required this.rawPhysicalDepthCm,
     required this.averageDensityKgM3,
     required this.surfaceDensityKgM3,
+    this.skinLiquidMm = 0.0,
+    this.subLiquidMm = 0.0,
+    this.isSubsurfaceSupporting = false,
     required this.albedo,
     required this.coldContentMm,
     required this.windWorked,
@@ -78,6 +81,9 @@ final class SnowAnalysisReport {
   final double rawPhysicalDepthCm;
   final double averageDensityKgM3;
   final double surfaceDensityKgM3;
+  final double skinLiquidMm;
+  final double subLiquidMm;
+  final bool isSubsurfaceSupporting;
   final double albedo;
   final double coldContentMm;
   final double windWorked;
@@ -139,25 +145,29 @@ final class SnowAnalysisReport {
   /// Étapes de l'arbre de décision V4 évaluées dans l'ordre exact de `_toProfile`.
   List<SnowDecisionStep> get decisionSteps {
     final p = finalProfile;
-    final effectiveWetThreshold = meltFreezeCycles >= 2
-        ? math.max(config.wetLiquidThresholdMm, 2.2)
+    final isSupporting = isSubsurfaceSupporting || meltFreezeCycles >= 3;
+    final effectiveWetThreshold = isSupporting
+        ? math.max(config.wetLiquidThresholdMm, 2.0)
         : config.wetLiquidThresholdMm;
     final depthBare = p.depthCm < config.bareSnowThresholdCm;
     final isWet = !depthBare &&
-        p.liquidWaterMm > effectiveWetThreshold &&
-        p.surfaceTempC >= -0.5;
+        p.surfaceTempC >= -0.5 &&
+        (isSupporting
+            ? (subLiquidMm > config.wetLiquidThresholdMm * 1.15 ||
+                p.liquidWaterMm > effectiveWetThreshold)
+            : p.liquidWaterMm > config.wetLiquidThresholdMm);
     final isSpring = !depthBare &&
         !isWet &&
-        meltFreezeCycles >= 2 &&
-        p.liquidWaterMm >= 0.35 &&
+        isSupporting &&
+        (skinLiquidMm > 0.0 ? skinLiquidMm >= 0.22 : p.liquidWaterMm >= 0.35) &&
         p.surfaceTempC >= -0.5 &&
         p.recentSnowCm < 5.0;
     final isHardFrozen = !depthBare &&
         !isWet &&
         !isSpring &&
-        meltFreezeCycles >= 3 &&
+        isSupporting &&
         crustStrengthMm >= config.crustThresholdMm &&
-        p.liquidWaterMm < 0.25;
+        (skinLiquidMm > 0.0 ? skinLiquidMm < 0.20 : p.liquidWaterMm < 0.25);
     final isCrust = !depthBare &&
         !isWet &&
         !isSpring &&
