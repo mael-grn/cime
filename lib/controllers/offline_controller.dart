@@ -64,6 +64,9 @@ final class OfflineController extends ChangeNotifier {
     } else {
       await _pruneExpiredOutings();
     }
+    if (_outings.isEmpty) {
+      await SnowTable4DStore().deleteAll();
+    }
     notifyListeners();
   }
 
@@ -128,40 +131,39 @@ final class OfflineController extends ChangeNotifier {
     OfflineOuting outing, {
     String? overrideRegionId,
   }) async {
-    final regId = overrideRegionId ?? outing.regionId;
-    if (regId != null) {
-      await _cacheService.deleteRegion(regId);
-    }
-
     final store4D = SnowTable4DStore();
     if (_outings.isEmpty) {
       await store4D.deleteAll();
-      return;
+    } else {
+      final keysToCheck = <String>{
+        ?_sectorKeyForOuting(outing),
+        for (final s in outing.sectors)
+          OpenMeteoConfig.sectorFor(
+            (s.bounds.minLat + s.bounds.maxLat) * 0.5,
+            (s.bounds.minLng + s.bounds.maxLng) * 0.5,
+          ).key,
+      };
+      final remainingKeys = <String>{
+        for (final other in _outings)
+          if (other.id != outing.id) ...<String>{
+            ?_sectorKeyForOuting(other),
+            for (final s in other.sectors)
+              OpenMeteoConfig.sectorFor(
+                (s.bounds.minLat + s.bounds.maxLat) * 0.5,
+                (s.bounds.minLng + s.bounds.maxLng) * 0.5,
+              ).key,
+          },
+      };
+      for (final key in keysToCheck) {
+        if (!remainingKeys.contains(key)) {
+          await store4D.delete(key);
+        }
+      }
     }
 
-    final keysToCheck = <String>{
-      ?_sectorKeyForOuting(outing),
-      for (final s in outing.sectors)
-        OpenMeteoConfig.sectorFor(
-          (s.bounds.minLat + s.bounds.maxLat) * 0.5,
-          (s.bounds.minLng + s.bounds.maxLng) * 0.5,
-        ).key,
-    };
-    final remainingKeys = <String>{
-      for (final other in _outings)
-        if (other.id != outing.id) ...<String>{
-          ?_sectorKeyForOuting(other),
-          for (final s in other.sectors)
-            OpenMeteoConfig.sectorFor(
-              (s.bounds.minLat + s.bounds.maxLat) * 0.5,
-              (s.bounds.minLng + s.bounds.maxLng) * 0.5,
-            ).key,
-        },
-    };
-    for (final key in keysToCheck) {
-      if (!remainingKeys.contains(key)) {
-        await store4D.delete(key);
-      }
+    final regId = overrideRegionId ?? outing.regionId;
+    if (regId != null) {
+      await _cacheService.deleteRegion(regId);
     }
   }
 

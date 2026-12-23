@@ -470,14 +470,14 @@ final class TileCacheService {
       );
       final batch = db.batch();
       for (final coord in coords) {
-        batch.update(
+        batch.delete(
           'tiles',
-          const <String, Object?>{'is_downloaded': 0},
           where: 'z = ? AND x = ? AND y = ?',
           whereArgs: <Object>[coord.z, coord.x, coord.y],
         );
       }
       await batch.commit(noResult: true);
+      _memoryCache.clear();
     }
     await db.delete(
       'offline_regions',
