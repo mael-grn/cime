@@ -79,9 +79,7 @@ final class _TracksSelectionBarState extends State<TracksSelectionBar> {
         _ConnectedAction(
           id: 'pin',
           tooltip: widget.isPinned ? 'Désépingler' : 'Épingler',
-          icon: widget.isPinned
-              ? Icons.push_pin_rounded
-              : Icons.push_pin_outlined,
+          icon: Icons.push_pin_rounded,
           isActive: widget.isPinned,
           onTap: () => widget.onTogglePin?.call(),
         ),
@@ -96,7 +94,7 @@ final class _TracksSelectionBarState extends State<TracksSelectionBar> {
       _ConnectedAction(
         id: 'delete',
         tooltip: 'Supprimer',
-        icon: Icons.delete_outline_rounded,
+        icon: Icons.delete_rounded,
         isActive: false,
         onTap: widget.onDelete,
       ),
