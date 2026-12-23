@@ -151,9 +151,9 @@ final class _OfflineOutingDetailPageState
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   SizedBox(
-                    width: 56,
+                    width: 44,
                     child: Text(
-                      '${(outing.progress * 100).round()} %',
+                      '${(outing.progress * 100).round().clamp(0, 99)} %',
                       maxLines: 1,
                       style: TextStyle(
                         fontSize: 18,
