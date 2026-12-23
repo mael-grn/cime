@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter/foundation.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/enums/layer_type.dart';
@@ -51,7 +52,19 @@ final class MapStateController extends ChangeNotifier {
   ElevationPoint? get currentPosition => _currentPosition;
   Track? get activeTrack => _activeTrack;
   Track? get focusTrack => _focusTrack;
+  int _tileRefreshSeq = 0;
+
   int get focusRequestSeq => _focusRequestSeq;
+  int get tileRefreshSeq => _tileRefreshSeq;
+
+  /// Vide le cache d'images Flutter et force le rechargement des `TileLayer`
+  /// (ex. après suppression d'une sortie hors-ligne).
+  void bumpTileRefresh() {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    _tileRefreshSeq++;
+    notifyListeners();
+  }
   Set<String> get visibleTrackIds => Set<String>.unmodifiable(_visibleTrackIds);
 
   bool isTrackVisible(String trackId) => _visibleTrackIds.contains(trackId);

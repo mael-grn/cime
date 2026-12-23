@@ -1013,7 +1013,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 ),
                 children: <Widget>[
                   TileLayer(
-                    key: const ValueKey<LayerType>(LayerType.planIgn),
+                    key: ValueKey<String>('plan_ign_${mapState.tileRefreshSeq}'),
                     tileProvider: _providerFor(scope, LayerType.planIgn),
                     maxNativeZoom: 17,
                     panBuffer: 0,
@@ -1028,7 +1028,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         !_isDownloadMode && mapState.baseLayer == LayerType.ortho,
                     targetOpacity: 1.0,
                     child: TileLayer(
-                      key: const ValueKey<LayerType>(LayerType.ortho),
+                      key: ValueKey<String>('ortho_${mapState.tileRefreshSeq}'),
                       tileProvider: _providerFor(scope, LayerType.ortho),
                       maxNativeZoom: 17,
                       panBuffer: 0,
