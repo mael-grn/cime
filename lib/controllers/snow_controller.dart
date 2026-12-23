@@ -3,6 +3,7 @@ import 'package:cime/core/config/meteo_france_config.dart';
 import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/models/bera_bulletin.dart';
+import 'package:cime/models/offline_outing.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_lookup_table.dart';
@@ -23,14 +24,19 @@ final class SnowController extends ChangeNotifier {
     required OpenMeteoService weatherService,
     required DemTileService demService,
     MeteoFranceService? meteoFranceService,
+    SnowTable4DStore? table4DStore,
+    OfflineOuting? Function(double lat, double lng)? offlineOutingFinder,
   })  : _weatherService = weatherService,
         _demService = demService,
-        _meteoFranceService = meteoFranceService ?? MeteoFranceService();
+        _meteoFranceService = meteoFranceService ?? MeteoFranceService(),
+        _table4DStore = table4DStore ?? SnowTable4DStore(),
+        _offlineOutingFinder = offlineOutingFinder;
 
   final OpenMeteoService _weatherService;
   final DemTileService _demService;
   final MeteoFranceService _meteoFranceService;
-  final SnowTable4DStore _table4DStore = SnowTable4DStore();
+  final SnowTable4DStore _table4DStore;
+  final OfflineOuting? Function(double lat, double lng)? _offlineOutingFinder;
   final Map<String, SnowLookupTable> _sectorTables = <String, SnowLookupTable>{};
 
   bool _isVisible = false;
@@ -307,8 +313,9 @@ final class SnowController extends ChangeNotifier {
 
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
 
-    // Priorité absolue aux données hors-ligne enregistrées pour une sortie.
-    final offline4D = await _loadValidOfflineTable4D(sector.key);
+    // Priorité absolue aux données hors-ligne uniquement si une sortie active
+    // couvre réellement ce point.
+    final offline4D = await _loadValidOfflineTable4D(lat, lng, sector.key);
     if (reqId != _inspectRequestSeq) return;
     if (offline4D != null) {
       final cachedBera = await _meteoFranceService.fetchBera(
@@ -510,18 +517,32 @@ final class SnowController extends ChangeNotifier {
     _pointEstimateCache[key] = (estimate: estimate, cachedAt: DateTime.now());
   }
 
-  /// Vide les caches mémoire des points/rapports (ex. après suppression d'une sortie hors-ligne).
+  /// Vide intégralement tous les caches mémoire (points, rapports, tables de
+  /// secteur, BERA actif et inspection en cours).
   void clearPointCaches() {
+    _inspectRequestSeq++;
     _pointReportCache.clear();
     _pointEstimateCache.clear();
+    _sectorTables.clear();
+    _currentTable = null;
+    _currentBera = null;
+    _activeBeraMassifId = null;
     _inspectedPoint = null;
     _inspectedReport = null;
+    _pendingInspectLocation = null;
+    _isInspectedDepthLoading = false;
     notifyListeners();
   }
 
-  Future<SnowTable4D?> _loadValidOfflineTable4D(String sectorKey) async {
+  Future<SnowTable4D?> _loadValidOfflineTable4D(
+    double lat,
+    double lng,
+    String sectorKey,
+  ) async {
+    final outing = _offlineOutingFinder?.call(lat, lng);
+    if (outing == null) return null;
     try {
-      final table = await _table4DStore.load(sectorKey);
+      final table = await _table4DStore.loadForOuting(outing.id, sectorKey);
       if (table == null) return null;
       final nowUtc = DateTime.now().toUtc();
       final endUtc = table.startDayUtc.add(
@@ -656,8 +677,9 @@ final class SnowController extends ChangeNotifier {
   }) async {
     final sector = OpenMeteoConfig.sectorFor(lat, lng);
 
-    // Priorité absolue aux données hors-ligne enregistrées pour une sortie.
-    final offline4D = await _loadValidOfflineTable4D(sector.key);
+    // Priorité absolue aux données hors-ligne uniquement si une sortie active
+    // couvre réellement ce point.
+    final offline4D = await _loadValidOfflineTable4D(lat, lng, sector.key);
     if (offline4D != null) {
       onStatus?.call('Lecture des données de sortie hors ligne…');
       final cachedBera = await _meteoFranceService.fetchBera(

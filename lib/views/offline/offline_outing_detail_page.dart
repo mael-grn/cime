@@ -205,7 +205,6 @@ final class _OfflineOutingDetailPageState
                   await scope.offlineController.cancelOutingDownload(outing.id);
                   scope.snowController.clearPointCaches();
                   scope.mapController.bumpTileRefresh();
-                  scope.navigationController.exitOfflineRegion();
                   if (mounted) {
                     Navigator.of(this.context).pop();
                   }
@@ -275,7 +274,6 @@ final class _OfflineOutingDetailPageState
                       await scope.offlineController.deleteOuting(outing.id);
                       scope.snowController.clearPointCaches();
                       scope.mapController.bumpTileRefresh();
-                      scope.navigationController.exitOfflineRegion();
                     },
                   );
                   if (deleted && mounted) {

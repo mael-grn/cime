@@ -76,6 +76,36 @@ final class TrackThumbnailService {
     } catch (_) {}
   }
 
+  Future<void> clearAll() async {
+    _memCache.clear();
+    try {
+      final dir = await _thumbDir();
+      if (await dir.exists()) {
+        await for (final entity in dir.list()) {
+          if (entity is File) {
+            await entity.delete();
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<int> totalSizeBytes() async {
+    try {
+      final dir = await _thumbDir();
+      if (!await dir.exists()) return 0;
+      var total = 0;
+      await for (final entity in dir.list()) {
+        if (entity is File) {
+          total += await entity.length();
+        }
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   Future<Uint8List?> _loadOrBuild({
     required Track track,
     required TileCacheService cacheService,

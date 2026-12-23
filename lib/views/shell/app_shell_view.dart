@@ -173,7 +173,7 @@ final class _AppShellViewState extends State<AppShellView> {
             final isOnMap = nav.currentTab == AppTab.map;
             final isOnTracks = nav.currentTab == AppTab.tracks;
             final PillNavAction? trailingAction;
-            if (isOnMap && !nav.isDownloadMode) {
+            if (isOnMap) {
               trailingAction = PillNavAction(
                 icon: Icons.layers_rounded,
                 onTap: () => _openLayersPopup(context),

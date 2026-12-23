@@ -5,19 +5,19 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/config/open_meteo_config.dart';
-import 'package:cime/core/provider/local_database.dart';
+import 'package:cime/core/provider/cache_database.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/weather_hour.dart';
 
 /// Service de récupération et cache SQLite incrémental de l'historique météo Open-Meteo.
 final class OpenMeteoService {
   OpenMeteoService({
-    LocalDatabase? database,
+    CacheDatabase? database,
     http.Client? client,
-  })  : _db = database ?? LocalDatabase.instance,
+  })  : _db = database ?? CacheDatabase.instance,
         _client = client ?? http.Client();
 
-  final LocalDatabase _db;
+  final CacheDatabase _db;
   final http.Client _client;
   final Map<String, DateTime> _lastFetchUtc = <String, DateTime>{};
   final Map<String, Future<List<WeatherHour>>> _inFlightHours =
@@ -512,6 +512,21 @@ final class OpenMeteoService {
       if (v != null && v.isFinite) return v;
     }
     return null;
+  }
+
+  void clearMemoryCache() {
+    _lastFetchUtc.clear();
+  }
+
+  Future<void> clearAllCache() async {
+    _lastFetchUtc.clear();
+    try {
+      final db = await _db.database;
+      await db.delete('weather_hours');
+      await db.delete('snow_anchors');
+    } catch (e) {
+      debugPrint('OpenMeteoService.clearAllCache error: $e');
+    }
   }
 
   void dispose() => _client.close();

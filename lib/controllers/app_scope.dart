@@ -10,6 +10,7 @@ import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/services/compass_service.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/gps_service.dart';
+import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
 /// Conteneur léger d'injection de dépendances (zéro package tiers).
@@ -24,6 +25,7 @@ final class AppScope extends InheritedWidget {
     required this.themeController,
     required this.settingsController,
     required this.tileCacheService,
+    required this.storageManagerService,
     required this.demTileService,
     required this.httpTileClient,
     required this.gpsService,
@@ -39,6 +41,7 @@ final class AppScope extends InheritedWidget {
   final ThemeController themeController;
   final SettingsController settingsController;
   final TileCacheService tileCacheService;
+  final StorageManagerService storageManagerService;
   final DemTileService demTileService;
   final HttpTileClient httpTileClient;
   final GpsService gpsService;

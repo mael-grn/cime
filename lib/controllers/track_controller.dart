@@ -1,8 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/models/elevation_point.dart';
@@ -10,20 +7,27 @@ import 'package:cime/models/track.dart';
 import 'package:cime/services/background_activity_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
+import 'package:cime/services/track_store.dart';
+import 'package:cime/services/track_thumbnail_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 
 /// Contrôleur des itinéraires, import/export GPX et enregistrement d'activité live
-/// avec support pause/reprise (durée, distance, D+, D-, vitesse maximale).
+/// avec support pause/reprise (durée, distance, D+, D-, vitesse maximale)
+/// et persistance SQLite (`cime_user.db` via [TrackStore]).
 final class TrackController extends ChangeNotifier {
   TrackController({
     required GpxService gpxService,
     required GpsService gpsService,
     BackgroundActivityService backgroundActivityService =
         const BackgroundActivityService(),
+    TrackStore? trackStore,
+    Future<void> Function(Iterable<String> trackIds)? onTracksDeleted,
   })  : _gpxService = gpxService,
         _gpsService = gpsService,
         _backgroundActivityService = backgroundActivityService,
+        _trackStore = trackStore ?? TrackStore(),
+        _onTracksDeleted = onTracksDeleted,
         _tracks = List<Track>.of(_starterTracks) {
     _backgroundActivityService.setTogglePauseHandler(togglePause);
   }
@@ -31,11 +35,12 @@ final class TrackController extends ChangeNotifier {
   final GpxService _gpxService;
   final GpsService _gpsService;
   final BackgroundActivityService _backgroundActivityService;
+  final TrackStore _trackStore;
+  final Future<void> Function(Iterable<String> trackIds)? _onTracksDeleted;
 
   String _lastNotifMetricsKey = '';
 
   static const int maxPinnedItems = 4;
-  static const String _pinnedSettingKey = 'library_pinned_ids';
 
   final List<Track> _tracks;
   final List<CarnetFolder> _folders = <CarnetFolder>[];
@@ -72,28 +77,37 @@ final class TrackController extends ChangeNotifier {
 
   bool isPinned(String id) => _pinnedIds.contains(id);
 
-  /// Charge les identifiants épinglés depuis SQLite (`app_settings`).
-  Future<void> loadPinnedIds() async {
-    try {
-      final db = await LocalDatabase.instance.database;
-      final rows = await db.query(
-        'app_settings',
-        where: 'key = ?',
-        whereArgs: <Object>[_pinnedSettingKey],
-        limit: 1,
-      );
-      if (rows.isEmpty) return;
-      final raw = rows.first['value'] as String?;
-      if (raw == null || raw.isEmpty) return;
-      final decoded = jsonDecode(raw);
-      if (decoded is List<Object?>) {
-        _pinnedIds
-          ..clear()
-          ..addAll(decoded.whereType<String>().take(maxPinnedItems));
-        _pruneOrphanPinnedIds();
-        notifyListeners();
-      }
-    } catch (_) {}
+  /// Charge traces, dossiers et épingles depuis `cime_user.db`.
+  Future<void> loadPersisted() async {
+    final loaded = await _trackStore.loadAll();
+    if (loaded.tracks.isNotEmpty || loaded.folders.isNotEmpty) {
+      _tracks
+        ..clear()
+        ..addAll(loaded.tracks);
+      _folders
+        ..clear()
+        ..addAll(loaded.folders);
+    }
+    _pinnedIds
+      ..clear()
+      ..addAll(loaded.pinnedIds.take(maxPinnedItems));
+    _pruneOrphanPinnedIds();
+    notifyListeners();
+  }
+
+  /// Efface toutes les traces, dossiers, épingles et miniatures de la Bibliothèque.
+  Future<void> clearAllUserLibrary() async {
+    final allIds = _tracks.map((t) => t.id).toList(growable: false);
+    _tracks.clear();
+    _folders.clear();
+    _pinnedIds.clear();
+    _currentFolderId = null;
+    notifyListeners();
+    await _trackStore.clearAll();
+    await TrackThumbnailService.instance.clearAll();
+    if (allIds.isNotEmpty) {
+      await _onTracksDeleted?.call(allIds);
+    }
   }
 
   void _pruneOrphanPinnedIds() {
@@ -105,7 +119,7 @@ final class TrackController extends ChangeNotifier {
     final before = _pinnedIds.length;
     _pinnedIds.removeWhere((id) => !validRootIds.contains(id));
     if (_pinnedIds.length != before) {
-      _persistPinnedIds();
+      unawaited(_trackStore.savePinnedIds(_pinnedIds));
     }
   }
 
@@ -114,7 +128,7 @@ final class TrackController extends ChangeNotifier {
     _pruneOrphanPinnedIds();
     if (_pinnedIds.contains(id)) {
       _pinnedIds.remove(id);
-      _persistPinnedIds();
+      unawaited(_trackStore.savePinnedIds(_pinnedIds));
       notifyListeners();
       return true;
     }
@@ -122,29 +136,15 @@ final class TrackController extends ChangeNotifier {
       return false;
     }
     _pinnedIds.add(id);
-    _persistPinnedIds();
+    unawaited(_trackStore.savePinnedIds(_pinnedIds));
     notifyListeners();
     return true;
   }
 
   void unpin(String id) {
     if (!_pinnedIds.remove(id)) return;
-    _persistPinnedIds();
+    unawaited(_trackStore.savePinnedIds(_pinnedIds));
     notifyListeners();
-  }
-
-  Future<void> _persistPinnedIds() async {
-    try {
-      final db = await LocalDatabase.instance.database;
-      await db.insert(
-        'app_settings',
-        <String, Object?>{
-          'key': _pinnedSettingKey,
-          'value': jsonEncode(_pinnedIds),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (_) {}
   }
 
   void openFolder(String folderId) {
@@ -275,6 +275,7 @@ final class TrackController extends ChangeNotifier {
         ? parsed.copyWith(folderName: currentFolderId)
         : parsed;
     _tracks.insert(0, track);
+    unawaited(_trackStore.upsertTrack(track));
     notifyListeners();
     return track;
   }
@@ -283,6 +284,11 @@ final class TrackController extends ChangeNotifier {
 
   void removeTrack(String id) {
     _tracks.removeWhere((t) => t.id == id);
+    _pinnedIds.remove(id);
+    unawaited(_trackStore.deleteTracks(<String>[id]));
+    unawaited(TrackThumbnailService.instance.delete(id));
+    final cb = _onTracksDeleted;
+    if (cb != null) unawaited(cb(<String>[id]));
     notifyListeners();
   }
 
@@ -291,7 +297,9 @@ final class TrackController extends ChangeNotifier {
     if (name.isEmpty) return;
     final idx = _tracks.indexWhere((t) => t.id == id);
     if (idx == -1) return;
-    _tracks[idx] = _tracks[idx].copyWith(name: name, massif: name);
+    final updated = _tracks[idx].copyWith(name: name, massif: name);
+    _tracks[idx] = updated;
+    unawaited(_trackStore.upsertTrack(updated));
     notifyListeners();
   }
 
@@ -299,19 +307,40 @@ final class TrackController extends ChangeNotifier {
     final idSet = ids.toSet();
     if (idSet.isEmpty) return;
     _tracks.removeWhere((t) => idSet.contains(t.id));
+    _pinnedIds.removeWhere(idSet.contains);
+    unawaited(_trackStore.deleteTracks(idSet));
+    for (final id in idSet) {
+      unawaited(TrackThumbnailService.instance.delete(id));
+    }
+    final cb = _onTracksDeleted;
+    if (cb != null) unawaited(cb(idSet));
     notifyListeners();
   }
 
   void removeFolders(Iterable<String> folderIds) {
     final toRemove = folderIds.toSet();
     if (toRemove.isEmpty) return;
+    final removedTrackIds = <String>[
+      for (final t in _tracks)
+        if (t.folderName != null && toRemove.contains(t.folderName)) t.id,
+    ];
     _folders.removeWhere((f) => toRemove.contains(f.id));
+    _pinnedIds.removeWhere(toRemove.contains);
     if (_currentFolderId != null && toRemove.contains(_currentFolderId)) {
       _currentFolderId = null;
     }
     _tracks.removeWhere(
       (t) => t.folderName != null && toRemove.contains(t.folderName),
     );
+    unawaited(_trackStore.deleteFolders(toRemove));
+    if (removedTrackIds.isNotEmpty) {
+      unawaited(_trackStore.deleteTracks(removedTrackIds));
+      for (final id in removedTrackIds) {
+        unawaited(TrackThumbnailService.instance.delete(id));
+      }
+      final cb = _onTracksDeleted;
+      if (cb != null) unawaited(cb(removedTrackIds));
+    }
     notifyListeners();
   }
 
@@ -323,6 +352,7 @@ final class TrackController extends ChangeNotifier {
       name: name,
     );
     _folders.add(folder);
+    unawaited(_trackStore.upsertFolder(folder));
     notifyListeners();
     return folder;
   }
@@ -336,12 +366,18 @@ final class TrackController extends ChangeNotifier {
     final trackSet = trackIds.toSet();
     if (trackSet.isEmpty) return;
 
+    final updated = <Track>[];
     for (var i = 0; i < _tracks.length; i++) {
       if (trackSet.contains(_tracks[i].id)) {
-        _tracks[i] = targetFolderId == null
+        final next = targetFolderId == null
             ? _tracks[i].copyWith(clearFolder: true)
             : _tracks[i].copyWith(folderName: targetFolderId);
+        _tracks[i] = next;
+        updated.add(next);
       }
+    }
+    if (updated.isNotEmpty) {
+      unawaited(_trackStore.upsertTracks(updated));
     }
     notifyListeners();
   }
@@ -518,6 +554,7 @@ final class TrackController extends ChangeNotifier {
         ? track.copyWith(folderName: currentFolderId)
         : track;
     _tracks.insert(0, resolved);
+    unawaited(_trackStore.upsertTrack(resolved));
     notifyListeners();
   }
 
@@ -548,6 +585,7 @@ final class TrackController extends ChangeNotifier {
       folderName: currentFolderId,
     );
     _tracks.insert(0, pointTrack);
+    unawaited(_trackStore.upsertTrack(pointTrack));
     notifyListeners();
     return pointTrack;
   }
@@ -555,17 +593,18 @@ final class TrackController extends ChangeNotifier {
   /// Restaure les traces/activités d'une sauvegarde en évitant les doublons.
   int restoreTracks(List<Track> imported) {
     final existingIds = _tracks.map((t) => t.id).toSet();
-    var addedCount = 0;
+    final added = <Track>[];
     for (final track in imported.reversed) {
       if (existingIds.add(track.id)) {
         _tracks.insert(0, track);
-        addedCount++;
+        added.add(track);
       }
     }
-    if (addedCount > 0) {
+    if (added.isNotEmpty) {
+      unawaited(_trackStore.upsertTracks(added));
       notifyListeners();
     }
-    return addedCount;
+    return added.length;
   }
 
   Track? stopRecording({
@@ -615,6 +654,7 @@ final class TrackController extends ChangeNotifier {
     );
     if (addToList) {
       _tracks.insert(0, track);
+      unawaited(_trackStore.upsertTrack(track));
     }
     _recordingPoints.clear();
     _lastNotifMetricsKey = '';

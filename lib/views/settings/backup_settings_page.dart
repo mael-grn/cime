@@ -93,14 +93,21 @@ final class BackupSettingsPage extends StatelessWidget {
     scope.settingsController.triggerHaptic();
     final confirmed = await ConfirmResetSettingsDialog.show(context);
     if (!confirmed || !context.mounted) return;
-    scope.settingsController.resetToDefaults();
+    await scope.settingsController.resetToDefaults();
     scope.themeController.setThemeMode(ThemeMode.system);
     scope.themeController.setColorPalette(AppColorPalette.glacier);
     scope.trackController.setAccuracyMode(GpsAccuracyMode.balanced);
     scope.trackController.setAutoPauseEnabled(true);
+    scope.trackController.setSpeedHapticsEnabled(true);
+    scope.trackController.setGForceHapticsEnabled(false);
+    scope.trackController.setGForceMaxG(2.5);
+    scope.trackController.setSpeedHapticThresholds(low: 15, mid: 35, high: 55);
     scope.mapController.setBaseLayer(LayerType.planIgn);
     scope.mapController.setSlopesOpacity(0.55);
     scope.mapController.setNorthLocked(false);
+    scope.snowController.updateAlgorithmConfig(
+      scope.settingsController.snowAlgorithmConfig,
+    );
   }
 
   @override

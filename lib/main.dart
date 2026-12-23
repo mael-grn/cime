@@ -8,8 +8,10 @@ import 'package:cime/controllers/settings_controller.dart';
 import 'package:cime/controllers/snow_controller.dart';
 import 'package:cime/controllers/theme_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/core/provider/cache_database.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
-import 'package:cime/core/provider/local_database.dart';
+import 'package:cime/core/provider/legacy_database_migrator.dart';
+import 'package:cime/core/provider/user_database.dart';
 import 'package:cime/core/router/app_router.dart';
 import 'package:cime/core/router/app_routes.dart';
 import 'package:cime/core/theme/app_color_palettes.dart';
@@ -19,8 +21,12 @@ import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/dynamic_color_service.dart';
 import 'package:cime/services/gps_service.dart';
 import 'package:cime/services/gpx_service.dart';
+import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
+import 'package:cime/services/settings_store.dart';
 import 'package:cime/services/snow_render_worker.dart';
+import 'package:cime/services/snow_table_4d_store.dart';
+import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 import 'package:cime/widgets/theme_reveal_overlay.dart';
 
@@ -35,8 +41,9 @@ Future<void> main() async {
       statusBarIconBrightness: Brightness.light,
     ),
   );
+  await LegacyDatabaseMigrator.migrateIfNeeded();
   final settingsController = SettingsController(
-    database: LocalDatabase.instance,
+    store: SettingsStore(database: UserDatabase.instance),
   );
   final results = await Future.wait<Object?>(<Future<Object?>>[
     settingsController.load(),
@@ -71,6 +78,8 @@ final class _CimeAppState extends State<CimeApp> {
   late final TileCacheService _tileCacheService;
   late final DemTileService _demTileService;
   late final OpenMeteoService _openMeteoService;
+  late final MeteoFranceService _meteoFranceService;
+  late final StorageManagerService _storageManagerService;
   late final GpsService _gpsService;
   late final NavigationController _navigationController;
   late final MapStateController _mapController;
@@ -85,18 +94,28 @@ final class _CimeAppState extends State<CimeApp> {
     super.initState();
     _httpTileClient = HttpTileClient();
     _tileCacheService = TileCacheService(
-      database: LocalDatabase.instance,
+      database: CacheDatabase.instance,
       httpClient: _httpTileClient,
     );
     _demTileService = DemTileService(
       cacheService: _tileCacheService,
       httpClient: _httpTileClient,
     );
-    _openMeteoService = OpenMeteoService(database: LocalDatabase.instance);
+    _openMeteoService = OpenMeteoService(database: CacheDatabase.instance);
+    _meteoFranceService = MeteoFranceService(database: CacheDatabase.instance);
+    final snow4DStore = SnowTable4DStore(database: CacheDatabase.instance);
+    _storageManagerService = StorageManagerService(
+      cacheDatabase: CacheDatabase.instance,
+      userDatabase: UserDatabase.instance,
+      tileCacheService: _tileCacheService,
+      openMeteoService: _openMeteoService,
+      meteoFranceService: _meteoFranceService,
+      snowTable4DStore: snow4DStore,
+    );
     _gpsService = const GpsService();
     _navigationController = NavigationController();
     _settingsController = widget.initialSettings ??
-        SettingsController(database: LocalDatabase.instance);
+        SettingsController(store: SettingsStore(database: UserDatabase.instance));
     _themeController = ThemeController()
       ..updateDynamicPalette(widget.initialDynamicPalette)
       ..setThemeMode(_settingsController.savedThemeMode)
@@ -105,9 +124,28 @@ final class _CimeAppState extends State<CimeApp> {
       initialBaseLayer: _settingsController.defaultBaseLayer,
       initialNorthLocked: _settingsController.northLockByDefault,
     )..setSlopesOpacity(_settingsController.defaultSlopesOpacity);
+    _offlineController = OfflineController(
+      cacheService: _tileCacheService,
+      storageManager: _storageManagerService,
+      weatherService: _openMeteoService,
+      meteoFranceService: _meteoFranceService,
+      snowTable4DStore: snow4DStore,
+    );
+    _snowController = SnowController(
+      weatherService: _openMeteoService,
+      demService: _demTileService,
+      meteoFranceService: _meteoFranceService,
+      table4DStore: snow4DStore,
+      offlineOutingFinder: _offlineController.findReadyOutingCovering,
+    )..updateAlgorithmConfig(_settingsController.snowAlgorithmConfig);
     _trackController = TrackController(
       gpxService: const GpxService(),
       gpsService: _gpsService,
+      onTracksDeleted: (trackIds) async {
+        await _offlineController.deleteOutingsForTracks(trackIds);
+        _snowController.clearPointCaches();
+        _mapController.bumpTileRefresh();
+      },
     )
       ..setAccuracyMode(_settingsController.savedAccuracyMode)
       ..setAutoPauseEnabled(_settingsController.autoPauseEnabled)
@@ -119,13 +157,8 @@ final class _CimeAppState extends State<CimeApp> {
         mid: _settingsController.speedHapticMidKmh,
         high: _settingsController.speedHapticHighKmh,
       );
-    _offlineController = OfflineController(cacheService: _tileCacheService);
     _offlineController.refresh();
-    _trackController.loadPinnedIds();
-    _snowController = SnowController(
-      weatherService: _openMeteoService,
-      demService: _demTileService,
-    )..updateAlgorithmConfig(_settingsController.snowAlgorithmConfig);
+    _trackController.loadPersisted();
     _themeController.addListener(_onThemeChanged);
     _trackController.addListener(_onTrackSettingsChanged);
     if (widget.initialSettings == null) {
@@ -207,6 +240,7 @@ final class _CimeAppState extends State<CimeApp> {
       themeController: _themeController,
       settingsController: _settingsController,
       tileCacheService: _tileCacheService,
+      storageManagerService: _storageManagerService,
       demTileService: _demTileService,
       httpTileClient: _httpTileClient,
       gpsService: _gpsService,

@@ -1,47 +1,51 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:cime/core/config/meteo_france_config.dart';
 import 'package:cime/core/config/open_meteo_config.dart';
-import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
-import 'package:cime/models/offline_region.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/services/download_notification_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
+import 'package:cime/services/outing_store.dart';
 import 'package:cime/services/snow_algorithm.dart';
 import 'package:cime/services/snow_table_4d_store.dart';
+import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
-/// Contrôleur des zones cartographiques hors-ligne, des sorties préparées
-/// et du cache SQLite.
+/// Contrôleur des sorties hors-ligne préparées (téléchargement, pause/reprise,
+/// expiration automatique et purge propre via [StorageManagerService]).
 final class OfflineController extends ChangeNotifier {
-  OfflineController({required TileCacheService cacheService})
-      : _cacheService = cacheService;
-
-  static const String _outingsSettingsKey = 'offline_outings_v1';
+  OfflineController({
+    required TileCacheService cacheService,
+    required StorageManagerService storageManager,
+    required OpenMeteoService weatherService,
+    required MeteoFranceService meteoFranceService,
+    OutingStore? outingStore,
+    SnowTable4DStore? snowTable4DStore,
+  })  : _cacheService = cacheService,
+        _storageManager = storageManager,
+        _weatherService = weatherService,
+        _meteoFranceService = meteoFranceService,
+        _outingStore = outingStore ?? OutingStore(),
+        _snow4DStore = snowTable4DStore ?? SnowTable4DStore();
 
   final TileCacheService _cacheService;
+  final StorageManagerService _storageManager;
+  final OpenMeteoService _weatherService;
+  final MeteoFranceService _meteoFranceService;
+  final OutingStore _outingStore;
+  final SnowTable4DStore _snow4DStore;
+
   final Set<String> _cancelledOutingIds = <String>{};
   final Set<String> _pausedOutingIds = <String>{};
-  final Map<String, String> _activeOutingRegionIds = <String, String>{};
 
-  List<OfflineRegion> _regions = const <OfflineRegion>[];
   List<OfflineOuting> _outings = const <OfflineOuting>[];
-  bool _outingsLoaded = false;
-  int _totalCacheBytes = 0;
-  bool _isDownloading = false;
-  double _downloadProgress = 0.0;
+  bool _loaded = false;
 
-  List<OfflineRegion> get regions => _regions;
   List<OfflineOuting> get outings => List<OfflineOuting>.unmodifiable(_outings);
-  int get totalCacheBytes => _totalCacheBytes;
-  bool get isDownloading => _isDownloading;
-  double get downloadProgress => _downloadProgress;
 
   List<OfflineOuting> outingsForTrack(String trackId) {
     return _outings
@@ -56,46 +60,26 @@ final class OfflineController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> refresh() async {
-    _regions = await _cacheService.getRegions();
-    _totalCacheBytes = await _cacheService.getTotalCacheSizeBytes();
-    if (!_outingsLoaded) {
-      await _loadAndPruneOutings();
-    } else {
-      await _pruneExpiredOutings();
+  /// Retourne la sortie hors-ligne prête et non expirée couvrant `(lat, lng)`.
+  OfflineOuting? findReadyOutingCovering(double lat, double lng) {
+    for (final o in _outings) {
+      if (o.isReady && !o.isExpired && o.containsPoint(lat, lng)) {
+        return o;
+      }
     }
-    if (_outings.isEmpty) {
-      await SnowTable4DStore().deleteAll();
-    }
-    notifyListeners();
+    return null;
   }
 
-  Future<void> _loadAndPruneOutings() async {
-    _outingsLoaded = true;
-    try {
-      final db = await LocalDatabase.instance.database;
-      final rows = await db.query(
-        'app_settings',
-        where: 'key = ?',
-        whereArgs: <Object>[_outingsSettingsKey],
-        limit: 1,
-      );
-      if (rows.isNotEmpty) {
-        final raw = rows.first['value'] as String?;
-        if (raw != null && raw.isNotEmpty) {
-          final decoded = jsonDecode(raw);
-          if (decoded is List<Object?>) {
-            final loaded = <OfflineOuting>[
-              for (final item in decoded) ?OfflineOuting.tryFromJson(item),
-            ];
-            _outings = loaded;
-          }
-        }
-      }
-    } catch (_) {
-      _outings = const <OfflineOuting>[];
+  Future<void> refresh() async {
+    if (!_loaded) {
+      _loaded = true;
+      _outings = await _outingStore.loadAll();
     }
     await _pruneExpiredOutings();
+    if (_outings.isEmpty) {
+      await _storageManager.clearAllOfflineCache();
+    }
+    notifyListeners();
   }
 
   Future<void> _pruneExpiredOutings() async {
@@ -103,89 +87,12 @@ final class OfflineController extends ChangeNotifier {
     if (expired.isEmpty) return;
     _outings = _outings.where((o) => !o.isExpired).toList(growable: false);
     for (final o in expired) {
-      await _purgeOutingStorage(o);
-    }
-    await _persistOutings();
-  }
-
-  static String? _sectorKeyForOuting(OfflineOuting outing) {
-    if (outing.sectors.isEmpty) return null;
-    var minLat = 90.0;
-    var maxLat = -90.0;
-    var minLng = 180.0;
-    var maxLng = -180.0;
-    for (final s in outing.sectors) {
-      final b = s.bounds;
-      minLat = math.min(minLat, b.minLat);
-      maxLat = math.max(maxLat, b.maxLat);
-      minLng = math.min(minLng, b.minLng);
-      maxLng = math.max(maxLng, b.maxLng);
-    }
-    return OpenMeteoConfig.sectorFor(
-      (minLat + maxLat) * 0.5,
-      (minLng + maxLng) * 0.5,
-    ).key;
-  }
-
-  Future<void> _purgeOutingStorage(
-    OfflineOuting outing, {
-    String? overrideRegionId,
-  }) async {
-    final store4D = SnowTable4DStore();
-    if (_outings.isEmpty) {
-      await store4D.deleteAll();
-    } else {
-      final keysToCheck = <String>{
-        ?_sectorKeyForOuting(outing),
-        for (final s in outing.sectors)
-          OpenMeteoConfig.sectorFor(
-            (s.bounds.minLat + s.bounds.maxLat) * 0.5,
-            (s.bounds.minLng + s.bounds.maxLng) * 0.5,
-          ).key,
-      };
-      final remainingKeys = <String>{
-        for (final other in _outings)
-          if (other.id != outing.id) ...<String>{
-            ?_sectorKeyForOuting(other),
-            for (final s in other.sectors)
-              OpenMeteoConfig.sectorFor(
-                (s.bounds.minLat + s.bounds.maxLat) * 0.5,
-                (s.bounds.minLng + s.bounds.maxLng) * 0.5,
-              ).key,
-          },
-      };
-      for (final key in keysToCheck) {
-        if (!remainingKeys.contains(key)) {
-          await store4D.delete(key);
-        }
-      }
-    }
-
-    final regId = overrideRegionId ?? outing.regionId;
-    if (regId != null) {
-      await _cacheService.deleteRegion(regId);
+      await _outingStore.delete(o.id);
+      await _storageManager.purgeOutingCache(o.id);
     }
   }
 
-  Future<void> _persistOutings() async {
-    try {
-      final db = await LocalDatabase.instance.database;
-      final persistable = _outings
-          .where((o) => !o.isDownloading || o.isPaused)
-          .map((o) => o.toJson())
-          .toList(growable: false);
-      await db.insert(
-        'app_settings',
-        <String, Object?>{
-          'key': _outingsSettingsKey,
-          'value': jsonEncode(persistable),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (_) {}
-  }
-
-  OfflineOuting registerOutingDownload({
+  OfflineOuting _registerOutingDownload({
     required String trackId,
     required String trackName,
     required DateTime outingDate,
@@ -209,7 +116,7 @@ final class OfflineController extends ChangeNotifier {
     return outing;
   }
 
-  void updateOutingProgress(
+  void _updateOutingProgress(
     String outingId, {
     required double progress,
     required String statusText,
@@ -225,38 +132,19 @@ final class OfflineController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> completeOutingDownload(
-    String outingId, {
-    String? regionId,
-  }) async {
-    final idx = _outings.indexWhere((o) => o.id == outingId);
-    if (idx < 0) return;
-    final next = List<OfflineOuting>.of(_outings);
-    next[idx] = next[idx].copyWith(
-      regionId: regionId,
-      isDownloading: false,
-      progress: 1.0,
-      statusText: 'Prêt',
-    );
-    _outings = next;
-    await _persistOutings();
-    notifyListeners();
-  }
-
   Future<void> pauseOutingDownload(String outingId) async {
     _pausedOutingIds.add(outingId);
     final idx = _outings.indexWhere((o) => o.id == outingId);
     if (idx < 0) return;
-    final regId = _activeOutingRegionIds[outingId] ?? _outings[idx].regionId;
-    final next = List<OfflineOuting>.of(_outings);
-    next[idx] = next[idx].copyWith(
-      regionId: regId,
+    final updated = _outings[idx].copyWith(
       isDownloading: true,
       isPaused: true,
       statusText: 'En pause',
     );
+    final next = List<OfflineOuting>.of(_outings);
+    next[idx] = updated;
     _outings = next;
-    await _persistOutings();
+    await _outingStore.upsert(updated);
     notifyListeners();
     await DownloadNotificationService.cancel();
   }
@@ -285,23 +173,14 @@ final class OfflineController extends ChangeNotifier {
   Future<void> cancelOutingDownload(String outingId) async {
     _cancelledOutingIds.add(outingId);
     _pausedOutingIds.remove(outingId);
-    final outing = outingById(outingId);
-    final regId =
-        _activeOutingRegionIds.remove(outingId) ?? outing?.regionId;
     _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
-    await _persistOutings();
     notifyListeners();
     await DownloadNotificationService.cancel();
-    if (outing != null) {
-      await _purgeOutingStorage(outing, overrideRegionId: regId);
-    } else if (regId != null) {
-      await _cacheService.deleteRegion(regId);
-    }
-    await refresh();
+    await _outingStore.delete(outingId);
+    await _storageManager.purgeOutingCache(outingId);
+    notifyListeners();
   }
 
-  /// Lance le téléchargement complet d'une sortie hors-ligne en arrière-plan
-  /// (indépendant du cycle de vie de la page qui l'a déclenché).
   Future<void> startOutingDownload({
     required String trackId,
     required String trackName,
@@ -311,8 +190,7 @@ final class OfflineController extends ChangeNotifier {
     required SnowAlgorithmConfig snowConfig,
   }) async {
     if (sectors.isEmpty) return;
-
-    final outing = registerOutingDownload(
+    final outing = _registerOutingDownload(
       trackId: trackId,
       trackName: trackName,
       outingDate: outingDate,
@@ -356,10 +234,6 @@ final class OfflineController extends ChangeNotifier {
     final centerLat = (minLat + maxLat) * 0.5;
     final centerLng = (minLng + maxLng) * 0.5;
 
-    final regionId =
-        outing.regionId ?? 'reg_${DateTime.now().millisecondsSinceEpoch}';
-    _activeOutingRegionIds[outing.id] = regionId;
-
     bool isCancelled() => _cancelledOutingIds.contains(outing.id);
     bool isPaused() => _pausedOutingIds.contains(outing.id);
     bool shouldStop() => isCancelled() || isPaused();
@@ -378,15 +252,12 @@ final class OfflineController extends ChangeNotifier {
       LayerType.skiResorts,
     ];
 
-    var tileNet = 0;
-    var totalDownloadedBytes = 0;
     var lastNotifPct = -1;
     var currentProgress = math.max(0.02, outing.progress);
 
     try {
-      await _cacheService.downloadRegion(
-        id: regionId,
-        name: trackName,
+      final tileRes = await _cacheService.downloadOutingTiles(
+        outingId: outing.id,
         minLat: minLat,
         maxLat: maxLat,
         minLng: minLng,
@@ -396,13 +267,11 @@ final class OfflineController extends ChangeNotifier {
         layers: layers,
         includeDem: true,
         isCancelled: shouldStop,
-        onRequestStats: (netReqs, _) => tileNet += netReqs,
-        onByteProgress: (completed, total, downloadedBytes) {
+        onByteProgress: (completed, total, _) {
           if (shouldStop()) return;
-          totalDownloadedBytes = downloadedBytes;
           final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
           currentProgress = math.max(currentProgress, ratio * 0.82);
-          updateOutingProgress(
+          _updateOutingProgress(
             outing.id,
             progress: currentProgress,
             statusText: 'Cartes & calques ($completed/$total)',
@@ -420,24 +289,16 @@ final class OfflineController extends ChangeNotifier {
       );
 
       if (isPaused()) return;
-      if (isCancelled() || (tileNet > 0 && totalDownloadedBytes == 0)) {
-        _activeOutingRegionIds.remove(outing.id);
-        _outings =
-            _outings.where((o) => o.id != outing.id).toList(growable: false);
-        notifyListeners();
-        await DownloadNotificationService.cancel();
-        await _cacheService.deleteRegion(regionId);
-        await refresh();
+      if (isCancelled() ||
+          (tileRes.networkRequests > 0 && tileRes.totalBytes == 0)) {
+        await _abortAndPurge(outing.id);
         return;
       }
 
-      final weather = OpenMeteoService();
-      final mf = MeteoFranceService();
-      final store4D = SnowTable4DStore();
       final sec = OpenMeteoConfig.sectorFor(centerLat, centerLng);
 
       if (MeteoFranceConfig.hasDpbraKey) {
-        updateOutingProgress(
+        _updateOutingProgress(
           outing.id,
           progress: math.max(currentProgress, 0.85),
           statusText: 'Bulletin BERA…',
@@ -447,16 +308,15 @@ final class OfflineController extends ChangeNotifier {
           subtitle: 'BERA',
           progress: 85,
         );
-        await mf.fetchBera(lat: centerLat, lng: centerLng);
+        await _meteoFranceService.fetchBera(lat: centerLat, lng: centerLng);
       }
       if (isPaused()) return;
       if (isCancelled()) {
-        await _cacheService.deleteRegion(regionId);
-        await refresh();
+        await _abortAndPurge(outing.id);
         return;
       }
 
-      updateOutingProgress(
+      _updateOutingProgress(
         outing.id,
         progress: math.max(currentProgress, 0.90),
         statusText: 'Prévisions météo & neige…',
@@ -467,15 +327,20 @@ final class OfflineController extends ChangeNotifier {
         progress: 90,
       );
 
-      final hours = await weather.fetchSeasonHours(lat: sec.lat, lng: sec.lng);
-      await weather.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
+      final hours = await _weatherService.fetchSeasonHours(
+        lat: sec.lat,
+        lng: sec.lng,
+      );
+      await _weatherService.fetchSnowAnchors(lat: sec.lat, lng: sec.lng);
       if (MeteoFranceConfig.hasDpobsKey) {
-        await mf.fetchNivoseAnchors(lat: centerLat, lng: centerLng);
+        await _meteoFranceService.fetchNivoseAnchors(
+          lat: centerLat,
+          lng: centerLng,
+        );
       }
       if (isPaused()) return;
       if (isCancelled()) {
-        await _cacheService.deleteRegion(regionId);
-        await refresh();
+        await _abortAndPurge(outing.id);
         return;
       }
 
@@ -490,98 +355,86 @@ final class OfflineController extends ChangeNotifier {
           config: snowConfig,
         ),
       );
-      await store4D.save(table4D);
+      await _snow4DStore.saveForOuting(outing.id, table4D);
 
       if (isPaused()) return;
       if (isCancelled()) {
-        await _cacheService.deleteRegion(regionId);
-        await refresh();
+        await _abortAndPurge(outing.id);
         return;
       }
 
-      _activeOutingRegionIds.remove(outing.id);
-      await completeOutingDownload(outing.id, regionId: regionId);
-      await refresh();
+      final completeIdx = _outings.indexWhere((o) => o.id == outing.id);
+      if (completeIdx >= 0) {
+        final completed = _outings[completeIdx].copyWith(
+          isDownloading: false,
+          isPaused: false,
+          progress: 1.0,
+          statusText: 'Prêt',
+          sizeBytes: tileRes.totalBytes + table4D.bytes.lengthInBytes,
+        );
+        final next = List<OfflineOuting>.of(_outings);
+        next[completeIdx] = completed;
+        _outings = next;
+        await _outingStore.upsert(completed);
+        notifyListeners();
+      }
       await DownloadNotificationService.cancel();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('OfflineController._runOutingDownload error: $e');
       if (isPaused()) return;
-      _activeOutingRegionIds.remove(outing.id);
-      _outings =
-          _outings.where((o) => o.id != outing.id).toList(growable: false);
-      notifyListeners();
-      await DownloadNotificationService.cancel();
-      await _cacheService.deleteRegion(regionId);
-      await refresh();
+      await _abortAndPurge(outing.id);
     } finally {
       _cancelledOutingIds.remove(outing.id);
     }
   }
 
-  Future<void> deleteOuting(String outingId) async {
-    final outing = outingById(outingId);
-    if (outing == null || outing.isDownloading) return;
+  Future<void> _abortAndPurge(String outingId) async {
     _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
-    await _persistOutings();
-    await _purgeOutingStorage(outing);
-    await refresh();
+    notifyListeners();
+    await DownloadNotificationService.cancel();
+    await _outingStore.delete(outingId);
+    await _storageManager.purgeOutingCache(outingId);
   }
 
-  Future<OfflineRegion> downloadRegion({
-    required String name,
-    required double minLat,
-    required double maxLat,
-    required double minLng,
-    required double maxLng,
-    required int minZoom,
-    required int maxZoom,
-    required List<LayerType> layers,
-    bool includeDem = false,
-    bool Function()? isCancelled,
-    void Function(int completed, int total, int downloadedBytes)? onByteProgress,
-    void Function(int networkRequests, int cacheHits)? onRequestStats,
-  }) async {
-    _isDownloading = true;
-    _downloadProgress = 0.0;
+  Future<void> deleteOuting(String outingId) async {
+    final outing = outingById(outingId);
+    if (outing == null) return;
+    if (outing.isDownloading && !outing.isPaused) {
+      await cancelOutingDownload(outingId);
+      return;
+    }
+    _pausedOutingIds.remove(outingId);
+    _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
     notifyListeners();
+    await _outingStore.delete(outingId);
+    await _storageManager.purgeOutingCache(outingId);
+    notifyListeners();
+  }
 
-    try {
-      final region = await _cacheService.downloadRegion(
-        id: 'reg_${DateTime.now().millisecondsSinceEpoch}',
-        name: name,
-        minLat: minLat,
-        maxLat: maxLat,
-        minLng: minLng,
-        maxLng: maxLng,
-        minZoom: minZoom,
-        maxZoom: maxZoom,
-        layers: layers,
-        includeDem: includeDem,
-        isCancelled: isCancelled,
-        onProgress: (completed, total) {
-          _downloadProgress = total == 0 ? 1.0 : completed / total;
-          notifyListeners();
-        },
-        onByteProgress: onByteProgress,
-        onRequestStats: onRequestStats,
-      );
-      await refresh();
-      return region;
-    } finally {
-      _isDownloading = false;
-      notifyListeners();
+  /// Supprime en cascade toutes les sorties associées à un ensemble de traces.
+  Future<void> deleteOutingsForTracks(Iterable<String> trackIds) async {
+    final idSet = trackIds.toSet();
+    if (idSet.isEmpty) return;
+    final matching = _outings
+        .where((o) => idSet.contains(o.trackId))
+        .toList(growable: false);
+    for (final outing in matching) {
+      await deleteOuting(outing.id);
     }
   }
 
-  Future<void> deleteRegion(String id) async {
-    await _cacheService.deleteRegion(id);
-    await refresh();
-  }
-
-  Future<void> clearAll() async {
+  /// Annule tout téléchargement actif et supprime toutes les sorties hors-ligne
+  /// ainsi que leurs tuiles et tables 4D.
+  Future<void> clearAllOffline() async {
+    for (final o in _outings) {
+      _cancelledOutingIds.add(o.id);
+    }
+    _pausedOutingIds.clear();
     _outings = const <OfflineOuting>[];
-    await _persistOutings();
-    await SnowTable4DStore().deleteAll();
-    await _cacheService.clearAllTiles();
-    await refresh();
+    notifyListeners();
+    await DownloadNotificationService.cancel();
+    await _outingStore.deleteAll();
+    await _storageManager.clearAllOfflineCache();
+    notifyListeners();
   }
 }

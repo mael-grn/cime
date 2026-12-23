@@ -1,22 +1,21 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:cime/core/provider/local_database.dart';
 import 'package:cime/enums/app_color_palette.dart';
 import 'package:cime/enums/coordinate_format.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/unit_system.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
+import 'package:cime/services/settings_store.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 
-/// Contrôleur central des préférences utilisateur, persistées localement dans
-/// SQLite (`app_settings`) sans jamais bloquer le démarrage hors-ligne.
+/// Contrôleur central des préférences utilisateur, persistées dans `cime_user.db`
+/// via [SettingsStore] (strictement isolé des sorties hors-ligne et des épingles).
 final class SettingsController extends ChangeNotifier {
-  SettingsController({LocalDatabase? database})
-      : _db = database ?? LocalDatabase.instance;
+  SettingsController({SettingsStore? store}) : _store = store ?? SettingsStore();
 
-  final LocalDatabase _db;
+  final SettingsStore _store;
 
   static const List<int> cacheLimitOptionsMb = <int>[150, 300, 500, 1024];
 
@@ -58,92 +57,78 @@ final class SettingsController extends ChangeNotifier {
   GpsAccuracyMode get savedAccuracyMode => _savedAccuracyMode;
   SnowAlgorithmConfig get snowAlgorithmConfig => _snowAlgorithmConfig;
 
-  /// Déclenche un retour haptique uniquement si l'utilisateur l'a activé.
   void triggerHaptic() => CimeHaptics.selection();
 
-  /// Charge toutes les préférences persistées depuis SQLite.
   Future<void> load() async {
-    try {
-      final db = await _db.database;
-      final rows = await db.query('app_settings');
-      final map = <String, String>{
-        for (final row in rows)
-          if (row['key'] is String && row['value'] is String)
-            row['key'] as String: row['value'] as String,
-      };
-      if (map.isEmpty) return;
+    final map = await _store.loadAll();
+    if (map.isEmpty) return;
 
-      _unitSystem = _enumByName(
-        UnitSystem.values,
-        map['unitSystem'],
-        UnitSystem.metric,
-      );
-      _coordinateFormat = _enumByName(
-        CoordinateFormat.values,
-        map['coordinateFormat'],
-        CoordinateFormat.decimalDegrees,
-      );
-      _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
-      _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
-      _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
-      _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
-      if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
-      _gForceMaxG =
-          (double.tryParse(map['gForceMaxG'] ?? '') ?? 2.5).clamp(1.5, 4.0);
-      _speedHapticLowKmh =
-          (int.tryParse(map['speedHapticLowKmh'] ?? '') ?? 15).clamp(5, 45);
-      _speedHapticMidKmh =
-          (int.tryParse(map['speedHapticMidKmh'] ?? '') ?? 35)
-              .clamp(_speedHapticLowKmh + 5, 75);
-      _speedHapticHighKmh =
-          (int.tryParse(map['speedHapticHighKmh'] ?? '') ?? 55)
-              .clamp(_speedHapticMidKmh + 5, 110);
-      final parsedLayer = _enumByName(
-        LayerType.values,
-        map['defaultBaseLayer'],
-        LayerType.planIgn,
-      );
-      _defaultBaseLayer =
-          parsedLayer.isOverlay ? LayerType.planIgn : parsedLayer;
-      _defaultSlopesOpacity =
-          (double.tryParse(map['defaultSlopesOpacity'] ?? '') ?? 0.55)
-              .clamp(0.2, 1.0);
-      _northLockByDefault = _parseBool(map['northLockByDefault'], false);
-      final parsedLimit = int.tryParse(map['cacheLimitMb'] ?? '') ?? 300;
-      _cacheLimitMb = cacheLimitOptionsMb.contains(parsedLimit)
-          ? parsedLimit
-          : 300;
-      _savedThemeMode = _enumByName(
-        ThemeMode.values,
-        map['themeMode'],
-        ThemeMode.system,
-      );
-      _savedColorPalette = _enumByName(
-        AppColorPalette.values,
-        map['colorPalette'],
-        AppColorPalette.glacier,
-      );
-      _savedAccuracyMode = _enumByName(
-        GpsAccuracyMode.values,
-        map['accuracyMode'],
-        GpsAccuracyMode.balanced,
-      );
-      _snowAlgorithmConfig = SnowAlgorithmConfig.fromJsonString(
-        map['snowAlgorithmConfig'],
-      );
+    _unitSystem = _enumByName(
+      UnitSystem.values,
+      map['unitSystem'],
+      UnitSystem.metric,
+    );
+    _coordinateFormat = _enumByName(
+      CoordinateFormat.values,
+      map['coordinateFormat'],
+      CoordinateFormat.decimalDegrees,
+    );
+    _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
+    _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
+    _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
+    _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
+    if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
+    _gForceMaxG =
+        (double.tryParse(map['gForceMaxG'] ?? '') ?? 2.5).clamp(1.5, 4.0);
+    _speedHapticLowKmh =
+        (int.tryParse(map['speedHapticLowKmh'] ?? '') ?? 15).clamp(5, 45);
+    _speedHapticMidKmh =
+        (int.tryParse(map['speedHapticMidKmh'] ?? '') ?? 35)
+            .clamp(_speedHapticLowKmh + 5, 75);
+    _speedHapticHighKmh =
+        (int.tryParse(map['speedHapticHighKmh'] ?? '') ?? 55)
+            .clamp(_speedHapticMidKmh + 5, 110);
+    final parsedLayer = _enumByName(
+      LayerType.values,
+      map['defaultBaseLayer'],
+      LayerType.planIgn,
+    );
+    _defaultBaseLayer = parsedLayer.isOverlay ? LayerType.planIgn : parsedLayer;
+    _defaultSlopesOpacity =
+        (double.tryParse(map['defaultSlopesOpacity'] ?? '') ?? 0.55)
+            .clamp(0.2, 1.0);
+    _northLockByDefault = _parseBool(map['northLockByDefault'], false);
+    final parsedLimit = int.tryParse(map['cacheLimitMb'] ?? '') ?? 300;
+    _cacheLimitMb =
+        cacheLimitOptionsMb.contains(parsedLimit) ? parsedLimit : 300;
+    _savedThemeMode = _enumByName(
+      ThemeMode.values,
+      map['themeMode'],
+      ThemeMode.system,
+    );
+    _savedColorPalette = _enumByName(
+      AppColorPalette.values,
+      map['colorPalette'],
+      AppColorPalette.glacier,
+    );
+    _savedAccuracyMode = _enumByName(
+      GpsAccuracyMode.values,
+      map['accuracyMode'],
+      GpsAccuracyMode.balanced,
+    );
+    _snowAlgorithmConfig = SnowAlgorithmConfig.fromJsonString(
+      map['snowAlgorithmConfig'],
+    );
 
-      _syncGeoUtils();
-      notifyListeners();
-    } catch (_) {
-      // Hors-ligne / tests unitaires sans SQLite : valeurs par défaut conservées.
-    }
+    _syncGeoUtils();
+    notifyListeners();
   }
 
   void setUnitSystem(UnitSystem value) {
     if (_unitSystem == value) return;
     _unitSystem = value;
     _syncGeoUtils();
-    _persist('unitSystem', value.name);
+    unawaited(_store.set('unitSystem', value.name));
     notifyListeners();
   }
 
@@ -151,7 +136,7 @@ final class SettingsController extends ChangeNotifier {
     if (_coordinateFormat == value) return;
     _coordinateFormat = value;
     _syncGeoUtils();
-    _persist('coordinateFormat', value.name);
+    unawaited(_store.set('coordinateFormat', value.name));
     notifyListeners();
   }
 
@@ -159,24 +144,24 @@ final class SettingsController extends ChangeNotifier {
     if (_hapticsEnabled == value) return;
     _hapticsEnabled = value;
     CimeHaptics.enabled = value;
-    _persist('hapticsEnabled', value.toString());
+    unawaited(_store.set('hapticsEnabled', value.toString()));
     notifyListeners();
   }
 
   void setAutoPauseEnabled(bool value) {
     if (_autoPauseEnabled == value) return;
     _autoPauseEnabled = value;
-    _persist('autoPauseEnabled', value.toString());
+    unawaited(_store.set('autoPauseEnabled', value.toString()));
     notifyListeners();
   }
 
   void setSpeedHapticsEnabled(bool value) {
     if (_speedHapticsEnabled == value) return;
     _speedHapticsEnabled = value;
-    _persist('speedHapticsEnabled', value.toString());
+    unawaited(_store.set('speedHapticsEnabled', value.toString()));
     if (value && _gForceHapticsEnabled) {
       _gForceHapticsEnabled = false;
-      _persist('gForceHapticsEnabled', 'false');
+      unawaited(_store.set('gForceHapticsEnabled', 'false'));
     }
     notifyListeners();
   }
@@ -184,20 +169,19 @@ final class SettingsController extends ChangeNotifier {
   void setGForceHapticsEnabled(bool value) {
     if (_gForceHapticsEnabled == value) return;
     _gForceHapticsEnabled = value;
-    _persist('gForceHapticsEnabled', value.toString());
+    unawaited(_store.set('gForceHapticsEnabled', value.toString()));
     if (value && _speedHapticsEnabled) {
       _speedHapticsEnabled = false;
-      _persist('speedHapticsEnabled', 'false');
+      unawaited(_store.set('speedHapticsEnabled', 'false'));
     }
     notifyListeners();
   }
 
   void setGForceMaxG(double value) {
-    final clamped = (value * 10).round() / 10.0;
-    final next = clamped.clamp(1.5, 4.0);
+    final next = ((value * 10).round() / 10.0).clamp(1.5, 4.0);
     if ((next - _gForceMaxG).abs() < 0.01) return;
     _gForceMaxG = next;
-    _persist('gForceMaxG', next.toStringAsFixed(1));
+    unawaited(_store.set('gForceMaxG', next.toStringAsFixed(1)));
     notifyListeners();
   }
 
@@ -213,16 +197,16 @@ final class SettingsController extends ChangeNotifier {
     _speedHapticLowKmh = nextLow;
     _speedHapticMidKmh = nextMid;
     _speedHapticHighKmh = nextHigh;
-    _persist('speedHapticLowKmh', nextLow.toString());
-    _persist('speedHapticMidKmh', nextMid.toString());
-    _persist('speedHapticHighKmh', nextHigh.toString());
+    unawaited(_store.set('speedHapticLowKmh', nextLow.toString()));
+    unawaited(_store.set('speedHapticMidKmh', nextMid.toString()));
+    unawaited(_store.set('speedHapticHighKmh', nextHigh.toString()));
     notifyListeners();
   }
 
   void setDefaultBaseLayer(LayerType value) {
     if (value.isOverlay || _defaultBaseLayer == value) return;
     _defaultBaseLayer = value;
-    _persist('defaultBaseLayer', value.name);
+    unawaited(_store.set('defaultBaseLayer', value.name));
     notifyListeners();
   }
 
@@ -230,43 +214,43 @@ final class SettingsController extends ChangeNotifier {
     final clamped = value.clamp(0.2, 1.0);
     if ((_defaultSlopesOpacity - clamped).abs() < 0.005) return;
     _defaultSlopesOpacity = clamped;
-    _persist('defaultSlopesOpacity', clamped.toStringAsFixed(2));
+    unawaited(_store.set('defaultSlopesOpacity', clamped.toStringAsFixed(2)));
     notifyListeners();
   }
 
   void setNorthLockByDefault(bool value) {
     if (_northLockByDefault == value) return;
     _northLockByDefault = value;
-    _persist('northLockByDefault', value.toString());
+    unawaited(_store.set('northLockByDefault', value.toString()));
     notifyListeners();
   }
 
   void setCacheLimitMb(int value) {
     if (_cacheLimitMb == value) return;
     _cacheLimitMb = value;
-    _persist('cacheLimitMb', value.toString());
+    unawaited(_store.set('cacheLimitMb', value.toString()));
     notifyListeners();
   }
 
   void persistThemeMode(ThemeMode mode) {
     _savedThemeMode = mode;
-    _persist('themeMode', mode.name);
+    unawaited(_store.set('themeMode', mode.name));
   }
 
   void persistColorPalette(AppColorPalette palette) {
     _savedColorPalette = palette;
-    _persist('colorPalette', palette.name);
+    unawaited(_store.set('colorPalette', palette.name));
   }
 
   void persistAccuracyMode(GpsAccuracyMode mode) {
     _savedAccuracyMode = mode;
-    _persist('accuracyMode', mode.name);
+    unawaited(_store.set('accuracyMode', mode.name));
   }
 
   void setSnowAlgorithmConfig(SnowAlgorithmConfig config) {
     if (_snowAlgorithmConfig == config) return;
     _snowAlgorithmConfig = config;
-    _persist('snowAlgorithmConfig', config.toJsonString());
+    unawaited(_store.set('snowAlgorithmConfig', config.toJsonString()));
     notifyListeners();
   }
 
@@ -274,11 +258,17 @@ final class SettingsController extends ChangeNotifier {
     setSnowAlgorithmConfig(SnowAlgorithmConfig.defaults);
   }
 
-  void resetToDefaults() {
+  Future<void> resetToDefaults() async {
     _unitSystem = UnitSystem.metric;
     _coordinateFormat = CoordinateFormat.decimalDegrees;
     _hapticsEnabled = true;
     _autoPauseEnabled = true;
+    _speedHapticsEnabled = true;
+    _gForceHapticsEnabled = false;
+    _gForceMaxG = 2.5;
+    _speedHapticLowKmh = 15;
+    _speedHapticMidKmh = 35;
+    _speedHapticHighKmh = 55;
     _defaultBaseLayer = LayerType.planIgn;
     _defaultSlopesOpacity = 0.55;
     _northLockByDefault = false;
@@ -288,7 +278,7 @@ final class SettingsController extends ChangeNotifier {
     _savedAccuracyMode = GpsAccuracyMode.balanced;
     _snowAlgorithmConfig = SnowAlgorithmConfig.defaults;
     _syncGeoUtils();
-    _clearPersisted();
+    await _store.clearAll();
     notifyListeners();
   }
 
@@ -296,24 +286,6 @@ final class SettingsController extends ChangeNotifier {
     GeoUtils.unitSystem = _unitSystem;
     GeoUtils.coordinateFormat = _coordinateFormat;
     CimeHaptics.enabled = _hapticsEnabled;
-  }
-
-  Future<void> _persist(String key, String value) async {
-    try {
-      final db = await _db.database;
-      await db.insert(
-        'app_settings',
-        <String, Object>{'key': key, 'value': value},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (_) {}
-  }
-
-  Future<void> _clearPersisted() async {
-    try {
-      final db = await _db.database;
-      await db.delete('app_settings');
-    } catch (_) {}
   }
 
   static bool _parseBool(String? raw, bool fallback) {

@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:sqflite/sqflite.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/config/meteo_france_config.dart';
-import 'package:cime/core/provider/local_database.dart';
+import 'package:cime/core/provider/cache_database.dart';
 import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/models/weather_hour.dart';
 
@@ -11,12 +11,12 @@ import 'package:cime/models/weather_hour.dart';
 /// avec cache SQLite 100 % hors-ligne.
 final class MeteoFranceService {
   MeteoFranceService({
-    LocalDatabase? database,
+    CacheDatabase? database,
     http.Client? client,
-  })  : _db = database ?? LocalDatabase.instance,
+  })  : _db = database ?? CacheDatabase.instance,
         _client = client ?? http.Client();
 
-  final LocalDatabase _db;
+  final CacheDatabase _db;
   final http.Client _client;
   final Map<int, Future<BeraBulletin?>> _inFlightBera =
       <int, Future<BeraBulletin?>>{};
@@ -304,6 +304,14 @@ final class MeteoFranceService {
         },
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+    } catch (_) {}
+  }
+
+  Future<void> clearAllCache() async {
+    try {
+      final db = await _db.database;
+      await db.delete('bera_cache');
+      await db.delete('nivose_cache');
     } catch (_) {}
   }
 }

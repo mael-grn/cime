@@ -2,8 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/settings_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/dialogs/confirm_clear_offline_maps_dialog.dart';
-import 'package:cime/services/tile_cache_service.dart';
+import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
 import 'package:cime/widgets/cime_loader.dart';
@@ -11,8 +10,8 @@ import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/cime_segmented_control.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
 
-/// Sous-page « Stockage & Hors-ligne » : occupation réelle du cache SQLite,
-/// limite du cache temporaire et nettoyage sélectif.
+/// Sous-page « Stockage & Hors-ligne » : occupation réelle du stockage local,
+/// limite du cache temporaire et purge propre du cache temporaire.
 final class StorageSettingsPage extends StatefulWidget {
   const StorageSettingsPage({super.key});
 
@@ -21,35 +20,30 @@ final class StorageSettingsPage extends StatefulWidget {
 }
 
 final class _StorageSettingsPageState extends State<StorageSettingsPage> {
-  TileStorageStats? _stats;
+  AppStorageStats? _stats;
   bool _clearingTemp = false;
-  bool _clearingOffline = false;
-
-  bool get _busy => _clearingTemp || _clearingOffline;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_stats == null && !_busy) {
+    if (_stats == null && !_clearingTemp) {
       _refreshStats();
     }
   }
 
   Future<void> _refreshStats() async {
-    final cache = AppScope.of(context).tileCacheService;
+    final storage = AppScope.of(context).storageManagerService;
     try {
-      final stats = await cache.getStorageStats();
+      final stats = await storage.getStats();
       if (mounted) {
         setState(() => _stats = stats);
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => _stats = const TileStorageStats(
-            tempBytes: 0,
-            tempTileCount: 0,
-            downloadedBytes: 0,
-            downloadedTileCount: 0,
+          () => _stats = const AppStorageStats(
+            tempCacheBytes: 0,
+            offlineDataBytes: 0,
           ),
         );
       }
@@ -57,40 +51,19 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
   }
 
   Future<void> _clearTempCache() async {
-    if (_busy) return;
+    if (_clearingTemp) return;
     final scope = AppScope.of(context);
     scope.settingsController.triggerHaptic();
     setState(() => _clearingTemp = true);
     await Future.wait<void>(<Future<void>>[
-      scope.tileCacheService.clearTemporaryCache(),
-      Future<void>.delayed(const Duration(milliseconds: 380)),
-    ]);
-    scope.mapController.bumpTileRefresh();
-    await _refreshStats();
-    if (!mounted) return;
-    setState(() => _clearingTemp = false);
-  }
-
-  Future<void> _clearOfflineMaps() async {
-    if (_busy) return;
-    final scope = AppScope.of(context);
-    scope.settingsController.triggerHaptic();
-    final confirmed = await ConfirmClearOfflineMapsDialog.show(
-      context,
-      downloadedBytes: _stats?.downloadedBytes ?? 0,
-    );
-    if (!confirmed || !mounted) return;
-    setState(() => _clearingOffline = true);
-    await Future.wait<void>(<Future<void>>[
-      scope.offlineController.clearAll(),
+      scope.storageManagerService.clearTemporaryCache(),
       Future<void>.delayed(const Duration(milliseconds: 380)),
     ]);
     scope.snowController.clearPointCaches();
     scope.mapController.bumpTileRefresh();
-    scope.navigationController.exitOfflineRegion();
     await _refreshStats();
     if (!mounted) return;
-    setState(() => _clearingOffline = false);
+    setState(() => _clearingTemp = false);
   }
 
   String _formatLimit(int mb) => mb >= 1024 ? '1 Go' : '$mb Mo';
@@ -121,11 +94,11 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
                 else ...<Widget>[
                   _StorageStatRow(
                     label: 'Cache temporaire',
-                    bytes: stats.tempBytes,
+                    bytes: stats.tempCacheBytes,
                   ),
                   _StorageStatRow(
-                    label: 'Cartes hors-ligne',
-                    bytes: stats.downloadedBytes,
+                    label: 'Données hors-ligne',
+                    bytes: stats.offlineDataBytes,
                   ),
                 ],
                 Column(
@@ -167,9 +140,7 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
               height: 48,
               onPressed: _clearingTemp
                   ? () {}
-                  : (_busy || (stats?.tempBytes ?? 0) == 0
-                      ? null
-                      : _clearTempCache),
+                  : ((stats?.tempCacheBytes ?? 0) == 0 ? null : _clearTempCache),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
                 child: _clearingTemp
@@ -181,29 +152,6 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
                     : const Text(
                         'Vider le cache temporaire',
                         key: ValueKey<String>('temp_label'),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            CimePillButton(
-              variant: CimeButtonVariant.danger,
-              height: 48,
-              onPressed: _clearingOffline
-                  ? () {}
-                  : (_busy || (stats?.downloadedBytes ?? 0) == 0
-                      ? null
-                      : _clearOfflineMaps),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: _clearingOffline
-                    ? const CimeLoader(
-                        key: ValueKey<String>('offline_loader'),
-                        size: 20,
-                        color: AppColors.pureWhite,
-                      )
-                    : const Text(
-                        'Supprimer les cartes hors-ligne',
-                        key: ValueKey<String>('offline_label'),
                       ),
               ),
             ),

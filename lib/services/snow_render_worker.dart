@@ -63,6 +63,10 @@ final class SnowRenderWorker {
     }
   }
 
+  void clearCache() {
+    _lru.clear();
+  }
+
   /// Exécute une tâche sérialisée en priorité LIFO (les tuiles visibles passent en premier,
   /// les tuiles annulées hors écran sont abandonnées sans aucun travail GPU/CPU).
   Future<T?> runSerializedLifo<T>({
