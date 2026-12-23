@@ -79,11 +79,26 @@ final class _FolderPickerDialogState extends State<FolderPickerDialog> {
     Navigator.of(context).pop<FolderPickResult>(FolderPickResult.create(name));
   }
 
+  Future<void> _openCreateFolderPopup() async {
+    final created = await FolderPickerDialog.show(
+      context,
+      folders: const <CarnetFolder>[],
+      isCreateOnly: true,
+    );
+    final name = created?.newFolderName;
+    if (name != null && mounted) {
+      Navigator.of(context).pop<FolderPickResult>(
+        FolderPickResult.create(name),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryText = AppColors.primaryText(isDark);
     final secondaryText = AppColors.secondaryText(isDark);
+    final tileBg = isDark ? AppColors.darkPillIdle : AppColors.pillIdleLight;
     final canCreate = _nameController.text.trim().isNotEmpty;
 
     return Stack(
@@ -105,113 +120,127 @@ final class _FolderPickerDialogState extends State<FolderPickerDialog> {
                   ),
                 ),
               ),
-              if (!widget.isCreateOnly &&
-                  (widget.showRootOption ||
-                      widget.folders.isNotEmpty)) ...<Widget>[
+              if (widget.isCreateOnly) ...<Widget>[
                 const SizedBox(height: 16),
-                CimeGroupedColumn(
-                  itemPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 15,
-                  ),
-                  children: <Widget>[
-                    if (widget.showRootOption)
-                      CimePressable(
-                        onTap: () {
-                          CimeHaptics.selection();
-                          Navigator.of(context).pop<FolderPickResult>(
-                            const FolderPickResult.root(),
-                          );
-                        },
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.drive_file_move_rtl_rounded,
-                              size: 20,
-                              color: primaryText,
+                CimeAnimatedInput(
+                  controller: _nameController,
+                  hint: 'Nom du dossier...',
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _submitNewFolder(),
+                ),
+                const SizedBox(height: 14),
+                CimePillButton(
+                  onPressed: canCreate ? _submitNewFolder : null,
+                  child: const Text('Créer le dossier'),
+                ),
+              ] else ...<Widget>[
+                if (widget.showRootOption ||
+                    widget.folders.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 16),
+                  CimeGroupedColumn(
+                    tileColor: tileBg,
+                    itemPadding: EdgeInsets.zero,
+                    children: <Widget>[
+                      if (widget.showRootOption)
+                        CimePressable(
+                          onTap: () {
+                            CimeHaptics.selection();
+                            Navigator.of(context).pop<FolderPickResult>(
+                              const FolderPickResult.root(),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 15,
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                'Racine de la Bibliothèque',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.listTitle.copyWith(
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.drive_file_move_rtl_rounded,
+                                  size: 20,
                                   color: primaryText,
                                 ),
-                              ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    'Racine de la Bibliothèque',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.listTitle.copyWith(
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: secondaryText,
+                                ),
+                              ],
                             ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                              color: secondaryText,
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    for (final folder in widget.folders)
-                      CimePressable(
-                        onTap: () {
-                          CimeHaptics.selection();
-                          Navigator.of(context).pop<FolderPickResult>(
-                            FolderPickResult.existing(folder.id),
-                          );
-                        },
-                        child: Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.folder_rounded,
-                              size: 20,
-                              color: primaryText,
+                      for (final folder in widget.folders)
+                        CimePressable(
+                          onTap: () {
+                            CimeHaptics.selection();
+                            Navigator.of(context).pop<FolderPickResult>(
+                              FolderPickResult.existing(folder.id),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 15,
                             ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Text(
-                                folder.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.listTitle.copyWith(
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.folder_rounded,
+                                  size: 20,
                                   color: primaryText,
                                 ),
-                              ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    folder.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.listTitle.copyWith(
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 20,
+                                  color: secondaryText,
+                                ),
+                              ],
                             ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 20,
-                              color: secondaryText,
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 16),
-              if (!widget.isCreateOnly) ...<Widget>[
-                Text(
-                  'NOUVEAU DOSSIER',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.6,
-                    color: secondaryText,
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                CimePillButton(
+                  variant: CimeButtonVariant.primary,
+                  onPressed: () {
+                    CimeHaptics.selection();
+                    _openCreateFolderPopup();
+                  },
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.create_new_folder_rounded, size: 19),
+                      SizedBox(width: 8),
+                      Text('Créer un dossier'),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
               ],
-              CimeAnimatedInput(
-                controller: _nameController,
-                hint: 'Nom du dossier...',
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _submitNewFolder(),
-              ),
-              const SizedBox(height: 14),
-              CimePillButton(
-                onPressed: canCreate ? _submitNewFolder : null,
-                child: Text(
-                  widget.isCreateOnly ? 'Créer le dossier' : 'Créer et déplacer',
-                ),
-              ),
             ],
           ),
         ),
