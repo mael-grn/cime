@@ -1215,7 +1215,29 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           point: LatLng(currentPos.lat, currentPos.lng),
                           width: 44,
                           height: 44,
-                          child: const UserLocationMarker(),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _isDownloadMode
+                                ? null
+                                : () {
+                                    CimeHaptics.selection();
+                                    if (_inspectedSavedPoint != null) {
+                                      setState(
+                                        () => _inspectedSavedPoint = null,
+                                      );
+                                    }
+                                    unawaited(
+                                      snowState.inspectPoint(
+                                        lat: currentPos.lat,
+                                        lng: currentPos.lng,
+                                        zoom: _flutterMapController.camera.zoom
+                                            .round()
+                                            .clamp(12, 15),
+                                      ),
+                                    );
+                                  },
+                            child: const UserLocationMarker(),
+                          ),
                         ),
                       ],
                     ),
