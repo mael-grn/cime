@@ -6,13 +6,10 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
-import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/download_notification_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
 import 'package:cime/services/outing_store.dart';
-import 'package:cime/services/snow_algorithm.dart';
-import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 
@@ -25,20 +22,17 @@ final class OfflineController extends ChangeNotifier {
     required OpenMeteoService weatherService,
     required MeteoFranceService meteoFranceService,
     OutingStore? outingStore,
-    SnowTable4DStore? snowTable4DStore,
   })  : _cacheService = cacheService,
         _storageManager = storageManager,
         _weatherService = weatherService,
         _meteoFranceService = meteoFranceService,
-        _outingStore = outingStore ?? OutingStore(),
-        _snow4DStore = snowTable4DStore ?? SnowTable4DStore();
+        _outingStore = outingStore ?? OutingStore();
 
   final TileCacheService _cacheService;
   final StorageManagerService _storageManager;
   final OpenMeteoService _weatherService;
   final MeteoFranceService _meteoFranceService;
   final OutingStore _outingStore;
-  final SnowTable4DStore _snow4DStore;
 
   final Set<String> _cancelledOutingIds = <String>{};
   final Set<String> _pausedOutingIds = <String>{};
@@ -355,13 +349,17 @@ final class OfflineController extends ChangeNotifier {
         progress: 90,
       );
 
-      var totalTable4DBytes = 0;
+      var totalWeatherBytes = 0;
       for (final sec in uniqueWeatherSectors.values) {
         if (isPaused()) return;
         if (isCancelled()) {
           await _abortAndPurge(outing.id);
           return;
         }
+        // Télécharge et persiste en SQLite toutes les données brutes du secteur
+        // (historique météo saisonnier + ancres Open-Meteo & Nivôse) afin que
+        // la hauteur carte ET l'analyse complète V4 fonctionnent à l'identique
+        // hors-ligne sur n'importe quel point de la zone.
         final hours = await _weatherService.fetchSeasonHours(
           lat: sec.lat,
           lng: sec.lng,
@@ -370,33 +368,18 @@ final class OfflineController extends ChangeNotifier {
           lat: sec.lat,
           lng: sec.lng,
         );
-        final nivoseAnchors = MeteoFranceConfig.hasDpobsKey
-            ? await _meteoFranceService.fetchNivoseAnchors(
-                lat: sec.lat,
-                lng: sec.lng,
-              )
-            : const <SnowAnchorPoint>[];
+        if (MeteoFranceConfig.hasDpobsKey) {
+          await _meteoFranceService.fetchNivoseAnchors(
+            lat: sec.lat,
+            lng: sec.lng,
+          );
+        }
         if (isPaused()) return;
         if (isCancelled()) {
           await _abortAndPurge(outing.id);
           return;
         }
-
-        final mergedAnchors = <SnowAnchorPoint>[...nivoseAnchors, ...nwpAnchors];
-        final table4D = await compute(
-          SnowAlgorithm.simulate4D,
-          SnowTable4DInput(
-            sectorKey: sec.key,
-            centerLat: sec.lat,
-            centerLng: sec.lng,
-            hours: hours,
-            includeTomorrow: includeTomorrow,
-            anchors: mergedAnchors,
-            config: snowConfig,
-          ),
-        );
-        await _snow4DStore.saveForOuting(outing.id, table4D);
-        totalTable4DBytes += table4D.bytes.lengthInBytes;
+        totalWeatherBytes += hours.length * 128 + nwpAnchors.length * 48;
       }
 
       if (isPaused()) return;
@@ -412,7 +395,7 @@ final class OfflineController extends ChangeNotifier {
           isPaused: false,
           progress: 1.0,
           statusText: 'Prêt',
-          sizeBytes: tileRes.totalBytes + totalTable4DBytes,
+          sizeBytes: tileRes.totalBytes + totalWeatherBytes,
         );
         final next = List<OfflineOuting>.of(_outings);
         next[completeIdx] = completed;

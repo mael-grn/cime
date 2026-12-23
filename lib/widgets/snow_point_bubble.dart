@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/widgets/cime_close_button.dart';
 import 'package:cime/widgets/cime_loader.dart';
@@ -18,7 +17,6 @@ final class SnowPointBubble extends StatefulWidget {
     super.key,
     required this.estimate,
     required this.loadingLocation,
-    required this.mode,
     required this.onDismiss,
     this.isDepthLoading = false,
     this.showAnchorDot = true,
@@ -31,7 +29,6 @@ final class SnowPointBubble extends StatefulWidget {
 
   final SnowPointEstimate? estimate;
   final ({double lat, double lng})? loadingLocation;
-  final SnowOverlayMode mode;
   final VoidCallback onDismiss;
   final bool isDepthLoading;
   final bool showAnchorDot;

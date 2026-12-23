@@ -18,7 +18,6 @@ import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/ski_feature_info_sheet.dart';
 import 'package:cime/dialogs/track_map_info_sheet.dart';
 import 'package:cime/enums/layer_type.dart';
-import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/search_place.dart';
@@ -57,8 +56,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   late final MapCameraAnimator _cameraAnimator;
   final Map<LayerType, CachedIgnTileProvider> _providerCache =
       <LayerType, CachedIgnTileProvider>{};
-  final Map<SnowOverlayMode, SnowOverlayTileProvider> _snowProviderCache =
-      <SnowOverlayMode, SnowOverlayTileProvider>{};
+  SnowOverlayTileProvider? _snowProvider;
   AvalancheRiskTileProvider? _riskProvider;
 
   StreamSubscription<ElevationPoint>? _gpsSub;
@@ -145,17 +143,10 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     );
   }
 
-  SnowOverlayTileProvider _snowProviderFor(
-    AppScope scope,
-    SnowOverlayMode mode,
-  ) {
-    return _snowProviderCache.putIfAbsent(
-      mode,
-      () => SnowOverlayTileProvider(
-        demService: scope.demTileService,
-        tableGetter: () => scope.snowController.currentTable,
-        mode: mode,
-      ),
+  SnowOverlayTileProvider _snowProviderFor(AppScope scope) {
+    return _snowProvider ??= SnowOverlayTileProvider(
+      demService: scope.demTileService,
+      curveGetter: () => scope.snowController.currentDepthCurve,
     );
   }
 
@@ -706,7 +697,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
             });
           }
           final currentPos = mapState.currentPosition;
-          final snowTable = snowState.currentTable;
+          final snowDepthCurve = snowState.currentDepthCurve;
           final inspectedSnow = snowState.inspectedPoint;
           final pendingSnowLoc = snowState.pendingInspectLocation;
           if (inspectedSnow != null) {
@@ -974,19 +965,17 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                     builder: (context) {
                       final zoomOk = MapCamera.of(context).zoom >= 11.0;
                       return RadialPropagationLayer(
-                        visible:
-                            snowState.isVisible && snowTable != null && zoomOk,
+                        visible: snowState.isVisible &&
+                            snowDepthCurve != null &&
+                            zoomOk,
                         targetOpacity: snowState.opacity,
-                        child: snowTable == null
+                        child: snowDepthCurve == null
                             ? const SizedBox.shrink()
                             : TileLayer(
                                 key: ValueKey<String>(
-                                  'snow_${snowState.mode.name}_${mapState.tileRefreshSeq}',
+                                  'snow_depth_${mapState.tileRefreshSeq}',
                                 ),
-                                tileProvider: _snowProviderFor(
-                                  scope,
-                                  snowState.mode,
-                                ),
+                                tileProvider: _snowProviderFor(scope),
                                 minNativeZoom: DemTileService.minDemZoom,
                                 maxNativeZoom: DemTileService.maxDemZoom,
                                 panBuffer: 0,
@@ -1205,7 +1194,6 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                 (bubbleAnchor.longitude - currentPos.lng)
                                         .abs() >
                                     1e-5,
-                            mode: snowState.mode,
                             pointTitle: _inspectedSavedPoint?.name,
                             onOpenAnalysis: inspectedSnow != null
                                 ? () => SnowAnalysisPage.push(

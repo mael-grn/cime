@@ -1,25 +1,22 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:cime/enums/snow_overlay_mode.dart';
-import 'package:cime/models/snow_lookup_table.dart';
+import 'package:cime/models/snow_depth_curve.dart';
 import 'package:cime/utils/terrarium_png_decoder.dart';
 
-/// Paramètres sérialisables pour le rendu d'une tuile neige dans l'Isolate persistant.
+/// Paramètres sérialisables pour le rendu d'une tuile hauteur de neige dans l'Isolate persistant.
 final class SnowTileRenderInput {
   const SnowTileRenderInput({
     required this.bilBytes,
     required this.z,
     required this.y,
-    required this.table,
-    required this.mode,
+    required this.depthCurve,
     this.gridSize = DemTerrainUtils.tileSize,
   });
 
   final Uint8List bilBytes;
   final int z;
   final int y;
-  final SnowLookupTable table;
-  final SnowOverlayMode mode;
+  final SnowDepthCurve depthCurve;
   final int gridSize;
 }
 
@@ -151,8 +148,7 @@ abstract final class DemTerrainUtils {
     final size = input.gridSize;
     final rgba = Uint8List(size * size * 4);
     final cellSizeM = metersPerPixelAtTile(input.z, input.y, gridSize: size);
-    final table = input.table;
-    final isDepth = input.mode == SnowOverlayMode.depth;
+    final curve = input.depthCurve;
 
     for (var py = 0; py < size; py++) {
       for (var px = 0; px < size; px++) {
@@ -165,38 +161,21 @@ abstract final class DemTerrainUtils {
         );
         if (terrain == null) continue;
 
-        final profile = table.lookup(
+        final depthCm = curve.lookupDepthCm(
           elevationM: terrain.elevationM,
           slopeDeg: terrain.slopeDeg,
-          aspectDeg: terrain.aspectDeg,
         );
 
-        final int r;
-        final int g;
-        final int b;
-        final int a;
-        if (isDepth) {
-          final c = SnowLookupTable.depthToRgba(
-            profile.depthCm,
-            minDepthCm: table.bareSnowThresholdCm,
-          );
-          r = c.$1;
-          g = c.$2;
-          b = c.$3;
-          a = c.$4;
-        } else {
-          final q = profile.quality;
-          r = q.r;
-          g = q.g;
-          b = q.b;
-          a = q.a;
-        }
-
+        final c = SnowDepthCurve.depthToRgba(
+          depthCm,
+          minDepthCm: curve.bareSnowThresholdCm,
+        );
+        final a = c.$4;
         if (a == 0) continue;
         final outIdx = (py * size + px) * 4;
-        rgba[outIdx] = r;
-        rgba[outIdx + 1] = g;
-        rgba[outIdx + 2] = b;
+        rgba[outIdx] = c.$1;
+        rgba[outIdx + 1] = c.$2;
+        rgba[outIdx + 2] = c.$3;
         rgba[outIdx + 3] = a;
       }
     }

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
-import 'package:cime/models/snow_table_4d.dart';
+import 'package:cime/models/snow_depth_curve.dart';
 import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/snow_algorithm.dart';
 import 'package:cime/utils/snow_timeline_tracker.dart';
@@ -10,7 +10,7 @@ import 'package:cime/utils/snow_timeline_tracker.dart';
 List<WeatherHour> _buildSyntheticSeason(DateTime nowUtc) {
   final start = DateTime.utc(nowUtc.year, nowUtc.month, nowUtc.day)
       .subtract(const Duration(days: 60));
-  final totalHours = 62 * 24;
+  const totalHours = 62 * 24;
   final hours = <WeatherHour>[];
 
   for (var i = 0; i < totalHours; i++) {
@@ -51,7 +51,39 @@ List<WeatherHour> _buildSyntheticSeason(DateTime nowUtc) {
 }
 
 void main() {
-  test('Cohérence stricte En ligne (simulate / analyzePoint) ↔ Hors-ligne (simulate4D)', () {
+  test('SnowDepthCurve (hauteur brute API) interpole proprement et coupe parois/plaines', () {
+    const mergedAnchors = <SnowAnchorPoint>[
+      SnowAnchorPoint(elevationM: 1400, depthCm: 35),
+      SnowAnchorPoint(elevationM: 2000, depthCm: 110),
+      SnowAnchorPoint(elevationM: 2330, depthCm: 165),
+      SnowAnchorPoint(elevationM: 2600, depthCm: 190),
+    ];
+
+    final curve = SnowDepthCurve.fromAnchors(
+      sectorKey: '45.75_6.75',
+      computedAtUtc: DateTime.utc(2026, 2, 15, 11, 0),
+      rawAnchors: mergedAnchors,
+    );
+
+    // 1. Interpolation exacte à 2000 m sur terrain doux (20°)
+    expect(curve.lookupDepthCm(elevationM: 2000, slopeDeg: 20), closeTo(110.0, 0.5));
+
+    // 2. Entre 2000 m (110 cm) et 2330 m (165 cm)
+    final mid = curve.lookupDepthCm(elevationM: 2165, slopeDeg: 25);
+    expect(mid, closeTo(137.5, 1.0));
+
+    // 3. Paroi raide 68° : 0 cm (Sol nu)
+    expect(curve.lookupDepthCm(elevationM: 2800, slopeDeg: 68), equals(0.0));
+    expect(
+      curve.lookupProfile(elevationM: 2800, slopeDeg: 68).quality,
+      equals(SnowQuality.bare),
+    );
+
+    // 4. Plaine 250 m : 0 cm (Sol nu)
+    expect(curve.lookupDepthCm(elevationM: 250, slopeDeg: 5), equals(0.0));
+  });
+
+  test('Cohérence stricte En ligne ↔ Hors-ligne Option A sur SnowAlgorithm.analyzePoint', () {
     final nowUtc = DateTime.utc(2026, 2, 15, 11, 0);
     final hours = _buildSyntheticSeason(nowUtc);
     const mergedAnchors = <SnowAnchorPoint>[
@@ -61,93 +93,43 @@ void main() {
       SnowAnchorPoint(elevationM: 2600, depthCm: 190),
     ];
 
-    final onlineTable = SnowAlgorithm.simulate(
-      SnowSimulationInput(
+    final onlineReport = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
         sectorKey: '45.75_6.75',
-        centerLat: 45.92,
-        centerLng: 6.87,
+        lat: 45.92,
+        lng: 6.87,
+        elevationM: 2200,
+        slopeDeg: 30,
+        aspectDeg: 0,
         hours: hours,
         anchors: mergedAnchors,
         targetTimeUtc: nowUtc,
+        isOfflinePack: false,
       ),
     );
 
-    final offline4D = SnowAlgorithm.simulate4D(
-      SnowTable4DInput(
+    final offlineReport = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
         sectorKey: '45.75_6.75',
-        centerLat: 45.92,
-        centerLng: 6.87,
+        lat: 45.92,
+        lng: 6.87,
+        elevationM: 2200,
+        slopeDeg: 30,
+        aspectDeg: 0,
         hours: hours,
-        includeTomorrow: true,
         anchors: mergedAnchors,
         targetTimeUtc: nowUtc,
+        isOfflinePack: true,
       ),
     );
 
-    final hourIdx = nowUtc
-        .difference(offline4D.startDayUtc)
-        .inHours
-        .clamp(0, SnowTable4D.hoursCount - 1);
-
-    // 1. Pente Nord 2200 m 30° : Online et Offline 4D doivent être alignés (< 10 cm d'écart)
-    final northOnline = onlineTable.lookup(
-      elevationM: 2200,
-      slopeDeg: 30,
-      aspectDeg: 0,
-    );
-    final northOffline = offline4D.lookupHour(
-      elevationM: 2200,
-      slopeDeg: 30,
-      aspectDeg: 0,
-      svf: 1.0,
-      hourIdx: hourIdx,
-    );
-    expect((northOnline.depthCm - northOffline.depthCm).abs(), lessThan(10.0));
-    expect(northOffline.quality, equals(northOnline.quality));
-
-    // 2. Pente Sud 2200 m 35° : Online et Offline 4D doivent être alignés (< 10 cm d'écart)
-    final southOnline = onlineTable.lookup(
-      elevationM: 2200,
-      slopeDeg: 35,
-      aspectDeg: 180,
-    );
-    final southOffline = offline4D.lookupHour(
-      elevationM: 2200,
-      slopeDeg: 35,
-      aspectDeg: 180,
-      svf: 1.0,
-      hourIdx: hourIdx,
-    );
-    expect((southOnline.depthCm - southOffline.depthCm).abs(), lessThan(10.0));
-
-    // 3. Paroi raide 68° : 0 cm (Sol nu) partout (Online ET Offline 4D)
-    final cliffOnline = onlineTable.lookup(
-      elevationM: 2800,
-      slopeDeg: 68,
-      aspectDeg: 45,
-    );
-    final cliffOffline = offline4D.lookupHour(
-      elevationM: 2800,
-      slopeDeg: 68,
-      aspectDeg: 45,
-      svf: 0.85,
-      hourIdx: hourIdx,
-    );
-    expect(cliffOnline.depthCm, equals(0.0));
-    expect(cliffOnline.quality, equals(SnowQuality.bare));
-    expect(cliffOffline.depthCm, equals(0.0));
-    expect(cliffOffline.quality, equals(SnowQuality.bare));
-
-    // 4. Plaine 250 m : 0 cm (Sol nu) partout
-    final valleyOffline = offline4D.lookupHour(
-      elevationM: 250,
-      slopeDeg: 5,
-      aspectDeg: 180,
-      svf: 1.0,
-      hourIdx: hourIdx,
-    );
-    expect(valleyOffline.depthCm, equals(0.0));
-    expect(valleyOffline.quality, equals(SnowQuality.bare));
+    expect(offlineReport.isOfflinePack, isTrue);
+    expect(onlineReport.isOfflinePack, isFalse);
+    expect(offlineReport.finalProfile.depthCm, equals(onlineReport.finalProfile.depthCm));
+    expect(offlineReport.finalProfile.quality, equals(onlineReport.finalProfile.quality));
+    expect(offlineReport.finalProfile.sweMm, equals(onlineReport.finalProfile.sweMm));
+    expect(offlineReport.stratigraphy.layers.length, equals(onlineReport.stratigraphy.layers.length));
+    expect(offlineReport.timelineEvents.length, equals(onlineReport.timelineEvents.length));
   });
 
   test('SnowTimelineTracker conserve les 24h sur les journées calmes en heure locale', () {

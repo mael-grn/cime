@@ -3,29 +3,26 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:cime/enums/snow_overlay_mode.dart';
 import 'package:cime/exceptions/cime_exception.dart';
-import 'package:cime/models/snow_lookup_table.dart';
+import 'package:cime/models/snow_depth_curve.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/snow_render_worker.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
 
-typedef SnowTableGetter = SnowLookupTable? Function();
+typedef SnowDepthCurveGetter = SnowDepthCurve? Function();
 
-/// TileProvider dynamique haute performance :
+/// TileProvider dynamique haute performance (hauteur de neige brute) :
 /// - Résolution 64×64 (16× plus léger que 256×256, filtrage bilinéaire GPU lisse)
 /// - Cache LRU en RAM + Isolate persistant unique + file LIFO sérialisée
 /// - Gestion sûre du cycle de vie `ImageStreamCompleter` (zéro exception disposed, zéro fuite texture).
 final class SnowOverlayTileProvider extends TileProvider {
   SnowOverlayTileProvider({
     required this.demService,
-    required this.tableGetter,
-    required this.mode,
+    required this.curveGetter,
   });
 
   final DemTileService demService;
-  final SnowTableGetter tableGetter;
-  final SnowOverlayMode mode;
+  final SnowDepthCurveGetter curveGetter;
 
   @override
   bool get supportsCancelLoading => true;
@@ -36,14 +33,13 @@ final class SnowOverlayTileProvider extends TileProvider {
     TileLayer options,
     Future<void> cancelLoading,
   ) {
-    final table = tableGetter();
+    final curve = curveGetter();
     return _SnowTileImageProvider(
       z: coordinates.z,
       x: coordinates.x,
       y: coordinates.y,
       demService: demService,
-      table: table,
-      mode: mode,
+      depthCurve: curve,
       cancelLoading: cancelLoading,
     );
   }
@@ -85,8 +81,7 @@ final class _SnowTileImageProvider
     required this.x,
     required this.y,
     required this.demService,
-    required this.table,
-    required this.mode,
+    required this.depthCurve,
     required this.cancelLoading,
   });
 
@@ -94,8 +89,7 @@ final class _SnowTileImageProvider
   final int x;
   final int y;
   final DemTileService demService;
-  final SnowLookupTable? table;
-  final SnowOverlayMode mode;
+  final SnowDepthCurve? depthCurve;
   final Future<void> cancelLoading;
 
   static final Uint8List _emptyRgba = Uint8List(4);
@@ -114,16 +108,16 @@ final class _SnowTileImageProvider
   }
 
   Future<ImageInfo?> _renderTile(_SnowTileImageProvider key) async {
-    final activeTable = table;
-    if (activeTable == null ||
+    final activeCurve = depthCurve;
+    if (activeCurve == null ||
         z < DemTileService.minDemZoom ||
         z > DemTileService.maxDemZoom) {
       return _decodeRgbaImage(_emptyRgba, 1, 1);
     }
 
     const size = DemTerrainUtils.fastRenderSize;
-    final stamp = activeTable.computedAtUtc.millisecondsSinceEpoch;
-    final cacheKey = '${activeTable.sectorKey}_${stamp}_${mode.name}_${z}_${x}_$y';
+    final stamp = activeCurve.computedAtUtc.millisecondsSinceEpoch;
+    final cacheKey = '${activeCurve.sectorKey}_${stamp}_depth_${z}_${x}_$y';
     final cachedRgba = SnowRenderWorker.instance.getCached(cacheKey);
     if (cachedRgba != null) {
       return _decodeRgbaImage(cachedRgba, size, size);
@@ -137,6 +131,7 @@ final class _SnowTileImageProvider
         z: z,
         x: x,
         y: y,
+        offlineOnly: activeCurve.isOfflinePack,
         cancelLoading: cancelLoading,
       );
       if (cancelled) {
@@ -156,8 +151,7 @@ final class _SnowTileImageProvider
               bilBytes: pngBytes,
               z: z,
               y: y,
-              table: activeTable,
-              mode: mode,
+              depthCurve: activeCurve,
               gridSize: size,
             ),
           );
@@ -210,9 +204,8 @@ final class _SnowTileImageProvider
         other.z == z &&
         other.x == x &&
         other.y == y &&
-        other.mode == mode &&
-        other.table?.sectorKey == table?.sectorKey &&
-        other.table?.computedAtUtc == table?.computedAtUtc;
+        other.depthCurve?.sectorKey == depthCurve?.sectorKey &&
+        other.depthCurve?.computedAtUtc == depthCurve?.computedAtUtc;
   }
 
   @override
@@ -220,8 +213,7 @@ final class _SnowTileImageProvider
         z,
         x,
         y,
-        mode,
-        table?.sectorKey,
-        table?.computedAtUtc,
+        depthCurve?.sectorKey,
+        depthCurve?.computedAtUtc,
       );
 }

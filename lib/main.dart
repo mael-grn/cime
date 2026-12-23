@@ -25,7 +25,6 @@ import 'package:cime/services/meteo_france_service.dart';
 import 'package:cime/services/open_meteo_service.dart';
 import 'package:cime/services/settings_store.dart';
 import 'package:cime/services/snow_render_worker.dart';
-import 'package:cime/services/snow_table_4d_store.dart';
 import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
 import 'package:cime/widgets/theme_reveal_overlay.dart';
@@ -103,14 +102,12 @@ final class _CimeAppState extends State<CimeApp> {
     );
     _openMeteoService = OpenMeteoService(database: CacheDatabase.instance);
     _meteoFranceService = MeteoFranceService(database: CacheDatabase.instance);
-    final snow4DStore = SnowTable4DStore(database: CacheDatabase.instance);
     _storageManagerService = StorageManagerService(
       cacheDatabase: CacheDatabase.instance,
       userDatabase: UserDatabase.instance,
       tileCacheService: _tileCacheService,
       openMeteoService: _openMeteoService,
       meteoFranceService: _meteoFranceService,
-      snowTable4DStore: snow4DStore,
     );
     _gpsService = const GpsService();
     _navigationController = NavigationController();
@@ -129,13 +126,11 @@ final class _CimeAppState extends State<CimeApp> {
       storageManager: _storageManagerService,
       weatherService: _openMeteoService,
       meteoFranceService: _meteoFranceService,
-      snowTable4DStore: snow4DStore,
     );
     _snowController = SnowController(
       weatherService: _openMeteoService,
       demService: _demTileService,
       meteoFranceService: _meteoFranceService,
-      table4DStore: snow4DStore,
       offlineOutingFinder: _offlineController.findReadyOutingCovering,
     )..updateAlgorithmConfig(_settingsController.snowAlgorithmConfig);
     _trackController = TrackController(

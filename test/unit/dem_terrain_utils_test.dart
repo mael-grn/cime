@@ -2,10 +2,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cime/enums/snow_overlay_mode.dart';
-import 'package:cime/enums/snow_quality.dart';
-import 'package:cime/models/snow_lookup_table.dart';
-import 'package:cime/models/snow_profile.dart';
+import 'package:cime/models/snow_depth_curve.dart';
+import 'package:cime/models/weather_hour.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
 import 'package:cime/utils/terrarium_png_decoder.dart';
 
@@ -75,24 +73,13 @@ void main() {
 
     test('renderSnowTileRgba colorie les zones enneigées en RGBA', () {
       final bil = _buildSyntheticBil((_, _) => 2400.0);
-      final table = SnowLookupTable(
+      final curve = SnowDepthCurve.fromAnchors(
         sectorKey: '45.9_6.9',
-        centerLat: 45.9,
-        centerLng: 6.9,
         computedAtUtc: DateTime.utc(2026, 2, 1),
-        seasonStartUtc: DateTime.utc(2025, 10, 1),
-        weatherHoursCount: 100,
-        profiles: List<SnowProfile>.filled(
-          SnowLookupTable.totalProfiles,
-          const SnowProfile(
-            depthCm: 95.0,
-            sweMm: 220.0,
-            quality: SnowQuality.powder,
-            surfaceTempC: -4.0,
-            liquidWaterMm: 0.0,
-            recentSnowCm: 25.0,
-          ),
-        ),
+        rawAnchors: const <SnowAnchorPoint>[
+          SnowAnchorPoint(elevationM: 1800, depthCm: 50),
+          SnowAnchorPoint(elevationM: 2400, depthCm: 120),
+        ],
       );
 
       final rgba = DemTerrainUtils.renderSnowTileRgba(
@@ -100,18 +87,18 @@ void main() {
           bilBytes: bil,
           z: 13,
           y: 2890,
-          table: table,
-          mode: SnowOverlayMode.quality,
+          depthCurve: curve,
         ),
       );
 
       expect(rgba.length, DemTerrainUtils.expectedBilBytes);
-      // Pixel central doit avoir la couleur Poudre (56, 189, 248, 185).
+      // Pixel central à 2400 m (120 cm) doit avoir la couleur 120 cm exacte.
+      final expected = SnowDepthCurve.depthToRgba(120.0);
       const centerIdx = (128 * 256 + 128) * 4;
-      expect(rgba[centerIdx], SnowQuality.powder.r);
-      expect(rgba[centerIdx + 1], SnowQuality.powder.g);
-      expect(rgba[centerIdx + 2], SnowQuality.powder.b);
-      expect(rgba[centerIdx + 3], SnowQuality.powder.a);
+      expect(rgba[centerIdx], expected.$1);
+      expect(rgba[centerIdx + 1], expected.$2);
+      expect(rgba[centerIdx + 2], expected.$3);
+      expect(rgba[centerIdx + 3], expected.$4);
     });
 
     test('parseTerrariumRgba décode exactement une altitude Terrarium', () {

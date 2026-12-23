@@ -131,10 +131,7 @@ final class LayersPopupContent extends StatelessWidget {
                             value: snowController.opacity,
                             onChanged: snowController.setOpacity,
                           ),
-                          SnowLegendRow(
-                            mode: snowController.mode,
-                            onToggleMode: snowController.toggleMode,
-                          ),
+                          const SnowLegendRow(),
                           const SizedBox(height: 4),
                         ],
                       )
