@@ -21,12 +21,17 @@ final class PillNavBar extends StatefulWidget {
     required this.currentTab,
     required this.onSelect,
     this.isCompact = false,
+    this.hidePillOnly = false,
     this.trailingAction,
   });
 
   final AppTab currentTab;
   final ValueChanged<AppTab> onSelect;
   final bool isCompact;
+
+  /// Masque uniquement la pilule de navigation (en laissant le bouton rond
+  /// à droite visible et fixe, ex. pour le morphing `+` → `×` en sélection).
+  final bool hidePillOnly;
   final PillNavAction? trailingAction;
 
   @override
@@ -188,12 +193,23 @@ final class _PillNavBarState extends State<PillNavBar> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: <Widget>[
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onLongPressStart: (details) => _startScrub(
-                        details.globalPosition,
-                        withHoldHaptic: true,
-                      ),
+                    IgnorePointer(
+                      ignoring: widget.hidePillOnly,
+                      child: AnimatedSlide(
+                        offset: widget.hidePillOnly
+                            ? const Offset(0, 0.45)
+                            : Offset.zero,
+                        duration: _duration,
+                        curve: _springCurve,
+                        child: AnimatedOpacity(
+                          opacity: widget.hidePillOnly ? 0.0 : 1.0,
+                          duration: const Duration(milliseconds: 200),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onLongPressStart: (details) => _startScrub(
+                              details.globalPosition,
+                              withHoldHaptic: true,
+                            ),
                       onLongPressMoveUpdate: (details) =>
                           _scrubToGlobal(details.globalPosition),
                       onLongPressEnd: (_) => _endScrub(),
@@ -274,6 +290,9 @@ final class _PillNavBarState extends State<PillNavBar> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                        ),
                       ),
                     ),
                     PillNavTrailingSlot(

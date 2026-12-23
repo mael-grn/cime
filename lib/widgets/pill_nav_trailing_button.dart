@@ -13,11 +13,15 @@ final class PillNavAction {
     required this.icon,
     required this.onTap,
     this.isActive = false,
+    this.iconTurns = 0.0,
   });
 
   final IconData icon;
   final VoidCallback onTap;
   final bool isActive;
+
+  /// Rotation fluide de l'icône en tours (ex. `0.125` = 1/8 de tour = 45° pour `+` → `×`).
+  final double iconTurns;
 }
 
 /// Slot animé du bouton rond à droite de la barre pilule :
@@ -161,11 +165,16 @@ final class _PillNavTrailingSlotState extends State<PillNavTrailingSlot>
                                     ),
                                   );
                                 },
-                                child: Icon(
-                                  action.icon,
+                                child: AnimatedRotation(
                                   key: ValueKey<IconData>(action.icon),
-                                  size: widget.isCompact ? 20 : 24,
-                                  color: fgColor,
+                                  turns: action.iconTurns,
+                                  duration: widget.duration,
+                                  curve: widget.curve,
+                                  child: Icon(
+                                    action.icon,
+                                    size: widget.isCompact ? 20 : 24,
+                                    color: fgColor,
+                                  ),
                                 ),
                               ),
                             ),

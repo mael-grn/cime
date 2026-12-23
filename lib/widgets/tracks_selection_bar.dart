@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_dock_swap_transition.dart';
 import 'package:cime/widgets/cime_press_darken.dart';
 import 'package:cime/widgets/map_control_button.dart';
 
@@ -45,85 +43,89 @@ final class TracksSelectionBar extends StatelessWidget {
       top: false,
       maintainBottomViewPadding: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: CimeDockSwapTransition(
-          visible: visible,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: <Widget>[
-              Tooltip(
-                message: allVisible ? 'Masquer' : 'Afficher',
-                child: MapControlButton(
-                  icon: allVisible
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded,
-                  isActive: allVisible,
-                  onTap: onToggleVisibility,
-                ),
-              ),
-              if (onTogglePin != null) ...<Widget>[
-                const SizedBox(width: 10),
-                Tooltip(
-                  message: isPinned ? 'Désépingler' : 'Épingler',
-                  child: MapControlButton(
-                    icon: isPinned
-                        ? Icons.push_pin_rounded
-                        : Icons.push_pin_outlined,
-                    isActive: isPinned,
-                    onTap: () => onTogglePin?.call(),
+        // Laisse l'espace à droite pour le bouton `+` pivoté en `×` (70 px).
+        padding: const EdgeInsets.fromLTRB(16, 0, 96, 11),
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: AnimatedSlide(
+            offset: visible ? Offset.zero : const Offset(0, 0.65),
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: visible ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 220),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: <Widget>[
+                  Tooltip(
+                    message: allVisible ? 'Masquer' : 'Afficher',
+                    child: MapControlButton(
+                      icon: allVisible
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_rounded,
+                      isActive: allVisible,
+                      onTap: onToggleVisibility,
+                    ),
                   ),
-                ),
-              ],
-              AnimatedSize(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.center,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    return FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.72, end: 1.0)
-                            .animate(animation),
-                        child: child,
+                  if (onTogglePin != null) ...<Widget>[
+                    const SizedBox(width: 10),
+                    Tooltip(
+                      message: isPinned ? 'Désépingler' : 'Épingler',
+                      child: MapControlButton(
+                        icon: isPinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                        isActive: isPinned,
+                        onTap: () => onTogglePin?.call(),
                       ),
-                    );
-                  },
-                  child: showFolderAction
-                      ? Padding(
-                          key: const ValueKey<String>('folder_action'),
-                          padding: const EdgeInsets.only(left: 10),
-                          child: Tooltip(
-                            message: 'Dossier',
-                            child: MapControlButton(
-                              icon: Icons.create_new_folder_rounded,
-                              isActive: false,
-                              onTap: onAddToFolder,
-                            ),
+                    ),
+                  ],
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.center,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.72, end: 1.0)
+                                .animate(animation),
+                            child: child,
                           ),
-                        )
-                      : const SizedBox.shrink(
-                          key: ValueKey<String>('folder_hidden'),
-                        ),
-                ),
+                        );
+                      },
+                      child: showFolderAction
+                          ? Padding(
+                              key: const ValueKey<String>('folder_action'),
+                              padding: const EdgeInsets.only(left: 10),
+                              child: Tooltip(
+                                message: 'Dossier',
+                                child: MapControlButton(
+                                  icon: Icons.create_new_folder_rounded,
+                                  isActive: false,
+                                  onTap: onAddToFolder,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey<String>('folder_hidden'),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _DangerActionButton(
+                    size: _btnSize,
+                    tooltip: 'Supprimer',
+                    onTap: onDelete,
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              _DangerActionButton(
-                size: _btnSize,
-                tooltip: 'Supprimer',
-                onTap: onDelete,
-              ),
-              const SizedBox(width: 10),
-              CimeCloseButton(
-                size: _btnSize,
-                iconSize: 23,
-                onTap: onClose,
-              ),
-            ],
+            ),
           ),
         ),
       ),
