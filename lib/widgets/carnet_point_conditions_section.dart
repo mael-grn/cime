@@ -170,10 +170,10 @@ final class CarnetPointConditionsSection extends StatelessWidget {
     );
 
     return IgnorePointer(
-      ignoring: onTap == null,
+      ignoring: loading || onTap == null,
       child: CimeGroupedTapTile(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-        onTap: onTap ?? () {},
+        onTap: (loading || onTap == null) ? () {} : onTap,
         child: content,
       ),
     );
