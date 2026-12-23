@@ -37,17 +37,20 @@ final class FolderPickerDialog extends StatefulWidget {
     required this.folders,
     required this.isCreateOnly,
     required this.showRootOption,
+    this.onCreateFolder,
   });
 
   final List<CarnetFolder> folders;
   final bool isCreateOnly;
   final bool showRootOption;
+  final CarnetFolder? Function(String name)? onCreateFolder;
 
   static Future<FolderPickResult?> show(
     BuildContext context, {
     required List<CarnetFolder> folders,
     bool isCreateOnly = false,
     bool showRootOption = false,
+    CarnetFolder? Function(String name)? onCreateFolder,
   }) {
     return CimeBottomSheet.show<FolderPickResult>(
       context,
@@ -55,6 +58,7 @@ final class FolderPickerDialog extends StatefulWidget {
         folders: folders,
         isCreateOnly: isCreateOnly,
         showRootOption: showRootOption,
+        onCreateFolder: onCreateFolder,
       ),
     );
   }
@@ -65,6 +69,13 @@ final class FolderPickerDialog extends StatefulWidget {
 
 final class _FolderPickerDialogState extends State<FolderPickerDialog> {
   final TextEditingController _nameController = TextEditingController();
+  late List<CarnetFolder> _folders;
+
+  @override
+  void initState() {
+    super.initState();
+    _folders = List<CarnetFolder>.of(widget.folders);
+  }
 
   @override
   void dispose() {
@@ -86,11 +97,24 @@ final class _FolderPickerDialogState extends State<FolderPickerDialog> {
       isCreateOnly: true,
     );
     final name = created?.newFolderName;
-    if (name != null && mounted) {
-      Navigator.of(context).pop<FolderPickResult>(
-        FolderPickResult.create(name),
-      );
+    if (name == null || !mounted) return;
+
+    final onCreate = widget.onCreateFolder;
+    if (onCreate != null) {
+      final folder = onCreate(name);
+      if (folder != null && mounted) {
+        setState(() {
+          if (!_folders.any((f) => f.id == folder.id)) {
+            _folders.add(folder);
+          }
+        });
+      }
+      return;
     }
+
+    Navigator.of(context).pop<FolderPickResult>(
+      FolderPickResult.create(name),
+    );
   }
 
   @override
@@ -134,111 +158,129 @@ final class _FolderPickerDialogState extends State<FolderPickerDialog> {
                   child: const Text('Créer le dossier'),
                 ),
               ] else ...<Widget>[
-                if (widget.showRootOption ||
-                    widget.folders.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 16),
-                  CimeGroupedColumn(
-                    tileColor: tileBg,
-                    itemPadding: EdgeInsets.zero,
-                    children: <Widget>[
-                      if (widget.showRootOption)
-                        CimePressable(
-                          onTap: () {
-                            CimeHaptics.selection();
-                            Navigator.of(context).pop<FolderPickResult>(
-                              const FolderPickResult.root(),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 15,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.drive_file_move_rtl_rounded,
-                                  size: 20,
-                                  color: primaryText,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    'Racine de la Bibliothèque',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.listTitle.copyWith(
-                                      color: primaryText,
-                                    ),
+                const SizedBox(height: 16),
+                CimeGroupedColumn(
+                  tileColor: tileBg,
+                  itemPadding: EdgeInsets.zero,
+                  children: <Widget>[
+                    if (widget.showRootOption)
+                      CimePressable(
+                        onTap: () {
+                          CimeHaptics.selection();
+                          Navigator.of(context).pop<FolderPickResult>(
+                            const FolderPickResult.root(),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 15,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.drive_file_move_rtl_rounded,
+                                size: 20,
+                                color: primaryText,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  'Racine de la Bibliothèque',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.listTitle.copyWith(
+                                    color: primaryText,
                                   ),
                                 ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 20,
-                                  color: secondaryText,
-                                ),
-                              ],
-                            ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 20,
+                                color: secondaryText,
+                              ),
+                            ],
                           ),
                         ),
-                      for (final folder in widget.folders)
-                        CimePressable(
-                          onTap: () {
-                            CimeHaptics.selection();
-                            Navigator.of(context).pop<FolderPickResult>(
-                              FolderPickResult.existing(folder.id),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 15,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                Icon(
-                                  Icons.folder_rounded,
-                                  size: 20,
-                                  color: primaryText,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    folder.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTypography.listTitle.copyWith(
-                                      color: primaryText,
-                                    ),
+                      ),
+                    for (final folder in _folders)
+                      CimePressable(
+                        onTap: () {
+                          CimeHaptics.selection();
+                          Navigator.of(context).pop<FolderPickResult>(
+                            FolderPickResult.existing(folder.id),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 15,
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.folder_rounded,
+                                size: 20,
+                                color: primaryText,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  folder.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.listTitle.copyWith(
+                                    color: primaryText,
                                   ),
                                 ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 20,
-                                  color: secondaryText,
-                                ),
-                              ],
-                            ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 20,
+                                color: secondaryText,
+                              ),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 14),
-                CimePillButton(
-                  variant: CimeButtonVariant.primary,
-                  onPressed: () {
-                    CimeHaptics.selection();
-                    _openCreateFolderPopup();
-                  },
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(Icons.create_new_folder_rounded, size: 19),
-                      SizedBox(width: 8),
-                      Text('Créer un dossier'),
-                    ],
-                  ),
+                      ),
+                    CimePressable(
+                      onTap: () {
+                        CimeHaptics.selection();
+                        _openCreateFolderPopup();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 15,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.create_new_folder_rounded,
+                              size: 20,
+                              color: primaryText,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                'Créer un dossier',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.listTitle.copyWith(
+                                  color: primaryText,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: secondaryText,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],

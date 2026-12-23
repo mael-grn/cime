@@ -230,6 +230,7 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
       context,
       folders: candidateFolders,
       showRootOption: ctrl.currentFolderId != null,
+      onCreateFolder: ctrl.createFolder,
     );
     if (result == null || !mounted) return;
 
