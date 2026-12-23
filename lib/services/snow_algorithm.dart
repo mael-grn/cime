@@ -520,8 +520,8 @@ abstract final class SnowAlgorithm {
     state.totalRainMm += rainMm;
 
     // 1. Décroissance métamorphique physique de la neige fraîche (Arrhenius :
-    // demi-vie ~1,5 j à 0 °C, ~2,2 j à -5 °C, ~3,2 j à -10 °C).
-    final metaDecay = 0.022 * math.exp(0.08 * math.min(0.0, state.lastSurfaceTempC));
+    // demi-vie ~26 h à 0 °C, ~38 h à -5 °C, ~54 h à -10 °C).
+    final metaDecay = 0.026 * math.exp(0.07 * math.min(0.0, state.lastSurfaceTempC));
     state.recentSnowCm *= (1.0 - metaDecay).clamp(0.90, 1.0);
 
     // 2. Accumulation fraîche (sans seuil dur > 1.0 mm/h !).
@@ -737,7 +737,8 @@ abstract final class SnowAlgorithm {
     }
 
     // 4. Drainage gravitaire exponentiel continu hors de la couche active de surface.
-    final irrLiq = 0.015 * activeSweMm;
+    // Teneur en eau liquide irréductible ~2,5 % SWE (Coléou & Lesaffre 1998 / Crocus).
+    final irrLiq = 0.025 * activeSweMm;
     if (state.surfaceLiquidMm > irrLiq) {
       final drainDecay = math.exp(-1.0 / cfg.liquidDrainageTauHours);
       final nextLiq = irrLiq + (state.surfaceLiquidMm - irrLiq) * drainDecay;
@@ -785,19 +786,20 @@ abstract final class SnowAlgorithm {
       }
     }
 
-    // 7. Tassement à 2 régimes (colonne globale + couche de surface découplée).
+    // 7. Tassement à 2 régimes (Anderson 1976 : métamorphisme destructif + fluage visqueux).
     if (cfg.enableCompaction && state.depthCm > 0.5 && state.sweMm > 0.1) {
       final curDensity = (state.sweMm / state.depthCm) * 100.0;
-      final maxDensity = state.meltFreezeCycles >= 2.0 ? 480.0 : 410.0;
+      final maxDensity = state.meltFreezeCycles >= 2.0 ? 500.0 : 450.0;
       final snowT = 0.5 * math.min(0.0, state.lastSurfaceTempC);
       final wetBoost = 1.0 + 1.4 * math.min(1.0, state.surfaceLiquidMm / 2.0);
-      final facetBrake = 1.0 - 0.45 * state.facetIndex;
+      final facetBrake = 1.0 - 0.35 * state.facetIndex;
 
       if (curDensity < maxDensity) {
-        final destructive = 0.012 *
+        final destructive = 0.014 *
             math.exp(0.08 * snowT) *
-            math.max(0.0, 1.0 - curDensity / 210.0);
-        final viscous = 1.6e-5 *
+            math.max(0.0, 1.0 - curDensity / 225.0);
+        // Fluage visqueux sous surcharge (Anderson 1976 : c1 ~ 4e-4 h^-1 mm^-1).
+        final viscous = 3.8e-4 *
             state.sweMm /
             math.exp(0.021 * curDensity - 0.08 * snowT);
         final relRate = ((destructive + viscous) *
@@ -811,9 +813,9 @@ abstract final class SnowAlgorithm {
 
       // Tassement destructif propre à la couche active de surface (poudreuse sur fond dense).
       if (state.surfaceDensityKgM3 < maxDensity) {
-        final surfDestructive = 0.012 *
+        final surfDestructive = 0.018 *
             math.exp(0.08 * snowT) *
-            math.max(0.0, 1.0 - state.surfaceDensityKgM3 / 210.0);
+            math.max(0.0, 1.0 - state.surfaceDensityKgM3 / 225.0);
         final surfRate =
             (surfDestructive * wetBoost * facetBrake * cfg.compactionRateMultiplier)
                 .clamp(0.0, 0.05);
@@ -883,11 +885,9 @@ abstract final class SnowAlgorithm {
   static SnowProfile _toProfile(_SlopeState state, SnowAlgorithmConfig cfg) {
     if (state.depthCm < cfg.bareSnowThresholdCm) return SnowProfile.bare;
 
-    final activeSweMm =
-        math.min(state.sweMm, math.min(55.0, 0.20 * state.surfaceDensityKgM3));
-    final maxSurfaceLiq = math.max(1.5, 0.08 * activeSweMm);
-    final effectiveWetThresholdMm =
-        math.min(cfg.wetLiquidThresholdMm, maxSurfaceLiq * 0.85);
+    final effectiveWetThresholdMm = state.meltFreezeCycles >= 2.0
+        ? math.max(cfg.wetLiquidThresholdMm, 2.2)
+        : cfg.wetLiquidThresholdMm;
 
     final SnowQuality quality;
     if (state.surfaceLiquidMm > effectiveWetThresholdMm &&

@@ -37,7 +37,7 @@ final class SnowAlgorithmConfig {
     // 4. Classification & Recalage
     this.enableAnchorCalibration = true,
     this.bareSnowThresholdCm = 5.0,
-    this.wetLiquidThresholdMm = 3.0,
+    this.wetLiquidThresholdMm = 1.2,
     this.crustThresholdMm = 0.6,
     this.windPackedThreshold = 0.55,
     this.recentPowderThresholdCm = 8.0,

@@ -139,11 +139,9 @@ final class SnowAnalysisReport {
   /// Étapes de l'arbre de décision V4 évaluées dans l'ordre exact de `_toProfile`.
   List<SnowDecisionStep> get decisionSteps {
     final p = finalProfile;
-    final activeSweMm =
-        math.min(p.sweMm, math.min(55.0, 0.20 * surfaceDensityKgM3));
-    final maxSurfaceLiq = math.max(1.5, 0.08 * activeSweMm);
-    final effectiveWetThreshold =
-        math.min(config.wetLiquidThresholdMm, maxSurfaceLiq * 0.85);
+    final effectiveWetThreshold = meltFreezeCycles >= 2
+        ? math.max(config.wetLiquidThresholdMm, 2.2)
+        : config.wetLiquidThresholdMm;
     final depthBare = p.depthCm < config.bareSnowThresholdCm;
     final isWet = !depthBare &&
         p.liquidWaterMm > effectiveWetThreshold &&

@@ -104,9 +104,9 @@ void main() {
       'Alb MAE=${globalAlb.mae.toStringAsFixed(3)} (n=${globalAlb.count})\n',
     );
 
-    // Garde-fous de non-régression scientifique (physique pure sans ancres, baseline V4)
+    // Garde-fous de non-régression scientifique (physique pure sans ancres, V4 calibré)
     expect(globalDepth.rSquared, greaterThan(0.80));
-    expect(globalDepth.rmse, lessThan(95.0));
+    expect(globalDepth.rmse, lessThan(45.0));
     expect(globalTsurf.mae, lessThan(2.5));
     expect(globalAlb.mae, lessThan(0.15));
   });
@@ -178,7 +178,7 @@ void main() {
     }
 
     expect(totalPits, greaterThanOrEqualTo(100));
-    expect(compatPct, greaterThanOrEqualTo(45.0));
+    expect(compatPct, greaterThanOrEqualTo(52.0));
   });
 
   test('Cohérence physique pentes/expositions et recalage PAVA sur hivers réels', () {
