@@ -85,6 +85,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
   SkiResortIndex _skiResortIndex =
       SkiResortService.cachedIndex ?? SkiResortIndex.empty;
   bool _skiResortsLoading = false;
+  DateTime? _lastBubblePointerDown;
   Timer? _skiPreloadTimer;
   SkiHitResult? _highlightedSkiHit;
   Offset? _skiPointerDownPos;
@@ -929,10 +930,19 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
                       : (_, latLng) {
-                          if (_inspectedSavedPoint != null) {
-                            setState(() => _inspectedSavedPoint = null);
+                          final lastBubbleTap = _lastBubblePointerDown;
+                          if (lastBubbleTap != null &&
+                              DateTime.now().difference(lastBubbleTap) <
+                                  const Duration(milliseconds: 300)) {
+                            return;
                           }
-                          snowState.clearInspectedPoint();
+                          if (bubbleAnchor != null) {
+                            if (_inspectedSavedPoint != null) {
+                              setState(() => _inspectedSavedPoint = null);
+                            }
+                            snowState.clearInspectedPoint();
+                            return;
+                          }
                           if (!_trackSheetOpen && visibleTracks.isNotEmpty) {
                             final hitTrack = hitTestVisibleTrack(
                               tracks: visibleTracks,
@@ -1249,7 +1259,11 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           width: SnowPointBubble.markerWidth,
                           height: SnowPointBubble.markerHeight,
                           rotate: true,
-                          child: SnowPointBubble(
+                          child: Listener(
+                            behavior: HitTestBehavior.translucent,
+                            onPointerDown: (_) =>
+                                _lastBubblePointerDown = DateTime.now(),
+                            child: SnowPointBubble(
                             key: const ValueKey<String>('snow_point_bubble'),
                             estimate: inspectedSnow,
                             loadingLocation: pendingSnowLoc,
@@ -1299,6 +1313,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               }
                               snowState.clearInspectedPoint();
                             },
+                          ),
                           ),
                         ),
                       ],
