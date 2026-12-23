@@ -75,17 +75,42 @@ final class TracksSelectionBar extends StatelessWidget {
                   ),
                 ),
               ],
-              if (showFolderAction) ...<Widget>[
-                const SizedBox(width: 10),
-                Tooltip(
-                  message: 'Dossier',
-                  child: MapControlButton(
-                    icon: Icons.create_new_folder_rounded,
-                    isActive: false,
-                    onTap: onAddToFolder,
-                  ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.center,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.72, end: 1.0)
+                            .animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: showFolderAction
+                      ? Padding(
+                          key: const ValueKey<String>('folder_action'),
+                          padding: const EdgeInsets.only(left: 10),
+                          child: Tooltip(
+                            message: 'Dossier',
+                            child: MapControlButton(
+                              icon: Icons.create_new_folder_rounded,
+                              isActive: false,
+                              onTap: onAddToFolder,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey<String>('folder_hidden'),
+                        ),
                 ),
-              ],
+              ),
               const SizedBox(width: 10),
               _DangerActionButton(
                 size: _btnSize,
