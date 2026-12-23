@@ -150,15 +150,19 @@ final class _OfflineOutingDetailPageState
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
-                  Text(
-                    '${(outing.progress * 100).round()} %',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const <FontFeature>[
-                        FontFeature.tabularFigures(),
-                      ],
-                      color: primaryText,
+                  SizedBox(
+                    width: 56,
+                    child: Text(
+                      '${(outing.progress * 100).round()} %',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                        color: primaryText,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
