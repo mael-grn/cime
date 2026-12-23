@@ -70,7 +70,7 @@ final class _CimeCloseButtonState extends State<CimeCloseButton> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final usePrimary = widget.isPrimary ?? (widget.icon == Icons.close_rounded);
+    final usePrimary = widget.isPrimary ?? false;
     final iconColor = usePrimary
         ? AppColors.pureWhite
         : (isDark ? AppColors.snowWhite : AppColors.inkBlack);
