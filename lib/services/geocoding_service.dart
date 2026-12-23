@@ -13,6 +13,76 @@ final class GeocodingService {
       'https://data.geopf.fr/geocodage/completion';
   static const String _reverseUrl = 'https://data.geopf.fr/geocodage/reverse';
 
+  static const int _maxRemoteResults = 6;
+  static const int _poiFetchLimit = 15;
+
+  /// Mots-clés IGN (`kind` / `poiType` / nom) correspondant à des éléments de montagne
+  /// prioritaires (sommets, cols, stations, refuges, glaciers, lacs, massifs…).
+  static const List<String> _mountainKindKeywords = <String>[
+    'sommet',
+    'col',
+    'refuge',
+    'cabane',
+    'abri',
+    'gîte',
+    'gite',
+    'bivouac',
+    'glacier',
+    'névé',
+    'neve',
+    'station',
+    'ski',
+    'remontée',
+    'remontee',
+    'téléphérique',
+    'telepherique',
+    'télésiège',
+    'telesiege',
+    'télécabine',
+    'telecabine',
+    'massif',
+    'montagne',
+    'pic',
+    'aiguille',
+    'dôme',
+    'dome',
+    'pointe',
+    'crête',
+    'crete',
+    'arête',
+    'arete',
+    'brèche',
+    'breche',
+    'cirque',
+    'combe',
+    'vallée',
+    'vallee',
+    'vallon',
+    'lac',
+    'cascade',
+    'gorge',
+    'plateau',
+    'alpage',
+    'chalet',
+    'orographie',
+    'relief',
+    'belvédère',
+    'belvedere',
+    'table d\'orientation',
+  ];
+
+  static const List<String> _secondaryKindKeywords = <String>[
+    'commune',
+    'village',
+    'hameau',
+    'lieu-dit',
+    'parc',
+    'réserve',
+    'reserve',
+    'forêt',
+    'foret',
+  ];
+
   final http.Client _client;
 
   Future<List<SearchPlace>> search(
@@ -41,37 +111,93 @@ final class GeocodingService {
     if (offlineOnly) return results;
 
     try {
-      final uri = Uri.parse(_completionUrl).replace(
-        queryParameters: <String, String>{
-          'text': trimmed,
-          'type': 'PositionOfInterest,StreetAddress',
-          'maximumResponses': '5',
-        },
+      final poiPlaces = await _fetchCompletion(
+        text: trimmed,
+        type: 'PositionOfInterest',
+        maxResponses: _poiFetchLimit,
       );
-      final response = await _client
-          .get(
-            uri,
-            headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
-          )
-          .timeout(const Duration(seconds: 4));
 
-      if (response.statusCode != 200) return results;
+      final ranked = _rankMountainFirst(poiPlaces);
+      final remote = ranked.take(_maxRemoteResults).toList();
 
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<Object?, Object?>) return results;
-      final rawList = decoded['results'];
-      if (rawList is! List<Object?>) return results;
-
-      for (final item in rawList) {
-        final place = SearchPlace.tryFromIgnJson(item);
-        if (place != null) {
-          results.add(place);
+      // Repli adresses uniquement si très peu de POI correspondent
+      // (ex. saisie explicite d'une rue ou d'une adresse).
+      if (remote.length < 3) {
+        final addresses = await _fetchCompletion(
+          text: trimmed,
+          type: 'StreetAddress',
+          maxResponses: _maxRemoteResults - remote.length,
+        );
+        for (final addr in addresses) {
+          if (remote.length >= _maxRemoteResults) break;
+          remote.add(addr);
         }
       }
+
+      results.addAll(remote);
     } catch (_) {
       // Hors-ligne ou timeout : renvoie proprement les résultats locaux uniquement.
     }
     return results;
+  }
+
+  Future<List<SearchPlace>> _fetchCompletion({
+    required String text,
+    required String type,
+    required int maxResponses,
+  }) async {
+    final uri = Uri.parse(_completionUrl).replace(
+      queryParameters: <String, String>{
+        'text': text,
+        'type': type,
+        'maximumResponses': '$maxResponses',
+      },
+    );
+    final response = await _client
+        .get(
+          uri,
+          headers: const <String, String>{'User-Agent': IgnConfig.userAgent},
+        )
+        .timeout(const Duration(seconds: 4));
+
+    if (response.statusCode != 200) return const <SearchPlace>[];
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<Object?, Object?>) return const <SearchPlace>[];
+    final rawList = decoded['results'];
+    if (rawList is! List<Object?>) return const <SearchPlace>[];
+
+    return <SearchPlace>[
+      for (final item in rawList) ?SearchPlace.tryFromIgnJson(item),
+    ];
+  }
+
+  List<SearchPlace> _rankMountainFirst(List<SearchPlace> places) {
+    final indexed = places.indexed.toList(growable: false);
+    indexed.sort((a, b) {
+      final scoreDiff = _mountainPriority(b.$2).compareTo(
+        _mountainPriority(a.$2),
+      );
+      if (scoreDiff != 0) return scoreDiff;
+      return a.$1.compareTo(b.$1);
+    });
+    return <SearchPlace>[for (final entry in indexed) entry.$2];
+  }
+
+  int _mountainPriority(SearchPlace place) {
+    final kind = (place.kind ?? '').toLowerCase();
+    final name = place.name.toLowerCase();
+
+    for (final kw in _mountainKindKeywords) {
+      if (kind.contains(kw)) return 3;
+    }
+    for (final kw in _mountainKindKeywords) {
+      if (name.startsWith('$kw ') || name.contains(' $kw ')) return 3;
+    }
+    for (final kw in _secondaryKindKeywords) {
+      if (kind.contains(kw)) return 2;
+    }
+    return 1;
   }
 
   /// Retourne le nom de la commune / ville la plus proche des coordonnées données

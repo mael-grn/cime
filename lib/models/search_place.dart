@@ -5,6 +5,7 @@ final class SearchPlace {
     required this.subtitle,
     required this.lat,
     required this.lng,
+    this.kind,
     this.isLocalTrack = false,
   });
 
@@ -12,6 +13,7 @@ final class SearchPlace {
   final String subtitle;
   final double lat;
   final double lng;
+  final String? kind;
   final bool isLocalTrack;
 
   static SearchPlace? tryFromIgnJson(Object? raw) {
@@ -22,7 +24,17 @@ final class SearchPlace {
 
     final fulltext = raw['fulltext'] as String?;
     final city = raw['city'] as String?;
-    final kind = raw['kind'] as String?;
+    final rawKind = raw['kind'] as String?;
+    final poiType = raw['poiType'];
+    final firstPoiType = poiType is List<Object?> &&
+            poiType.isNotEmpty &&
+            poiType.first is String
+        ? poiType.first as String
+        : null;
+    final kind = (rawKind != null && rawKind.trim().isNotEmpty)
+        ? rawKind.trim()
+        : firstPoiType?.trim();
+
     final names = raw['names'];
     final firstName =
         names is List<Object?> && names.isNotEmpty && names.first is String
@@ -45,6 +57,7 @@ final class SearchPlace {
       subtitle: subtitle,
       lat: y.toDouble(),
       lng: x.toDouble(),
+      kind: kind,
     );
   }
 }
