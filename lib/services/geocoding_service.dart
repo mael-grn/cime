@@ -107,20 +107,7 @@ final class GeocodingService {
     final trimmed = query.trim();
     if (trimmed.length < 2) return const <SearchPlace>[];
 
-    final lower = trimmed.toLowerCase();
-    final results = <SearchPlace>[
-      for (final track in localTracks)
-        if (track.points.isNotEmpty &&
-            (track.name.toLowerCase().contains(lower) ||
-                track.massif.toLowerCase().contains(lower)))
-          SearchPlace(
-            name: track.name,
-            subtitle: track.massif,
-            lat: track.points.first.lat,
-            lng: track.points.first.lng,
-            isLocalTrack: true,
-          ),
-    ];
+    final results = <SearchPlace>[];
 
     final matchingResorts = _searchSkiResorts(trimmed);
     results.addAll(matchingResorts);

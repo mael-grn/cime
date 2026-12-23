@@ -913,9 +913,7 @@ final class _ResultRow extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 Icon(
-                  place.isLocalTrack
-                      ? Icons.route_rounded
-                      : Icons.place_rounded,
+                  Icons.place_rounded,
                   size: 19,
                   color: fgColor,
                 ),
