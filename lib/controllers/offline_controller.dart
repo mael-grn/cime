@@ -97,14 +97,50 @@ final class OfflineController extends ChangeNotifier {
   Future<void> _pruneExpiredOutings() async {
     final expired = _outings.where((o) => o.isExpired).toList(growable: false);
     if (expired.isEmpty) return;
+    _outings = _outings.where((o) => !o.isExpired).toList(growable: false);
     for (final o in expired) {
-      final regId = o.regionId;
-      if (regId != null) {
-        await _cacheService.deleteRegion(regId);
+      await _purgeOutingStorage(o);
+    }
+    await _persistOutings();
+  }
+
+  static String? _sectorKeyForOuting(OfflineOuting outing) {
+    if (outing.sectors.isEmpty) return null;
+    var minLat = 90.0;
+    var maxLat = -90.0;
+    var minLng = 180.0;
+    var maxLng = -180.0;
+    for (final s in outing.sectors) {
+      final b = s.bounds;
+      minLat = math.min(minLat, b.minLat);
+      maxLat = math.max(maxLat, b.maxLat);
+      minLng = math.min(minLng, b.minLng);
+      maxLng = math.max(maxLng, b.maxLng);
+    }
+    return OpenMeteoConfig.sectorFor(
+      (minLat + maxLat) * 0.5,
+      (minLng + maxLng) * 0.5,
+    ).key;
+  }
+
+  Future<void> _purgeOutingStorage(
+    OfflineOuting outing, {
+    String? overrideRegionId,
+  }) async {
+    final regId = overrideRegionId ?? outing.regionId;
+    if (regId != null) {
+      await _cacheService.deleteRegion(regId);
+    }
+
+    final secKey = _sectorKeyForOuting(outing);
+    if (secKey != null) {
+      final stillUsed = _outings.any(
+        (other) => other.id != outing.id && _sectorKeyForOuting(other) == secKey,
+      );
+      if (!stillUsed) {
+        await SnowTable4DStore().delete(secKey);
       }
     }
-    _outings = _outings.where((o) => !o.isExpired).toList(growable: false);
-    await _persistOutings();
   }
 
   Future<void> _persistOutings() async {
@@ -185,12 +221,15 @@ final class OfflineController extends ChangeNotifier {
 
   Future<void> cancelOutingDownload(String outingId) async {
     _cancelledOutingIds.add(outingId);
+    final outing = outingById(outingId);
     final regId =
-        _activeOutingRegionIds.remove(outingId) ?? outingById(outingId)?.regionId;
+        _activeOutingRegionIds.remove(outingId) ?? outing?.regionId;
     _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
     notifyListeners();
     await DownloadNotificationService.cancel();
-    if (regId != null) {
+    if (outing != null) {
+      await _purgeOutingStorage(outing, overrideRegionId: regId);
+    } else if (regId != null) {
       await _cacheService.deleteRegion(regId);
     }
     await refresh();
@@ -380,12 +419,9 @@ final class OfflineController extends ChangeNotifier {
   Future<void> deleteOuting(String outingId) async {
     final outing = outingById(outingId);
     if (outing == null || outing.isDownloading) return;
-    final regId = outing.regionId;
     _outings = _outings.where((o) => o.id != outingId).toList(growable: false);
     await _persistOutings();
-    if (regId != null) {
-      await _cacheService.deleteRegion(regId);
-    }
+    await _purgeOutingStorage(outing);
     await refresh();
   }
 

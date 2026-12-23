@@ -507,6 +507,15 @@ final class SnowController extends ChangeNotifier {
     _pointEstimateCache[key] = (estimate: estimate, cachedAt: DateTime.now());
   }
 
+  /// Vide les caches mémoire des points/rapports (ex. après suppression d'une sortie hors-ligne).
+  void clearPointCaches() {
+    _pointReportCache.clear();
+    _pointEstimateCache.clear();
+    _inspectedPoint = null;
+    _inspectedReport = null;
+    notifyListeners();
+  }
+
   Future<SnowTable4D?> _loadValidOfflineTable4D(String sectorKey) async {
     try {
       final table = await _table4DStore.load(sectorKey);

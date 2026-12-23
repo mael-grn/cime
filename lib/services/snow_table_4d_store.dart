@@ -57,4 +57,15 @@ final class SnowTable4DStore {
       return null;
     }
   }
+
+  Future<void> delete(String sectorKey) async {
+    try {
+      final db = await _db.database;
+      await db.delete(
+        'snow_tables_4d',
+        where: 'sector_key = ?',
+        whereArgs: <Object>[sectorKey],
+      );
+    } catch (_) {}
+  }
 }

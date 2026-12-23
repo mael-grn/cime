@@ -6,6 +6,7 @@ import 'package:cime/core/config/ski_resorts_catalog.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/cancel_download_dialog.dart';
+import 'package:cime/dialogs/confirm_delete_outing_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/offline_outing.dart';
@@ -238,8 +239,12 @@ final class OfflineOutingDetailPage extends StatelessWidget {
                 onPressed: outing.isDownloading
                     ? null
                     : () async {
+                        final ok =
+                            await ConfirmDeleteOutingDialog.show(context);
+                        if (!ok || !context.mounted) return;
                         CimeHaptics.medium();
                         await scope.offlineController.deleteOuting(outing.id);
+                        scope.snowController.clearPointCaches();
                         if (context.mounted) {
                           Navigator.of(context).pop();
                         }
