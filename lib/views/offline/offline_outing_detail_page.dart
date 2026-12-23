@@ -15,7 +15,6 @@ import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/offline/offline_zone_grid_picker.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_loader.dart';
 import 'package:cime/widgets/cime_pill_button.dart';
 import 'package:cime/widgets/cime_sub_page.dart';
 import 'package:cime/widgets/expressive_wavy_progress_bar.dart';
@@ -54,7 +53,7 @@ final class OfflineOutingDetailPage extends StatefulWidget {
 
 final class _OfflineOutingDetailPageState
     extends State<OfflineOutingDetailPage> {
-  bool _isDeleting = false;
+  OfflineOuting? _lastOuting;
 
   static LatLng _centerOfTrack(Track track) {
     if (track.points.isEmpty) {
@@ -98,18 +97,10 @@ final class _OfflineOutingDetailPageState
     return ListenableBuilder(
       listenable: scope.offlineController,
       builder: (context, _) {
-        final OfflineOuting? outing =
-            scope.offlineController.outingById(widget.outingId);
+        final liveOuting = scope.offlineController.outingById(widget.outingId);
+        if (liveOuting != null) _lastOuting = liveOuting;
+        final OfflineOuting? outing = liveOuting ?? _lastOuting;
         if (outing == null) {
-          if (_isDeleting) {
-            return const CimeSubPage(
-              title: 'Suppression…',
-              children: <Widget>[
-                SizedBox(height: 40),
-                Center(child: CimeLoader(size: 28)),
-              ],
-            );
-          }
           return CimeSubPage(
             title: 'Sortie hors ligne',
             children: <Widget>[
@@ -274,47 +265,30 @@ final class _OfflineOutingDetailPageState
                 ],
               ),
               const SizedBox(height: 20),
-              Opacity(
-                opacity: _isDeleting ? 0.55 : 1.0,
-                child: CimePillButton(
-                  variant: CimeButtonVariant.danger,
-                  height: 48,
-                  onPressed: _isDeleting
-                      ? null
-                      : () async {
-                          final ok =
-                              await ConfirmDeleteOutingDialog.show(context);
-                          if (!ok || !context.mounted) return;
-                          CimeHaptics.medium();
-                          setState(() => _isDeleting = true);
-                          await scope.offlineController.deleteOuting(outing.id);
-                          scope.snowController.clearPointCaches();
-                          scope.mapController.bumpTileRefresh();
-                          scope.navigationController.exitOfflineRegion();
-                          if (mounted) {
-                            Navigator.of(this.context).pop();
-                          }
-                        },
-                  child: _isDeleting
-                      ? const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            CimeLoader(
-                              size: 18,
-                              color: AppColors.pureWhite,
-                            ),
-                            SizedBox(width: 10),
-                            Text('Suppression…'),
-                          ],
-                        )
-                      : const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(Icons.delete_outline_rounded, size: 20),
-                            SizedBox(width: 8),
-                            Text('Supprimer la sortie'),
-                          ],
-                        ),
+              CimePillButton(
+                variant: CimeButtonVariant.danger,
+                height: 48,
+                onPressed: () async {
+                  final deleted = await ConfirmDeleteOutingDialog.show(
+                    context,
+                    onConfirm: () async {
+                      await scope.offlineController.deleteOuting(outing.id);
+                      scope.snowController.clearPointCaches();
+                      scope.mapController.bumpTileRefresh();
+                      scope.navigationController.exitOfflineRegion();
+                    },
+                  );
+                  if (deleted && mounted) {
+                    Navigator.of(this.context).pop();
+                  }
+                },
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(Icons.delete_outline_rounded, size: 20),
+                    SizedBox(width: 8),
+                    Text('Supprimer la sortie'),
+                  ],
                 ),
               ),
             ],
