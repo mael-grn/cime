@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/grid_sector.dart';
+import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Encadré carte avec quadrillage simple (sans changement d'échelle ni boutons +/-),
@@ -16,6 +17,8 @@ final class OfflineZoneGridPicker extends StatefulWidget {
     required this.selectedSectors,
     required this.onToggleSector,
     this.enabled = true,
+    this.track,
+    this.skiResortsTileProvider,
   });
 
   final TileProvider tileProvider;
@@ -23,6 +26,8 @@ final class OfflineZoneGridPicker extends StatefulWidget {
   final Set<GridSector> selectedSectors;
   final ValueChanged<GridSector> onToggleSector;
   final bool enabled;
+  final Track? track;
+  final TileProvider? skiResortsTileProvider;
 
   @override
   State<OfflineZoneGridPicker> createState() => _OfflineZoneGridPickerState();
@@ -138,6 +143,47 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
               tileProvider: widget.tileProvider,
               maxNativeZoom: 17,
             ),
+            if (widget.skiResortsTileProvider case final skiProvider?)
+              TileLayer(
+                tileProvider: skiProvider,
+                maxNativeZoom: 16,
+              ),
+            if (widget.track case final track? when track.points.isNotEmpty)
+              if (track.isPoint)
+                MarkerLayer(
+                  markers: <Marker>[
+                    Marker(
+                      point: LatLng(
+                        track.points.first.lat,
+                        track.points.first.lng,
+                      ),
+                      width: 22,
+                      height: 22,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.deepMidnightBlue,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.pureWhite,
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                PolylineLayer(
+                  polylines: <Polyline>[
+                    Polyline(
+                      points: track.points
+                          .map((p) => LatLng(p.lat, p.lng))
+                          .toList(growable: false),
+                      strokeWidth: 3.5,
+                      color: AppColors.electricCobalt,
+                    ),
+                  ],
+                ),
             Builder(
               builder: (context) {
                 final camera = MapCamera.of(context);

@@ -60,14 +60,15 @@ final class OfflinePackPage extends StatefulWidget {
 
 final class _OfflinePackPageState extends State<OfflinePackPage> {
   final Set<GridSector> _selected = <GridSector>{};
-  final TextEditingController _nameCtrl = TextEditingController();
 
   late OfflineDownloadDay _selectedDay;
   late final bool _isTomorrowAvailable;
   late final LatLng _initialCenter;
+  late final bool _isSkiResort;
 
   bool _isDownloading = false;
   bool _cancelRequested = false;
+  String? _activeOutingId;
   double _progress = 0.0;
   String _status = '';
 
@@ -82,11 +83,11 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
 
     final track = widget.track;
     if (track != null && track.points.isNotEmpty) {
-      final label = track.massif.isNotEmpty ? track.massif : track.name;
-      _nameCtrl.text = label;
+      _isSkiResort = _isSkiResortTrack(track);
       _initialCenter = _centerOfTrack(track);
       _selected.addAll(_preselectSectorsForTrack(track));
     } else {
+      _isSkiResort = false;
       _initialCenter = const LatLng(IgnConfig.defaultLat, IgnConfig.defaultLng);
     }
   }
@@ -165,12 +166,6 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     return sectors;
   }
 
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
   void _toggleSector(GridSector sector) {
     if (_isDownloading) return;
     setState(() {
@@ -204,6 +199,11 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     final ok = await CancelDownloadDialog.show(context);
     if (!ok || !mounted) return;
     _cancelRequested = true;
+    final outingId = _activeOutingId;
+    if (outingId != null) {
+      AppScope.of(context).offlineController.cancelOutingDownload(outingId);
+      _activeOutingId = null;
+    }
     await DownloadNotificationService.cancel();
     setState(() {
       _isDownloading = false;
@@ -221,10 +221,24 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     final bounds = _boundsOfSelection();
     final centerLat = (bounds.minLat + bounds.maxLat) * 0.5;
     final centerLng = (bounds.minLng + bounds.maxLng) * 0.5;
-    final rawName = _nameCtrl.text.trim();
-    final regionName = rawName.isNotEmpty
-        ? rawName
-        : 'Zone ${DateTime.now().day}/${DateTime.now().month}';
+    final track = widget.track;
+    final now = DateTime.now();
+    final outingDate = includeTomorrow
+        ? DateTime(now.year, now.month, now.day + 1)
+        : DateTime(now.year, now.month, now.day);
+    final regionName = track != null
+        ? (track.massif.isNotEmpty ? track.massif : track.name)
+        : 'Sortie ${outingDate.day}/${outingDate.month}';
+
+    final outing = track != null
+        ? scope.offlineController.registerOutingDownload(
+            trackId: track.id,
+            trackName: regionName,
+            outingDate: outingDate,
+            sectors: _selected.toList(growable: false),
+          )
+        : null;
+    _activeOutingId = outing?.id;
 
     setState(() {
       _isDownloading = true;
@@ -251,7 +265,7 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     var lastNotifPct = -1;
 
     try {
-      await scope.offlineController.downloadRegion(
+      final region = await scope.offlineController.downloadRegion(
         name: regionName,
         minLat: bounds.minLat,
         maxLat: bounds.maxLat,
@@ -264,13 +278,23 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
         isCancelled: () => _cancelRequested,
         onRequestStats: (netReqs, _) => tileNet += netReqs,
         onByteProgress: (completed, total, _) {
-          if (_cancelRequested || !mounted) return;
+          if (_cancelRequested) return;
           final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
           final next = math.max(_progress, ratio * 0.82);
-          setState(() {
-            _progress = next;
-            _status = 'Cartes & calques ($completed/$total)';
-          });
+          final statusText = 'Cartes & calques ($completed/$total)';
+          if (outing != null) {
+            scope.offlineController.updateOutingProgress(
+              outing.id,
+              progress: next,
+              statusText: statusText,
+            );
+          }
+          if (mounted) {
+            setState(() {
+              _progress = next;
+              _status = statusText;
+            });
+          }
           final pct = (next * 100).round();
           if (pct >= lastNotifPct + 5) {
             lastNotifPct = pct;
@@ -290,6 +314,13 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       final sec = OpenMeteoConfig.sectorFor(centerLat, centerLng);
 
       if (MeteoFranceConfig.hasDpbraKey) {
+        if (outing != null) {
+          scope.offlineController.updateOutingProgress(
+            outing.id,
+            progress: 0.85,
+            statusText: 'Bulletin BERA…',
+          );
+        }
         if (mounted) {
           setState(() {
             _progress = math.max(_progress, 0.85);
@@ -305,10 +336,17 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       }
       if (_cancelRequested) return;
 
+      if (outing != null) {
+        scope.offlineController.updateOutingProgress(
+          outing.id,
+          progress: 0.90,
+          statusText: 'Prévisions météo & neige…',
+        );
+      }
       if (mounted) {
         setState(() {
           _progress = math.max(_progress, 0.89);
-          _status = 'Prévisions météo & table 4D…';
+          _status = 'Prévisions météo & neige…';
         });
       }
       await DownloadNotificationService.showProgress(
@@ -338,6 +376,12 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       await store4D.save(table4D);
 
       if (_cancelRequested) return;
+      if (outing != null) {
+        await scope.offlineController.completeOutingDownload(
+          outing.id,
+          regionId: region.id,
+        );
+      }
       await scope.offlineController.refresh();
       await DownloadNotificationService.showComplete(
         title: '$regionName prêt',
@@ -356,6 +400,9 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
       if (!mounted) return;
       Navigator.of(context).pop();
     } catch (_) {
+      if (outing != null) {
+        scope.offlineController.cancelOutingDownload(outing.id);
+      }
       await DownloadNotificationService.cancel();
       if (!mounted) return;
       setState(() {
@@ -373,18 +420,23 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     final mutedText = AppColors.secondaryText(isDark);
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final cardBg = isDark
-        ? AppColors.pureWhite.withAlpha(0x0E)
-        : AppColors.inkBlack.withAlpha(0x05);
-
     final tileProvider = CachedIgnTileProvider(
       layer: LayerType.planIgn,
       cacheService: scope.tileCacheService,
       httpClient: scope.httpTileClient,
     );
+    final skiTileProvider = _isSkiResort
+        ? CachedIgnTileProvider(
+            layer: LayerType.skiResorts,
+            cacheService: scope.tileCacheService,
+            httpClient: scope.httpTileClient,
+          )
+        : null;
 
     final estimatedMb = (_selected.length * 14).round();
-    final estimatedReqs = _selected.isEmpty ? 0 : _selected.length * 240 + 7;
+    final downloadLabel = _selected.isEmpty
+        ? 'Télécharger'
+        : 'Télécharger (~$estimatedMb Mo)';
 
     return PopScope(
       canPop: !_isDownloading,
@@ -401,219 +453,140 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // 1. Formulaire : choix de la date (Aujourd'hui / Demain)
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      'Date de la sortie',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: primaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: CimePillButton(
-                            variant: _selectedDay == OfflineDownloadDay.today
-                                ? CimeButtonVariant.primary
-                                : CimeButtonVariant.secondary,
-                            height: 44,
-                            onPressed: _isDownloading
-                                ? null
-                                : () {
-                                    CimeHaptics.selection();
-                                    setState(
-                                      () => _selectedDay =
-                                          OfflineDownloadDay.today,
-                                    );
-                                  },
-                            child: const Text("Aujourd'hui"),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Opacity(
-                            opacity: _isTomorrowAvailable ? 1.0 : 0.45,
-                            child: CimePillButton(
-                              variant:
-                                  _selectedDay == OfflineDownloadDay.tomorrow
-                                      ? CimeButtonVariant.primary
-                                      : CimeButtonVariant.secondary,
-                              height: 44,
-                              onPressed:
-                                  (_isDownloading || !_isTomorrowAvailable)
-                                      ? null
-                                      : () {
-                                          CimeHaptics.selection();
-                                          setState(
-                                            () => _selectedDay =
-                                                OfflineDownloadDay.tomorrow,
-                                          );
-                                        },
-                              child: const Text('Demain'),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (!_isTomorrowAvailable) ...<Widget>[
-                      const SizedBox(height: 8),
-                      Text(
-                        "Le BERA de demain n'est pas encore sorti (publié généralement vers 16h).",
-                        style: TextStyle(fontSize: 12, color: mutedText),
-                      ),
-                    ],
-                  ],
+              // 1. Date de la sortie (sans arrière-plan)
+              Text(
+                'Date de la sortie',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: primaryText,
                 ),
               ),
-              const SizedBox(height: 14),
-              // 2. Encadré arrondi avec carte IGN et tuiles pré-sélectionnées
+              const SizedBox(height: 10),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: CimePillButton(
+                      variant: _selectedDay == OfflineDownloadDay.today
+                          ? CimeButtonVariant.primary
+                          : CimeButtonVariant.secondary,
+                      height: 44,
+                      onPressed: _isDownloading
+                          ? null
+                          : () {
+                              CimeHaptics.selection();
+                              setState(
+                                () => _selectedDay = OfflineDownloadDay.today,
+                              );
+                            },
+                      child: const Text("Aujourd'hui"),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Opacity(
+                      opacity: _isTomorrowAvailable ? 1.0 : 0.45,
+                      child: CimePillButton(
+                        variant: _selectedDay == OfflineDownloadDay.tomorrow
+                            ? CimeButtonVariant.primary
+                            : CimeButtonVariant.secondary,
+                        height: 44,
+                        onPressed: (_isDownloading || !_isTomorrowAvailable)
+                            ? null
+                            : () {
+                                CimeHaptics.selection();
+                                setState(
+                                  () => _selectedDay =
+                                      OfflineDownloadDay.tomorrow,
+                                );
+                              },
+                        child: const Text('Demain'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!_isTomorrowAvailable) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(
+                  "Le BERA de demain n'est pas encore sorti (publié généralement vers 16h).",
+                  style: TextStyle(fontSize: 12, color: mutedText),
+                ),
+              ],
+              const SizedBox(height: 18),
+              // 2. Encadré arrondi avec carte IGN, élément et tuiles pré-sélectionnées
               SizedBox(
-                height: 320,
+                height: 360,
                 child: OfflineZoneGridPicker(
                   tileProvider: tileProvider,
+                  skiResortsTileProvider: skiTileProvider,
+                  track: widget.track,
                   initialCenter: _initialCenter,
                   selectedSectors: _selected,
                   onToggleSector: _toggleSector,
                   enabled: !_isDownloading,
                 ),
               ),
-              const SizedBox(height: 14),
-              // 3. Panneau d'informations et d'action en dessous de la carte
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      _selected.isEmpty
-                          ? 'Touche les carrés à télécharger'
-                          : '${_selected.length} zone(s) sélectionnée(s)',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: primaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _selected.isEmpty
-                          ? 'IGN, satellite, calques, BERA et prévisions neige.'
-                          : '~$estimatedMb Mo · ~$estimatedReqs req. max',
-                      style: TextStyle(fontSize: 12.5, color: mutedText),
-                    ),
-                    const SizedBox(height: 12),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      child: _isDownloading
-                          ? Column(
-                              key: const ValueKey<String>('downloading'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                ExpressiveWavyProgressBar(
-                                  progress: _progress,
-                                  activeColor: primaryText,
-                                  trackColor: isDark
-                                      ? AppColors.pureWhite.withAlpha(0x22)
-                                      : AppColors.inkBlack.withAlpha(0x14),
-                                  height: 14,
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text(
-                                        _status,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: primaryText,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      '${(_progress * 100).round()} %',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: primaryText,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                CimePillButton(
-                                  variant: CimeButtonVariant.secondary,
-                                  height: 44,
-                                  onPressed: _confirmCancel,
-                                  child: const Text('Annuler'),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              key: const ValueKey<String>('idle'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: <Widget>[
-                                TextField(
-                                  controller: _nameCtrl,
-                                  textInputAction: TextInputAction.done,
+              const SizedBox(height: 18),
+              // 3. Action ou progression (sans arrière-plan ni rappel de zones)
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                child: _isDownloading
+                    ? Column(
+                        key: const ValueKey<String>('downloading'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          ExpressiveWavyProgressBar(
+                            progress: _progress,
+                            activeColor: primaryText,
+                            trackColor: isDark
+                                ? AppColors.pureWhite.withAlpha(0x22)
+                                : AppColors.inkBlack.withAlpha(0x14),
+                            height: 14,
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  _status,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
                                     color: primaryText,
                                   ),
-                                  decoration: InputDecoration(
-                                    hintText: 'Nom de la zone (optionnel)',
-                                    hintStyle: TextStyle(
-                                      fontSize: 13.5,
-                                      color: mutedText,
-                                    ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? AppColors.pureWhite.withAlpha(0x10)
-                                        : AppColors.pureWhite,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 11,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: BorderSide.none,
-                                    ),
-                                  ),
                                 ),
-                                const SizedBox(height: 12),
-                                CimePillButton(
-                                  variant: CimeButtonVariant.primary,
-                                  height: 48,
-                                  onPressed: _selected.isNotEmpty
-                                      ? _startDownload
-                                      : null,
-                                  child: const Text('Télécharger'),
+                              ),
+                              Text(
+                                '${(_progress * 100).round()} %',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryText,
                                 ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          CimePillButton(
+                            variant: CimeButtonVariant.secondary,
+                            height: 44,
+                            onPressed: _confirmCancel,
+                            child: const Text('Annuler'),
+                          ),
+                        ],
+                      )
+                    : CimePillButton(
+                        key: const ValueKey<String>('idle'),
+                        variant: CimeButtonVariant.primary,
+                        height: 50,
+                        onPressed:
+                            _selected.isNotEmpty ? _startDownload : null,
+                        child: Text(downloadLabel),
+                      ),
               ),
             ],
           ),

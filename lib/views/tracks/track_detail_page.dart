@@ -10,6 +10,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
+import 'package:cime/views/offline/offline_outing_detail_page.dart';
 import 'package:cime/views/offline/offline_pack_page.dart';
 import 'package:cime/widgets/carnet_point_conditions_section.dart';
 import 'package:cime/widgets/cime_grouped_column.dart';
@@ -157,6 +158,7 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
       listenable: Listenable.merge(<Listenable>[
         widget.mapController,
         scope.trackController,
+        scope.offlineController,
       ]),
       builder: (context, _) {
         final current = scope.trackController.tracks
@@ -239,6 +241,71 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
                             current.points,
                           ),
                         ),
+              ),
+            ],
+            if (scope.offlineController
+                .outingsForTrack(current.id)
+                .isNotEmpty) ...<Widget>[
+              const SizedBox(height: 16),
+              CimeGroupedColumn(
+                itemPadding: EdgeInsets.zero,
+                children: <Widget>[
+                  for (final outing
+                      in scope.offlineController.outingsForTrack(current.id))
+                    CimeGroupedTapTile(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 15,
+                      ),
+                      onTap: () {
+                        CimeHaptics.selection();
+                        OfflineOutingDetailPage.push(
+                          context,
+                          outingId: outing.id,
+                          track: current,
+                        );
+                      },
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            Icons.offline_pin_rounded,
+                            size: 21,
+                            color: primaryText,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              'Sortie du ${GeoUtils.formatDateShort(outing.outingDate)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                                color: primaryText,
+                              ),
+                            ),
+                          ),
+                          if (outing.isDownloading) ...<Widget>[
+                            const SizedBox(width: 8),
+                            Text(
+                              '${(outing.progress * 100).round()} %',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: secondaryText,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: secondaryText,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
             ],
             if (!current.isPoint && _trackProfileElevs.length >= 2) ...<Widget>[
