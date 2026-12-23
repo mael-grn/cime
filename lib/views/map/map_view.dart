@@ -14,6 +14,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cancel_download_dialog.dart';
 import 'package:cime/dialogs/delete_track_dialog.dart';
+import 'package:cime/dialogs/offline_notice_dialog.dart';
 import 'package:cime/dialogs/out_of_france_dialog.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/ski_feature_info_sheet.dart';
@@ -86,6 +87,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       SkiResortService.cachedIndex ?? SkiResortIndex.empty;
   bool _skiResortsLoading = false;
   DateTime? _lastBubblePointerDown;
+  int _lastHandledOfflineErrorSeq = 0;
   Timer? _skiPreloadTimer;
   SkiHitResult? _highlightedSkiHit;
   Offset? _skiPointerDownPos;
@@ -757,6 +759,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
               )
               .toList(growable: false);
           final livePoints = scope.trackController.recordingPoints;
+          if (snowState.offlineErrorSeq != _lastHandledOfflineErrorSeq) {
+            _lastHandledOfflineErrorSeq = snowState.offlineErrorSeq;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) OfflineNoticeDialog.show(context);
+            });
+          }
           final currentPos = mapState.currentPosition;
           final snowTable = snowState.currentTable;
           final inspectedSnow = snowState.inspectedPoint;

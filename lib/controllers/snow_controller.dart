@@ -47,6 +47,7 @@ final class SnowController extends ChangeNotifier {
   SnowPointEstimate? _inspectedPoint;
   SnowAnalysisReport? _inspectedReport;
   bool _isInspectedDepthLoading = false;
+  int _offlineErrorSeq = 0;
   ({double lat, double lng})? _pendingInspectLocation;
   int _inspectRequestSeq = 0;
   String? _activeLoadSectorKey;
@@ -76,6 +77,7 @@ final class SnowController extends ChangeNotifier {
   SnowLookupTable? get currentTable => _currentTable;
   SnowPointEstimate? get inspectedPoint => _inspectedPoint;
   bool get isInspectedDepthLoading => _isInspectedDepthLoading;
+  int get offlineErrorSeq => _offlineErrorSeq;
   ({double lat, double lng})? get pendingInspectLocation =>
       _pendingInspectLocation;
   bool get isInspectingPoint => _pendingInspectLocation != null;
@@ -290,6 +292,7 @@ final class SnowController extends ChangeNotifier {
       debugPrint('SnowController.inspectPoint DEM error: $e\n$st');
       if (reqId == _inspectRequestSeq) {
         _pendingInspectLocation = null;
+        _offlineErrorSeq++;
         notifyListeners();
       }
       return;
