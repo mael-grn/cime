@@ -131,6 +131,7 @@ final class ElevationProfileChart extends StatefulWidget {
 
 final class _ElevationProfileChartState extends State<ElevationProfileChart> {
   static const double _padH = 0.0;
+  static const double _extraTopMargin = 28.0;
 
   double? _scrubFrac;
 
@@ -313,14 +314,16 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                             : AppColors.pureWhite),
                   ),
                   child: SizedBox(
-                    height: widget.height,
+                    height: widget.height + _extraTopMargin,
                     child: CustomPaint(
                       painter: _ElevationProfilePainter(
                         elevations: oriented,
                         minElev: minElev,
                         maxElev: maxElev,
                         lineColor: primaryText,
+                        indicatorColor: widget.accentColor,
                         padH: _padH,
+                        topMargin: _extraTopMargin,
                         scrubFrac: frac,
                       ),
                     ),
@@ -341,7 +344,9 @@ final class _ElevationProfilePainter extends CustomPainter {
     required this.minElev,
     required this.maxElev,
     required this.lineColor,
+    required this.indicatorColor,
     required this.padH,
+    required this.topMargin,
     required this.scrubFrac,
   });
 
@@ -349,7 +354,9 @@ final class _ElevationProfilePainter extends CustomPainter {
   final double minElev;
   final double maxElev;
   final Color lineColor;
+  final Color indicatorColor;
   final double padH;
+  final double topMargin;
   final double? scrubFrac;
 
   @override
@@ -357,7 +364,7 @@ final class _ElevationProfilePainter extends CustomPainter {
     if (elevations.length < 2 || size.isEmpty) return;
 
     final span = math.max(10.0, maxElev - minElev);
-    const padTop = 36.0;
+    final padTop = topMargin + 10.0;
     const padBottom = 14.0;
     final usableW = math.max(1.0, size.width - padH * 2.0);
     final usableH = math.max(1.0, size.height - padTop - padBottom);
@@ -410,31 +417,16 @@ final class _ElevationProfilePainter extends CustomPainter {
         ..isAntiAlias = true,
     );
 
-    // Barre verticale nette qui suit le doigt lors du survol
+    // Barre verticale nette (couleur d'accent de l'app) qui suit le doigt
     final frac = scrubFrac;
     if (frac != null) {
       final scrubX = padH + usableW * frac;
-      final pos = frac * (count - 1);
-      final idx = pos.floor().clamp(0, count - 2);
-      final t = (pos - idx).clamp(0.0, 1.0);
-      final elev = elevations[idx] + (elevations[idx + 1] - elevations[idx]) * t;
-      final norm = ((elev - minElev) / span).clamp(0.0, 1.0);
-      final scrubY = padTop + usableH * (1.0 - norm);
-
       canvas.drawLine(
         Offset(scrubX, 0.0),
-        Offset(scrubX, scrubY),
+        Offset(scrubX, size.height),
         Paint()
-          ..color = lineColor.withAlpha(0x66)
-          ..strokeWidth = 1.6
-          ..isAntiAlias = true,
-      );
-      canvas.drawCircle(
-        Offset(scrubX, scrubY),
-        4.5,
-        Paint()
-          ..color = lineColor
-          ..style = PaintingStyle.fill
+          ..color = indicatorColor
+          ..strokeWidth = 2.0
           ..isAntiAlias = true,
       );
     }
@@ -444,6 +436,8 @@ final class _ElevationProfilePainter extends CustomPainter {
   bool shouldRepaint(covariant _ElevationProfilePainter oldDelegate) =>
       oldDelegate.elevations != elevations ||
       oldDelegate.lineColor != lineColor ||
+      oldDelegate.indicatorColor != indicatorColor ||
       oldDelegate.padH != padH ||
+      oldDelegate.topMargin != topMargin ||
       oldDelegate.scrubFrac != scrubFrac;
 }
