@@ -152,6 +152,32 @@ final class ElevationProfileChart extends StatefulWidget {
     return math.atan(dElev / runM) * (180.0 / math.pi);
   }
 
+  /// Calcule la pente longitudinale maximale (°) sur une fenêtre glissante
+  /// d'au moins [minWindowMeters] (par défaut 40 m) afin d'ignorer les artefacts
+  /// MNT ponctuels sur de très courtes distances.
+  static double? computeMaxLongitudinalSlopeDeg({
+    required List<double> elevationsM,
+    required double totalDistanceMeters,
+    double minWindowMeters = 40.0,
+  }) {
+    final n = elevationsM.length;
+    if (n < 2 || totalDistanceMeters <= 10.0) return null;
+
+    final segDistM = totalDistanceMeters / (n - 1);
+    if (segDistM <= 0.1) return null;
+
+    final windowSegs =
+        (minWindowMeters / segDistM).ceil().clamp(1, n - 1);
+    var maxDeg = 0.0;
+    for (var i = 0; i + windowSegs < n; i++) {
+      final dElev = (elevationsM[i + windowSegs] - elevationsM[i]).abs();
+      final runM = segDistM * windowSegs;
+      final deg = math.atan(dElev / runM) * (180.0 / math.pi);
+      if (deg > maxDeg) maxDeg = deg;
+    }
+    return maxDeg;
+  }
+
   @override
   State<ElevationProfileChart> createState() => _ElevationProfileChartState();
 }

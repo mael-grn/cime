@@ -462,6 +462,17 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                   label: 'Pente moyenne',
                   value: '${avgSlopePct.round()} %',
                 ),
+              if (ElevationProfileChart.computeMaxLongitudinalSlopeDeg(
+                    elevationsM: _pisteProfileElevs,
+                    totalDistanceMeters: lengthM,
+                  )
+                  case final maxSlopeDeg?
+                  when maxSlopeDeg >= 1.0)
+                _InfoRow(
+                  icon: Icons.trending_up_rounded,
+                  label: 'Pente max',
+                  value: '${maxSlopeDeg.round()}°',
+                ),
               if (piste.points.isNotEmpty)
                 _InfoRow(
                   icon: Icons.my_location_rounded,
@@ -665,6 +676,17 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                   icon: Icons.show_chart_rounded,
                   label: 'Pente moyenne',
                   value: '${avgSlopePct.round()} %',
+                ),
+              if (ElevationProfileChart.computeMaxLongitudinalSlopeDeg(
+                    elevationsM: _pisteProfileElevs,
+                    totalDistanceMeters: lengthM,
+                  )
+                  case final maxSlopeDeg?
+                  when maxSlopeDeg >= 1.0)
+                _InfoRow(
+                  icon: Icons.trending_up_rounded,
+                  label: 'Pente max',
+                  value: '${maxSlopeDeg.round()}°',
                 ),
               if (lift.points.isNotEmpty)
                 _InfoRow(

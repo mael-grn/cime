@@ -128,5 +128,18 @@ void main() {
       // Grâce à la fenêtre centrée ±1 segment, le bruit alterné s'annule totalement.
       expect(deg, closeTo(5.71, 0.2));
     });
+
+    test('Pente max avec fenêtre min 40 m ignore un artefact ponctuel', () {
+      // Piste verte 5.7° avec un pic aberrant de +3 m sur 1 seul point (~25 m)
+      final elevs = List<double>.of(_linearProfile(1920, 1800, samples: 48));
+      elevs[20] += 3.0;
+      final maxDeg = ElevationProfileChart.computeMaxLongitudinalSlopeDeg(
+        elevationsM: elevs,
+        totalDistanceMeters: 1200,
+        minWindowMeters: 40.0,
+      );
+      expect(maxDeg, isNotNull);
+      expect(maxDeg, lessThan(10.0));
+    });
   });
 }
