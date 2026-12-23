@@ -287,6 +287,7 @@ final class OfflineController extends ChangeNotifier {
     ];
 
     var tileNet = 0;
+    var totalDownloadedBytes = 0;
     var lastNotifPct = -1;
     var currentProgress = 0.02;
 
@@ -304,8 +305,9 @@ final class OfflineController extends ChangeNotifier {
         includeDem: true,
         isCancelled: isCancelled,
         onRequestStats: (netReqs, _) => tileNet += netReqs,
-        onByteProgress: (completed, total, _) {
+        onByteProgress: (completed, total, downloadedBytes) {
           if (isCancelled()) return;
+          totalDownloadedBytes = downloadedBytes;
           final ratio = total <= 0 ? 1.0 : (completed / total).clamp(0.0, 1.0);
           currentProgress = math.max(currentProgress, ratio * 0.82);
           updateOutingProgress(
@@ -325,7 +327,12 @@ final class OfflineController extends ChangeNotifier {
         },
       );
 
-      if (isCancelled()) {
+      if (isCancelled() || (tileNet > 0 && totalDownloadedBytes == 0)) {
+        _activeOutingRegionIds.remove(outing.id);
+        _outings =
+            _outings.where((o) => o.id != outing.id).toList(growable: false);
+        notifyListeners();
+        await DownloadNotificationService.cancel();
         await _cacheService.deleteRegion(regionId);
         await refresh();
         return;
@@ -349,7 +356,12 @@ final class OfflineController extends ChangeNotifier {
         );
         await mf.fetchBera(lat: centerLat, lng: centerLng);
       }
-      if (isCancelled()) {
+      if (isCancelled() || (tileNet > 0 && totalDownloadedBytes == 0)) {
+        _activeOutingRegionIds.remove(outing.id);
+        _outings =
+            _outings.where((o) => o.id != outing.id).toList(growable: false);
+        notifyListeners();
+        await DownloadNotificationService.cancel();
         await _cacheService.deleteRegion(regionId);
         await refresh();
         return;
@@ -371,7 +383,12 @@ final class OfflineController extends ChangeNotifier {
       if (MeteoFranceConfig.hasDpobsKey) {
         await mf.fetchNivoseAnchors(lat: centerLat, lng: centerLng);
       }
-      if (isCancelled()) {
+      if (isCancelled() || (tileNet > 0 && totalDownloadedBytes == 0)) {
+        _activeOutingRegionIds.remove(outing.id);
+        _outings =
+            _outings.where((o) => o.id != outing.id).toList(growable: false);
+        notifyListeners();
+        await DownloadNotificationService.cancel();
         await _cacheService.deleteRegion(regionId);
         await refresh();
         return;
@@ -390,7 +407,12 @@ final class OfflineController extends ChangeNotifier {
       );
       await store4D.save(table4D);
 
-      if (isCancelled()) {
+      if (isCancelled() || (tileNet > 0 && totalDownloadedBytes == 0)) {
+        _activeOutingRegionIds.remove(outing.id);
+        _outings =
+            _outings.where((o) => o.id != outing.id).toList(growable: false);
+        notifyListeners();
+        await DownloadNotificationService.cancel();
         await _cacheService.deleteRegion(regionId);
         await refresh();
         return;

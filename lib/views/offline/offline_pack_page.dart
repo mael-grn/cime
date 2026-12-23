@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
@@ -7,6 +8,7 @@ import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/offline_day_picker_dialog.dart';
+import 'package:cime/dialogs/offline_notice_dialog.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
@@ -155,9 +157,26 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     });
   }
 
-  void _startDownload() {
+  Future<bool> _hasNetwork() async {
+    try {
+      final res = await InternetAddress.lookup('data.geopf.fr')
+          .timeout(const Duration(seconds: 2));
+      return res.isNotEmpty && res.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _startDownload() async {
     if (_selected.isEmpty) return;
     CimeHaptics.medium();
+
+    final online = await _hasNetwork();
+    if (!mounted) return;
+    if (!online) {
+      await OfflineNoticeDialog.show(context);
+      return;
+    }
 
     final scope = AppScope.of(context);
     final includeTomorrow = _selectedDay == OfflineDownloadDay.tomorrow;
