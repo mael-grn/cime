@@ -431,4 +431,111 @@ void main() {
     expect(northAnchors[1].depthCm, closeTo(145.0, 0.1));
     expect(southAnchors[1].depthCm, closeTo(90.0, 0.1));
   });
+
+  test('Chantier 2 : Nuages bas vs cirrus (regel nocturne) & niveaux 850/700/800 hPa', () {
+    final t0 = DateTime.utc(2026, 3, 20, 0);
+    WeatherHour mk(
+      int h, {
+      required double tempC,
+      double precipMm = 0.0,
+      double? cloudLow,
+      double? cloudHigh,
+      double? t850,
+      double? t700,
+      double? wind800,
+    }) =>
+        WeatherHour(
+          timeUtc: t0.add(Duration(hours: h)),
+          temperatureC: tempC,
+          freezingLevelM: 2000.0 + tempC / 0.0065,
+          precipitationMm: precipMm,
+          rainMm: 0.0,
+          snowfallCm: 0.0,
+          directRadiationWm2: 0.0,
+          diffuseRadiationWm2: 0.0,
+          windSpeedKmh: 6.0,
+          windDirectionDeg: 270.0,
+          cloudCoverPct: 90.0,
+          modelElevationM: 2000.0,
+          relativeHumidityPct: 70.0,
+          cloudCoverLowPct: cloudLow,
+          cloudCoverMidPct: 0.0,
+          cloudCoverHighPct: cloudHigh,
+          temp850hPaC: t850,
+          temp700hPaC: t700,
+          windSpeed800hPaKmh: wind800,
+        );
+
+    // Vérifie la pondération IR : stratus bas (90 %) bloque, cirrus haut (90 %) laisse regeler.
+    final stratusH = mk(0, tempC: 0.5, cloudLow: 90.0, cloudHigh: 0.0);
+    final cirrusH = mk(0, tempC: 0.5, cloudLow: 0.0, cloudHigh: 90.0);
+    expect(stratusH.effectiveIrCloudPct, closeTo(90.0, 0.1));
+    expect(cirrusH.effectiveIrCloudPct, closeTo(22.5, 0.1));
+
+    // Vérifie le gradient thermique 850/700 hPa en inversion (-2 °C à 1500 m, +2 °C à 3000 m).
+    final invH = mk(0, tempC: -2.0, t850: -2.0, t700: 2.0);
+    expect(invH.upperAirLapsePerM, isNotNull);
+    expect(invH.upperAirLapsePerM!, lessThan(0.0));
+
+    // Simulation : sous cirrus hauts la nuit à +0.4 °C, la surface regèle mieux que sous stratus bas.
+    List<WeatherHour> buildNight({required bool isCirrus}) => <WeatherHour>[
+          for (var i = 0; i < 12; i++) mk(i, tempC: -3.0, precipMm: 3.0),
+          for (var i = 12; i < 18; i++)
+            WeatherHour(
+              timeUtc: t0.add(Duration(hours: i)),
+              temperatureC: 6.0,
+              freezingLevelM: 2900.0,
+              precipitationMm: 0.0,
+              rainMm: 0.0,
+              snowfallCm: 0.0,
+              directRadiationWm2: 550.0,
+              diffuseRadiationWm2: 100.0,
+              windSpeedKmh: 6.0,
+              windDirectionDeg: 270.0,
+              cloudCoverPct: 5.0,
+              modelElevationM: 2000.0,
+              relativeHumidityPct: 65.0,
+              cloudCoverLowPct: 0.0,
+              cloudCoverMidPct: 0.0,
+              cloudCoverHighPct: 5.0,
+            ),
+          for (var i = 18; i < 30; i++)
+            mk(
+              i,
+              tempC: 0.4,
+              cloudLow: isCirrus ? 0.0 : 95.0,
+              cloudHigh: isCirrus ? 95.0 : 0.0,
+            ),
+        ];
+
+    final rCirrus = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
+        sectorKey: 'cirrus',
+        lat: 45.3,
+        lng: 6.1,
+        elevationM: 2000.0,
+        slopeDeg: 15.0,
+        aspectDeg: 180.0,
+        hours: buildNight(isCirrus: true),
+        targetTimeUtc: t0.add(const Duration(hours: 29)),
+      ),
+    );
+    final rStratus = SnowAlgorithm.analyzePoint(
+      SnowPointAnalysisInput(
+        sectorKey: 'stratus',
+        lat: 45.3,
+        lng: 6.1,
+        elevationM: 2000.0,
+        slopeDeg: 15.0,
+        aspectDeg: 180.0,
+        hours: buildNight(isCirrus: false),
+        targetTimeUtc: t0.add(const Duration(hours: 29)),
+      ),
+    );
+    expect(
+      rCirrus.crustStrengthMm,
+      greaterThan(rStratus.crustStrengthMm),
+      reason: 'Sous cirrus hauts (regel IR actif), la croûte de regel doit être plus forte que sous stratus bas',
+    );
+  });
 }

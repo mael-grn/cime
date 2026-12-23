@@ -211,12 +211,21 @@ abstract final class SnowAlgorithm {
           phaseTempC,
           cfg.rainSnowThresholdC,
         );
-        final localWindKmh =
-            _altitudeWindKmh(hour.windSpeedKmh, altitudeM, hour.modelElevationM);
+        final localWindKmh = _altitudeWindKmh(
+          hour.windSpeedKmh,
+          altitudeM,
+          hour.modelElevationM,
+          wind800hPaKmh: hour.windSpeed800hPaKmh,
+        );
+        final effWindDir = _altitudeWindDirDeg(
+          hour.windDirectionDeg,
+          altitudeM,
+          windDir800hPaDeg: hour.windDir800hPaDeg,
+        );
 
         for (var asp = 0; asp < SnowLookupTable.aspectCount; asp++) {
           final aspectDeg = asp * 45.0;
-          final windCos = _signedWindCosine(hour.windDirectionDeg, aspectDeg);
+          final windCos = _signedWindCosine(effWindDir, aspectDeg);
 
           for (var slp = 0; slp < SnowLookupTable.slopeCount; slp++) {
             final slopeDeg = SnowLookupTable.slopeClassesDeg[slp];
@@ -431,9 +440,16 @@ abstract final class SnowAlgorithm {
     SnowAlgorithmConfig cfg,
     double baseLapsePerM,
   ) {
-    if (!cfg.enableLapseRate || !cfg.useFreezingLevelLapse) {
-      return baseLapsePerM;
+    if (!cfg.enableLapseRate) return baseLapsePerM;
+
+    // 1. Priorité au vrai gradient vertical 850/700 hPa (détecte les vraies inversions).
+    final upperLapse = hour.upperAirLapsePerM;
+    if (upperLapse != null) {
+      if (upperLapse < 0.0005) return upperLapse;
+      return upperLapse * 0.70 + baseLapsePerM * 0.30;
     }
+
+    if (!cfg.useFreezingLevelLapse) return baseLapsePerM;
     // Ignore freezingLevelM <= 50 m (plancher mer/sol quand toute la colonne est négative).
     if (hour.freezingLevelM <= 50.0) return baseLapsePerM;
 
@@ -483,11 +499,25 @@ abstract final class SnowAlgorithm {
   static double _altitudeWindKmh(
     double baseWindKmh,
     double altitudeM,
-    double modelElevationM,
-  ) {
+    double modelElevationM, {
+    double? wind800hPaKmh,
+  }) {
     final scale = (1.0 + 0.30 * (altitudeM - modelElevationM) / 1000.0)
         .clamp(0.65, 2.0);
-    return baseWindKmh * scale;
+    final extrapolated = baseWindKmh * scale;
+    if (wind800hPaKmh == null || altitudeM < 1500.0) return extrapolated;
+    // Blend progressif vers le vrai vent libre 800 hPa (~2000 m) en altitude.
+    final upperWeight = ((altitudeM - 1500.0) / 1000.0).clamp(0.0, 0.75);
+    return extrapolated * (1.0 - upperWeight) + wind800hPaKmh * upperWeight;
+  }
+
+  static double _altitudeWindDirDeg(
+    double baseWindDirDeg,
+    double altitudeM, {
+    double? windDir800hPaDeg,
+  }) {
+    if (windDir800hPaDeg == null || altitudeM < 1800.0) return baseWindDirDeg;
+    return windDir800hPaDeg;
   }
 
   /// Rétention gravitationnelle continue en cos² tendant vers 0 en paroi raide.
@@ -612,7 +642,8 @@ abstract final class SnowAlgorithm {
     }
 
     // 3. Bilan énergétique net unifié (sans double comptage LW ni coupure solaire dure).
-    final clearFrac = (1.0 - hour.cloudCoverPct / 100.0).clamp(0.0, 1.0);
+    // Utilise la nébulosité IR pondérée par étage (stratus bas bloquant vs cirrus haut transparent).
+    final clearFrac = (1.0 - hour.effectiveIrCloudPct / 100.0).clamp(0.0, 1.0);
     final windDamp = 1.0 / (1.0 + 0.04 * localWindKmh);
     final lwCoolingC = cfg.enableLongwaveCooling
         ? clearFrac * cfg.longwaveCoolingC * skyViewFactor * windDamp
@@ -1298,15 +1329,21 @@ abstract final class SnowAlgorithm {
             hour.windSpeedKmh,
             input.elevationM,
             hour.modelElevationM,
+            wind800hPaKmh: hour.windSpeed800hPaKmh,
           ) *
           topoWindFactor;
-      final windCos = _signedWindCosine(hour.windDirectionDeg, input.aspectDeg);
+      final effWindDir = _altitudeWindDirDeg(
+        hour.windDirectionDeg,
+        input.elevationM,
+        windDir800hPaDeg: hour.windDir800hPaDeg,
+      );
+      final windCos = _signedWindCosine(effWindDir, input.aspectDeg);
       final windDamp = 1.0 / (1.0 + 0.04 * localWindKmh);
 
       lastAirTempC = localTempC;
       lastPhaseTempC = phaseTempC;
       lastLongwaveCoolingC = cfg.enableLongwaveCooling
-          ? (1.0 - hour.cloudCoverPct / 100.0).clamp(0.0, 1.0) *
+          ? (1.0 - hour.effectiveIrCloudPct / 100.0).clamp(0.0, 1.0) *
               cfg.longwaveCoolingC *
               svf *
               windDamp

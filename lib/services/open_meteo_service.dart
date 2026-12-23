@@ -429,6 +429,13 @@ final class OpenMeteoService {
     final windSpeed = _doubleList(hourlyObj['wind_speed_10m']);
     final windDir = _doubleList(hourlyObj['wind_direction_10m']);
     final cloud = _doubleList(hourlyObj['cloud_cover']);
+    final cloudLow = _doubleList(hourlyObj['cloud_cover_low']);
+    final cloudMid = _doubleList(hourlyObj['cloud_cover_mid']);
+    final cloudHigh = _doubleList(hourlyObj['cloud_cover_high']);
+    final temp850 = _doubleList(hourlyObj['temperature_850hPa']);
+    final temp700 = _doubleList(hourlyObj['temperature_700hPa']);
+    final wind800 = _doubleList(hourlyObj['wind_speed_800hPa']);
+    final windDir800 = _doubleList(hourlyObj['wind_direction_800hPa']);
 
     final hours = <WeatherHour>[];
     for (var i = 0; i < times.length; i++) {
@@ -451,6 +458,13 @@ final class OpenMeteoService {
           modelElevationM: modelElev,
           relativeHumidityPct: _at(humidity, i, 75.0),
           modelSnowDepthCm: rawDepthM != null ? rawDepthM * 100.0 : null,
+          cloudCoverLowPct: i < cloudLow.length ? cloudLow[i] : null,
+          cloudCoverMidPct: i < cloudMid.length ? cloudMid[i] : null,
+          cloudCoverHighPct: i < cloudHigh.length ? cloudHigh[i] : null,
+          temp850hPaC: i < temp850.length ? temp850[i] : null,
+          temp700hPaC: i < temp700.length ? temp700[i] : null,
+          windSpeed800hPaKmh: i < wind800.length ? wind800[i] : null,
+          windDir800hPaDeg: i < windDir800.length ? windDir800[i] : null,
         ),
       );
     }

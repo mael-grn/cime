@@ -8,7 +8,7 @@ final class CacheDatabase {
 
   static final CacheDatabase instance = CacheDatabase._();
   static const String dbName = 'cime_cache.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   Database? _database;
   Future<Database>? _opening;
@@ -45,6 +45,40 @@ final class CacheDatabase {
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
       await db.execute('DROP TABLE IF EXISTS snow_tables_4d');
+    }
+    if (oldVersion < 3) {
+      const weatherCols = <String>[
+        'cloud_low_pct REAL',
+        'cloud_mid_pct REAL',
+        'cloud_high_pct REAL',
+        'temp_850_c REAL',
+        'temp_700_c REAL',
+        'wind_800_kmh REAL',
+        'wind_800_dir REAL',
+      ];
+      for (final col in weatherCols) {
+        await _addColumnIfMissing(db, 'weather_hours', col);
+      }
+      const nivoseCols = <String>[
+        'air_temp_c REAL',
+        'wind_kmh REAL',
+        'depth_delta_24h REAL',
+      ];
+      for (final col in nivoseCols) {
+        await _addColumnIfMissing(db, 'nivose_cache', col);
+      }
+    }
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String colDef,
+  ) async {
+    try {
+      await db.execute('ALTER TABLE $table ADD COLUMN $colDef');
+    } catch (_) {
+      // Colonne déjà présente.
     }
   }
 
@@ -105,6 +139,13 @@ final class CacheDatabase {
         model_elev_m REAL NOT NULL,
         rel_humidity REAL NOT NULL DEFAULT 75.0,
         snow_depth_cm REAL,
+        cloud_low_pct REAL,
+        cloud_mid_pct REAL,
+        cloud_high_pct REAL,
+        temp_850_c REAL,
+        temp_700_c REAL,
+        wind_800_kmh REAL,
+        wind_800_dir REAL,
         PRIMARY KEY (sector_key, time_epoch)
       )
     ''');
@@ -133,6 +174,9 @@ final class CacheDatabase {
         station_id TEXT PRIMARY KEY,
         elev_m REAL NOT NULL,
         depth_cm REAL NOT NULL,
+        air_temp_c REAL,
+        wind_kmh REAL,
+        depth_delta_24h REAL,
         updated_at INTEGER NOT NULL
       )
     ''');

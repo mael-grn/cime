@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// Observation ou prévision horaire brute issue d'Open-Meteo (ICON / ECMWF / AROME).
 final class WeatherHour {
   const WeatherHour({
@@ -15,6 +17,13 @@ final class WeatherHour {
     required this.modelElevationM,
     this.relativeHumidityPct = 75.0,
     this.modelSnowDepthCm,
+    this.cloudCoverLowPct,
+    this.cloudCoverMidPct,
+    this.cloudCoverHighPct,
+    this.temp850hPaC,
+    this.temp700hPaC,
+    this.windSpeed800hPaKmh,
+    this.windDir800hPaDeg,
   });
 
   final DateTime timeUtc;
@@ -31,6 +40,36 @@ final class WeatherHour {
   final double modelElevationM;
   final double relativeHumidityPct;
   final double? modelSnowDepthCm;
+  final double? cloudCoverLowPct;
+  final double? cloudCoverMidPct;
+  final double? cloudCoverHighPct;
+  final double? temp850hPaC;
+  final double? temp700hPaC;
+  final double? windSpeed800hPaKmh;
+  final double? windDir800hPaDeg;
+
+  /// Nébulosité infrarouge effective (0..100 %) pondérée par l'étage nuageux :
+  /// stratus bas = 100 % bloquant, nuages moyens = 65 %, cirrus hauts = 25 %.
+  double get effectiveIrCloudPct {
+    final low = cloudCoverLowPct;
+    final mid = cloudCoverMidPct;
+    final high = cloudCoverHighPct;
+    if (low == null && mid == null && high == null) return cloudCoverPct;
+    final eff = math.max(
+      low ?? 0.0,
+      math.max((mid ?? 0.0) * 0.65, (high ?? 0.0) * 0.25),
+    );
+    return eff.clamp(0.0, 100.0);
+  }
+
+  /// Gradient thermique vertical réel (°C/m) mesuré entre 850 hPa (~1500 m)
+  /// et 700 hPa (~3000 m), négatif en cas d'inversion thermique.
+  double? get upperAirLapsePerM {
+    final t850 = temp850hPaC;
+    final t700 = temp700hPaC;
+    if (t850 == null || t700 == null) return null;
+    return ((t850 - t700) / 1500.0).clamp(-0.004, 0.0098);
+  }
 
   Map<String, Object?> toDbRow(String sectorKey) {
     return <String, Object?>{
@@ -49,6 +88,13 @@ final class WeatherHour {
       'model_elev_m': modelElevationM,
       'rel_humidity': relativeHumidityPct,
       'snow_depth_cm': modelSnowDepthCm,
+      'cloud_low_pct': cloudCoverLowPct,
+      'cloud_mid_pct': cloudCoverMidPct,
+      'cloud_high_pct': cloudCoverHighPct,
+      'temp_850_c': temp850hPaC,
+      'temp_700_c': temp700hPaC,
+      'wind_800_kmh': windSpeed800hPaKmh,
+      'wind_800_dir': windDir800hPaDeg,
     };
   }
 
@@ -69,6 +115,13 @@ final class WeatherHour {
       modelElevationM: (row['model_elev_m'] as num?)?.toDouble() ?? 1500.0,
       relativeHumidityPct: (row['rel_humidity'] as num?)?.toDouble() ?? 75.0,
       modelSnowDepthCm: (row['snow_depth_cm'] as num?)?.toDouble(),
+      cloudCoverLowPct: (row['cloud_low_pct'] as num?)?.toDouble(),
+      cloudCoverMidPct: (row['cloud_mid_pct'] as num?)?.toDouble(),
+      cloudCoverHighPct: (row['cloud_high_pct'] as num?)?.toDouble(),
+      temp850hPaC: (row['temp_850_c'] as num?)?.toDouble(),
+      temp700hPaC: (row['temp_700_c'] as num?)?.toDouble(),
+      windSpeed800hPaKmh: (row['wind_800_kmh'] as num?)?.toDouble(),
+      windDir800hPaDeg: (row['wind_800_dir'] as num?)?.toDouble(),
     );
   }
 }

@@ -18,7 +18,14 @@ abstract final class OpenMeteoConfig {
       'diffuse_radiation,'
       'wind_speed_10m,'
       'wind_direction_10m,'
-      'cloud_cover';
+      'cloud_cover,'
+      'cloud_cover_low,'
+      'cloud_cover_mid,'
+      'cloud_cover_high,'
+      'temperature_850hPa,'
+      'temperature_700hPa,'
+      'wind_speed_800hPa,'
+      'wind_direction_800hPa';
 
   static const Duration requestTimeout = Duration(seconds: 25);
   static const Duration cacheFreshness = Duration(hours: 3);
