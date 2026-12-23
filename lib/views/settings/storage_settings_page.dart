@@ -65,6 +65,7 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
       scope.tileCacheService.clearTemporaryCache(),
       Future<void>.delayed(const Duration(milliseconds: 380)),
     ]);
+    scope.mapController.bumpTileRefresh();
     await _refreshStats();
     if (!mounted) return;
     setState(() => _clearingTemp = false);
@@ -81,9 +82,12 @@ final class _StorageSettingsPageState extends State<StorageSettingsPage> {
     if (!confirmed || !mounted) return;
     setState(() => _clearingOffline = true);
     await Future.wait<void>(<Future<void>>[
-      scope.tileCacheService.clearDownloadedTiles(),
+      scope.offlineController.clearAll(),
       Future<void>.delayed(const Duration(milliseconds: 380)),
     ]);
+    scope.snowController.clearPointCaches();
+    scope.mapController.bumpTileRefresh();
+    scope.navigationController.exitOfflineRegion();
     await _refreshStats();
     if (!mounted) return;
     setState(() => _clearingOffline = false);
