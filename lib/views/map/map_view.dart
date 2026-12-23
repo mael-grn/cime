@@ -1254,6 +1254,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                             estimate: inspectedSnow,
                             loadingLocation: pendingSnowLoc,
                             isDepthLoading: snowState.isInspectedDepthLoading,
+                            showAnchorDot: currentPos == null ||
+                                (bubbleAnchor.latitude - currentPos.lat).abs() >
+                                    1e-5 ||
+                                (bubbleAnchor.longitude - currentPos.lng)
+                                        .abs() >
+                                    1e-5,
                             mode: snowState.mode,
                             pointTitle: _inspectedSavedPoint?.name,
                             onOpenAnalysis: inspectedSnow != null

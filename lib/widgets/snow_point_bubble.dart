@@ -21,6 +21,7 @@ final class SnowPointBubble extends StatefulWidget {
     required this.mode,
     required this.onDismiss,
     this.isDepthLoading = false,
+    this.showAnchorDot = true,
     this.pointTitle,
     this.onOpenAnalysis,
     this.onOpenRiskEvaluation,
@@ -33,6 +34,7 @@ final class SnowPointBubble extends StatefulWidget {
   final SnowOverlayMode mode;
   final VoidCallback onDismiss;
   final bool isDepthLoading;
+  final bool showAnchorDot;
   final String? pointTitle;
   final VoidCallback? onOpenAnalysis;
   final VoidCallback? onOpenRiskEvaluation;
@@ -215,19 +217,20 @@ final class _SnowPointBubbleState extends State<SnowPointBubble>
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: <Widget>[
-              // Point d'ancrage exact sur la carte.
-              Transform.scale(
-                scale: dotS,
-                child: Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: AppColors.inkBlack,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.pureWhite, width: 2.5),
+              // Point d'ancrage exact sur la carte (masqué sur la position GPS).
+              if (widget.showAnchorDot)
+                Transform.scale(
+                  scale: dotS,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: AppColors.inkBlack,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.pureWhite, width: 2.5),
+                    ),
                   ),
                 ),
-              ),
               // Bulle callout déployée depuis la pointe vers le haut.
               if (bubOp > 0.01 && bubS > 0.01)
                 Positioned(
