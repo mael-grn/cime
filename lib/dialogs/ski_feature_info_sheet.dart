@@ -340,9 +340,6 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
       lowElev = null;
       dropM = null;
     }
-    final avgSlopePct = (!piste.isArea && dropM != null && lengthM > 10.0)
-        ? (dropM / lengthM * 100.0)
-        : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
@@ -455,12 +452,6 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                   icon: Icons.south_east_rounded,
                   label: 'Dénivelé',
                   value: '-${GeoUtils.formatElevation(dropM)}',
-                ),
-              if (avgSlopePct != null && avgSlopePct >= 1.0)
-                _InfoRow(
-                  icon: Icons.show_chart_rounded,
-                  label: 'Pente moyenne',
-                  value: '${avgSlopePct.round()} %',
                 ),
               if (ElevationProfileChart.computeMaxLongitudinalSlopeDeg(
                     elevationsM: _pisteProfileElevs,
@@ -587,9 +578,6 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
       highElev = null;
       gainM = null;
     }
-    final avgSlopePct = (gainM != null && lengthM > 10.0)
-        ? (gainM / lengthM * 100.0)
-        : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
@@ -670,12 +658,6 @@ final class _SkiFeatureInfoSheetState extends State<SkiFeatureInfoSheet> {
                   icon: Icons.north_east_rounded,
                   label: 'Dénivelé',
                   value: '+${GeoUtils.formatElevation(gainM)}',
-                ),
-              if (avgSlopePct != null && avgSlopePct >= 1.0)
-                _InfoRow(
-                  icon: Icons.show_chart_rounded,
-                  label: 'Pente moyenne',
-                  value: '${avgSlopePct.round()} %',
                 ),
               if (ElevationProfileChart.computeMaxLongitudinalSlopeDeg(
                     elevationsM: _pisteProfileElevs,
