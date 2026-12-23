@@ -147,76 +147,60 @@ final class _OfflineOutingDetailPageState
             ),
             if (outing.isDownloading) ...<Widget>[
               const SizedBox(height: 18),
-              ExpressiveWavyProgressBar(
-                progress: outing.progress,
-                activeColor: primaryText,
-                trackColor: isDark
-                    ? AppColors.pureWhite.withAlpha(0x22)
-                    : AppColors.inkBlack.withAlpha(0x14),
-                height: 14,
-              ),
-              const SizedBox(height: 8),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
                   Expanded(
-                    child: Text(
-                      outing.statusText.isNotEmpty
-                          ? outing.statusText
-                          : 'Téléchargement en cours…',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: primaryText,
-                      ),
+                    child: ExpressiveWavyProgressBar(
+                      progress: outing.progress,
+                      activeColor: primaryText,
+                      trackColor: isDark
+                          ? AppColors.pureWhite.withAlpha(0x22)
+                          : AppColors.inkBlack.withAlpha(0x14),
+                      height: 14,
                     ),
                   ),
-                  Text(
-                    '${(outing.progress * 100).round()} %',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: primaryText,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              CimePillButton(
-                variant: outing.isPaused
-                    ? CimeButtonVariant.primary
-                    : CimeButtonVariant.secondary,
-                height: 46,
-                onPressed: () {
-                  CimeHaptics.selection();
-                  if (outing.isPaused) {
-                    scope.offlineController.resumeOutingDownload(
-                      outing.id,
-                      snowConfig: scope.snowController.algorithmConfig,
-                    );
-                  } else {
-                    scope.offlineController.pauseOutingDownload(outing.id);
-                  }
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(
+                  const SizedBox(width: 12),
+                  CimePillButton(
+                    variant: outing.isPaused
+                        ? CimeButtonVariant.primary
+                        : CimeButtonVariant.secondary,
+                    height: 42,
+                    expand: false,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    onPressed: () {
+                      CimeHaptics.selection();
+                      if (outing.isPaused) {
+                        scope.offlineController.resumeOutingDownload(
+                          outing.id,
+                          snowConfig: scope.snowController.algorithmConfig,
+                        );
+                      } else {
+                        scope.offlineController.pauseOutingDownload(outing.id);
+                      }
+                    },
+                    child: Icon(
                       outing.isPaused
                           ? Icons.play_arrow_rounded
                           : Icons.pause_rounded,
                       size: 20,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      outing.isPaused ? 'Reprendre' : 'Mettre en pause',
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${(outing.progress * 100).round()} %',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: primaryText,
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
               CimePillButton(
                 variant: CimeButtonVariant.danger,
                 height: 46,
