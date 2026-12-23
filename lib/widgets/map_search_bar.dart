@@ -219,7 +219,7 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     _textController.text = place.name;
     setState(() {
       _isLoading = false;
-      _results = const <SearchPlace>[];
+      _results = <SearchPlace>[place];
     });
     _closeOverlay(unfocus: true, notifyParent: true);
     widget.onPlaceSelected(place);
