@@ -32,6 +32,8 @@ final class GeocodingService {
     'neve',
     'station',
     'ski',
+    'sports d\'hiver',
+    'domaine skiable',
     'remontée',
     'remontee',
     'téléphérique',
@@ -117,7 +119,7 @@ final class GeocodingService {
         maxResponses: _poiFetchLimit,
       );
 
-      final ranked = _rankMountainFirst(poiPlaces);
+      final ranked = _rankMountainFirst(poiPlaces, trimmed);
       final remote = ranked.take(_maxRemoteResults).toList();
 
       // Repli adresses uniquement si très peu de POI correspondent
@@ -172,11 +174,12 @@ final class GeocodingService {
     ];
   }
 
-  List<SearchPlace> _rankMountainFirst(List<SearchPlace> places) {
+  List<SearchPlace> _rankMountainFirst(List<SearchPlace> places, String query) {
+    final normQuery = _normalize(query);
     final indexed = places.indexed.toList(growable: false);
     indexed.sort((a, b) {
-      final scoreDiff = _mountainPriority(b.$2).compareTo(
-        _mountainPriority(a.$2),
+      final scoreDiff = _mountainPriority(b.$2, normQuery).compareTo(
+        _mountainPriority(a.$2, normQuery),
       );
       if (scoreDiff != 0) return scoreDiff;
       return a.$1.compareTo(b.$1);
@@ -184,20 +187,65 @@ final class GeocodingService {
     return <SearchPlace>[for (final entry in indexed) entry.$2];
   }
 
-  int _mountainPriority(SearchPlace place) {
+  int _mountainPriority(SearchPlace place, String normQuery) {
     final kind = (place.kind ?? '').toLowerCase();
     final name = place.name.toLowerCase();
 
+    var base = 10;
     for (final kw in _mountainKindKeywords) {
-      if (kind.contains(kw)) return 3;
+      if (kind.contains(kw)) {
+        base = 30;
+        break;
+      }
     }
-    for (final kw in _mountainKindKeywords) {
-      if (name.startsWith('$kw ') || name.contains(' $kw ')) return 3;
+    if (base == 10) {
+      for (final kw in _mountainKindKeywords) {
+        if (name.startsWith('$kw ') || name.contains(' $kw ')) {
+          base = 30;
+          break;
+        }
+      }
     }
-    for (final kw in _secondaryKindKeywords) {
-      if (kind.contains(kw)) return 2;
+    if (base == 10) {
+      for (final kw in _secondaryKindKeywords) {
+        if (kind.contains(kw)) {
+          base = 25;
+          break;
+        }
+      }
     }
-    return 1;
+
+    final normName = _stripLeadingArticle(_normalize(place.name));
+    final cleanQuery = _stripLeadingArticle(normQuery);
+    var matchBonus = 0;
+    if (cleanQuery.isNotEmpty) {
+      if (normName == cleanQuery) {
+        matchBonus = 20;
+      } else if (normName.startsWith(cleanQuery)) {
+        matchBonus = 12;
+      } else if (normName.contains(cleanQuery)) {
+        matchBonus = 5;
+      }
+    }
+
+    return base + matchBonus;
+  }
+
+  static String _normalize(String input) {
+    return input
+        .toLowerCase()
+        .replaceAll('’', '\'')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static String _stripLeadingArticle(String input) {
+    for (final prefix in const <String>['l\'', 'le ', 'la ', 'les ']) {
+      if (input.startsWith(prefix)) {
+        return input.substring(prefix.length).trim();
+      }
+    }
+    return input;
   }
 
   /// Retourne le nom de la commune / ville la plus proche des coordonnées données
