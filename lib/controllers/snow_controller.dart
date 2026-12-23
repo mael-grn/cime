@@ -308,6 +308,14 @@ final class SnowController extends ChangeNotifier {
     final offline4D = await _loadValidOfflineTable4D(sector.key);
     if (reqId != _inspectRequestSeq) return;
     if (offline4D != null) {
+      final cachedBera = await _meteoFranceService.fetchBera(
+            lat: lat,
+            lng: lng,
+            offlineOnly: true,
+          ) ??
+          _currentBera;
+      if (reqId != _inspectRequestSeq) return;
+      if (cachedBera != null) _currentBera = cachedBera;
       final nowUtc = DateTime.now().toUtc();
       final hourIdx = nowUtc
           .difference(offline4D.startDayUtc)
@@ -336,7 +344,7 @@ final class SnowController extends ChangeNotifier {
           liquidWaterMm: 0.0,
           quality: snap.quality,
         ),
-        bera: _currentBera,
+        bera: cachedBera,
         isOfflinePack: true,
       );
       notifyListeners();
@@ -524,6 +532,7 @@ final class SnowController extends ChangeNotifier {
     required double elevationM,
     required double slopeDeg,
     required double aspectDeg,
+    BeraBulletin? bera,
   }) {
     final nowUtc = DateTime.now().toUtc();
     final curHourIdx = nowUtc
@@ -618,7 +627,7 @@ final class SnowController extends ChangeNotifier {
       lastLongwaveCoolingC: 0.0,
       anchorCalibrationApplied: true,
       anchorsUsedCount: 0,
-      bera: _currentBera,
+      bera: bera ?? _currentBera,
       timelineEvents: events,
       isOfflinePack: true,
       config: _algorithmConfig,
@@ -639,6 +648,13 @@ final class SnowController extends ChangeNotifier {
     final offline4D = await _loadValidOfflineTable4D(sector.key);
     if (offline4D != null) {
       onStatus?.call('Lecture des données de sortie hors ligne…');
+      final cachedBera = await _meteoFranceService.fetchBera(
+            lat: lat,
+            lng: lng,
+            offlineOnly: true,
+          ) ??
+          _currentBera;
+      if (cachedBera != null) _currentBera = cachedBera;
       return _buildOfflineReport(
         table4D: offline4D,
         lat: lat,
@@ -646,6 +662,7 @@ final class SnowController extends ChangeNotifier {
         elevationM: elevationM,
         slopeDeg: slopeDeg,
         aspectDeg: aspectDeg,
+        bera: cachedBera,
       );
     }
     final pending = <String>[
