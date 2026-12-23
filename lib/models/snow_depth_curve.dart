@@ -99,7 +99,10 @@ final class SnowDepthCurve {
 
     if (elevationM >= last.elevationM) {
       final extraM = math.min(elevationM - last.elevationM, 1200.0);
-      return last.depthCm + extraM * 0.035;
+      // Gradient altitudinal réaliste (7,5 cm / 100 m, borné par le gradient observé
+      // entre les ancres enneigées) pour éviter de sous-estimer les sommets.
+      final slopeCmPerM = _upperSlopeCmPerM();
+      return last.depthCm + extraM * slopeCmPerM;
     }
 
     for (var i = 0; i < anchors.length - 1; i++) {
@@ -113,6 +116,22 @@ final class SnowDepthCurve {
       }
     }
     return 0.0;
+  }
+
+  /// Estime le gradient d'enneigement en altitude (cm/m) à partir des ancres enneigées,
+  /// borné dans une plage alpine réaliste (`6,5 .. 10,5 cm / 100 m`).
+  double _upperSlopeCmPerM() {
+    if (anchors.length >= 2) {
+      final top = anchors.last;
+      for (var i = anchors.length - 2; i >= 0; i--) {
+        final low = anchors[i];
+        final dz = top.elevationM - low.elevationM;
+        if (dz >= 250.0 && top.depthCm > low.depthCm) {
+          return ((top.depthCm - low.depthCm) / dz).clamp(0.065, 0.105);
+        }
+      }
+    }
+    return 0.075;
   }
 
   double _holdingAt(double slopeDeg) {

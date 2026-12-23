@@ -1178,8 +1178,8 @@ abstract final class SnowAlgorithm {
       final refMean = _interpMean(gentleMeans, last.elevationM);
       final curMean = gentleMeans[altIdx];
       final deltaSim = math.max(0.0, curMean - refMean);
-      // Formule continue sans discontinuité à 30 cm ni explosion sur petit dénominateur.
-      final ratio = ((last.depthCm + 30.0) / (refMean + 30.0)).clamp(0.85, 1.8);
+      // Formule continue sans discontinuité à 30 cm ni sur-amplification en haute altitude.
+      final ratio = ((last.depthCm + 30.0) / (refMean + 30.0)).clamp(0.85, 1.25);
       return last.depthCm + deltaSim * ratio;
     }
 
@@ -1484,7 +1484,7 @@ abstract final class SnowAlgorithm {
         }
         if (unshadedState.depthCm > 1.0) {
           horizonDepthRatio =
-              (rawPhysicalDepthCm / unshadedState.depthCm).clamp(0.75, 1.45);
+              (rawPhysicalDepthCm / unshadedState.depthCm).clamp(0.80, 1.20);
         }
       }
       final rawTableDepth = tableProfile.depthCm * horizonDepthRatio;
