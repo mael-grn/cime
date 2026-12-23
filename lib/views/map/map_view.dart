@@ -776,6 +776,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 LatLng(pendingSnowLoc.lat, pendingSnowLoc.lng);
           }
           final bubbleAnchor = _lastSnowBubblePoint;
+          final hasOpenBubble =
+              inspectedSnow != null || pendingSnowLoc != null;
 
           if (mapState.skiResortsLayer.isVisible &&
               _skiResortIndex.isEmpty &&
@@ -791,7 +793,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
                   onPointerDown: (event) {
-                    if (_isDownloadMode || bubbleAnchor != null) return;
+                    if (_isDownloadMode || hasOpenBubble) return;
                     final cam = _flutterMapController.camera;
                     final ll = cam.screenOffsetToLatLng(event.localPosition);
 
@@ -938,16 +940,13 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
                       : (_, latLng) {
-                          if (ModalRoute.of(context)?.isCurrent == false) {
-                            return;
-                          }
                           final lastBubbleTap = _lastBubblePointerDown;
                           if (lastBubbleTap != null &&
                               DateTime.now().difference(lastBubbleTap) <
                                   const Duration(milliseconds: 600)) {
                             return;
                           }
-                          if (bubbleAnchor != null) {
+                          if (hasOpenBubble) {
                             if (_inspectedSavedPoint != null) {
                               setState(() => _inspectedSavedPoint = null);
                             }
