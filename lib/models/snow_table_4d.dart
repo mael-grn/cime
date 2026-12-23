@@ -95,9 +95,11 @@ final class SnowTable4D {
       );
     }
 
-    final altIdx = ((elevationM - minAltitudeM) / altitudeStepM)
-        .round()
-        .clamp(0, altitudeCount - 1);
+    final altPos = ((elevationM - minAltitudeM) / altitudeStepM)
+        .clamp(0.0, (altitudeCount - 1).toDouble());
+    final altLow = altPos.floor();
+    final altHigh = (altLow + 1).clamp(0, altitudeCount - 1);
+    final altT = altPos - altLow;
     final normAspect = ((aspectDeg % 360.0) + 360.0) % 360.0;
     final aspIdx = (normAspect / 45.0).round() % aspectCount;
 
@@ -122,14 +124,27 @@ final class SnowTable4D {
     }
 
     final data = ByteData.sublistView(bytes);
-    final pIdx = profileIndexOf(altIdx, aspIdx, slpIdx, svfIdx);
-    final off = _slotOffset(pIdx, hourIdx);
-    final qIdx = data.getUint8(off).clamp(0, SnowQuality.values.length - 1);
-    final depthCm = data.getUint16(off + 1) / 10.0;
-    final tempC = data.getInt8(off + 3).toDouble();
-    final windKmh = data.getUint8(off + 4).toDouble();
+    final pLow = profileIndexOf(altLow, aspIdx, slpIdx, svfIdx);
+    final pHigh = profileIndexOf(altHigh, aspIdx, slpIdx, svfIdx);
+    final offLow = _slotOffset(pLow, hourIdx);
+    final offHigh = _slotOffset(pHigh, hourIdx);
+
+    final depthLow = data.getUint16(offLow + 1) / 10.0;
+    final depthHigh = data.getUint16(offHigh + 1) / 10.0;
+    final depthCm = depthLow + (depthHigh - depthLow) * altT;
+
+    final tempLow = data.getInt8(offLow + 3).toDouble();
+    final tempHigh = data.getInt8(offHigh + 3).toDouble();
+    final tempC = tempLow + (tempHigh - tempLow) * altT;
+
+    final windLow = data.getUint8(offLow + 4).toDouble();
+    final windHigh = data.getUint8(offHigh + 4).toDouble();
+    final windKmh = windLow + (windHigh - windLow) * altT;
+
+    final domOff = altT >= 0.5 ? offHigh : offLow;
+    final qIdx = data.getUint8(domOff).clamp(0, SnowQuality.values.length - 1);
     final wIdx =
-        data.getUint8(off + 5).clamp(0, SnowHourWeather.values.length - 1);
+        data.getUint8(domOff + 5).clamp(0, SnowHourWeather.values.length - 1);
 
     return SnowHourSnapshot(
       hour: hourIdx % 24,
