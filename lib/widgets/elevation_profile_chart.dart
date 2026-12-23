@@ -357,7 +357,7 @@ final class _ElevationProfilePainter extends CustomPainter {
     if (elevations.length < 2 || size.isEmpty) return;
 
     final span = math.max(10.0, maxElev - minElev);
-    const padTop = 14.0;
+    const padTop = 24.0;
     const padBottom = 14.0;
     final usableW = math.max(1.0, size.width - padH * 2.0);
     final usableH = math.max(1.0, size.height - padTop - padBottom);
@@ -419,10 +419,10 @@ final class _ElevationProfilePainter extends CustomPainter {
       final totalLen = metric.length;
       if (totalLen <= 1.0) return;
 
-      const sigma = 0.085;
-      const steps = 28;
-      final startU = (frac - sigma * 2.4).clamp(0.0, 1.0);
-      final endU = (frac + sigma * 2.4).clamp(0.0, 1.0);
+      const sigma = 0.032;
+      const steps = 32;
+      final startU = (frac - sigma * 2.6).clamp(0.0, 1.0);
+      final endU = (frac + sigma * 2.6).clamp(0.0, 1.0);
       final segPaint = Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
@@ -436,9 +436,9 @@ final class _ElevationProfilePainter extends CustomPainter {
         final uMid = (u0 + u1) * 0.5;
         final d = (uMid - frac) / sigma;
         final boost = math.exp(-d * d);
-        if (boost < 0.03) continue;
+        if (boost < 0.02) continue;
 
-        segPaint.strokeWidth = 4.2 + 6.4 * boost;
+        segPaint.strokeWidth = 3.2 + 14.0 * boost;
         final sub = metric.extractPath(totalLen * u0, totalLen * u1);
         canvas.drawPath(sub, segPaint);
       }
