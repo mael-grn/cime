@@ -783,7 +783,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
                   onPointerDown: (event) {
-                    if (_isDownloadMode) return;
+                    if (_isDownloadMode || bubbleAnchor != null) return;
                     final cam = _flutterMapController.camera;
                     final ll = cam.screenOffsetToLatLng(event.localPosition);
 
@@ -930,10 +930,13 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               .toggleSector(GridSector.fromLatLng(latLng));
                         }
                       : (_, latLng) {
+                          if (ModalRoute.of(context)?.isCurrent == false) {
+                            return;
+                          }
                           final lastBubbleTap = _lastBubblePointerDown;
                           if (lastBubbleTap != null &&
                               DateTime.now().difference(lastBubbleTap) <
-                                  const Duration(milliseconds: 300)) {
+                                  const Duration(milliseconds: 600)) {
                             return;
                           }
                           if (bubbleAnchor != null) {
@@ -1262,6 +1265,8 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                           child: Listener(
                             behavior: HitTestBehavior.translucent,
                             onPointerDown: (_) =>
+                                _lastBubblePointerDown = DateTime.now(),
+                            onPointerUp: (_) =>
                                 _lastBubblePointerDown = DateTime.now(),
                             child: SnowPointBubble(
                             key: const ValueKey<String>('snow_point_bubble'),
