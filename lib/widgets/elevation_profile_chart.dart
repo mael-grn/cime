@@ -130,7 +130,7 @@ final class ElevationProfileChart extends StatefulWidget {
 }
 
 final class _ElevationProfileChartState extends State<ElevationProfileChart> {
-  static const double _padH = 22.0;
+  static const double _padH = 0.0;
 
   double? _scrubFrac;
 
@@ -303,16 +303,27 @@ final class _ElevationProfileChartState extends State<ElevationProfileChart> {
                       )
                     : const SizedBox.shrink(),
               ),
-              SizedBox(
-                height: widget.height,
-                child: CustomPaint(
-                  painter: _ElevationProfilePainter(
-                    elevations: oriented,
-                    minElev: minElev,
-                    maxElev: maxElev,
-                    lineColor: primaryText,
-                    padH: _padH,
-                    scrubFrac: frac,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: widget.backgroundColor ??
+                        (isDark
+                            ? AppColors.darkPillIdle
+                            : AppColors.pillIdleLight),
+                  ),
+                  child: SizedBox(
+                    height: widget.height,
+                    child: CustomPaint(
+                      painter: _ElevationProfilePainter(
+                        elevations: oriented,
+                        minElev: minElev,
+                        maxElev: maxElev,
+                        lineColor: primaryText,
+                        padH: _padH,
+                        scrubFrac: frac,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -346,16 +357,17 @@ final class _ElevationProfilePainter extends CustomPainter {
     if (elevations.length < 2 || size.isEmpty) return;
 
     final span = math.max(10.0, maxElev - minElev);
-    const padV = 9.0;
+    const padTop = 14.0;
+    const padBottom = 14.0;
     final usableW = math.max(1.0, size.width - padH * 2.0);
-    final usableH = math.max(1.0, size.height - padV * 2.0);
+    final usableH = math.max(1.0, size.height - padTop - padBottom);
     final count = elevations.length;
 
     final pts = <Offset>[];
     for (var i = 0; i < count; i++) {
       final x = padH + usableW * (i / (count - 1));
       final norm = ((elevations[i] - minElev) / span).clamp(0.0, 1.0);
-      final y = padV + usableH * (1.0 - norm);
+      final y = padTop + usableH * (1.0 - norm);
       pts.add(Offset(x, y));
     }
 
@@ -373,13 +385,27 @@ final class _ElevationProfilePainter extends CustomPainter {
     }
     linePath.lineTo(pts.last.dx, pts.last.dy);
 
+    // Remplissage plein de bout en bout sous la courbe jusqu'au bas du conteneur
+    final fillPath = Path.from(linePath)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0.0, size.height)
+      ..close();
+
+    canvas.drawPath(
+      fillPath,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
     canvas.drawPath(
       linePath,
       Paint()
         ..color = lineColor
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.2
-        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.butt
         ..strokeJoin = StrokeJoin.round
         ..isAntiAlias = true,
     );
