@@ -85,14 +85,14 @@ final class _TracksSelectionBarState extends State<TracksSelectionBar> {
           isActive: widget.isPinned,
           onTap: () => widget.onTogglePin?.call(),
         ),
-      if (widget.showFolderAction)
-        _ConnectedAction(
-          id: 'folder',
-          tooltip: 'Dossier',
-          icon: Icons.create_new_folder_rounded,
-          isActive: false,
-          onTap: widget.onAddToFolder,
-        ),
+      _ConnectedAction(
+        id: 'folder',
+        tooltip: 'Dossier',
+        icon: Icons.create_new_folder_rounded,
+        isActive: false,
+        enabled: widget.showFolderAction,
+        onTap: widget.onAddToFolder,
+      ),
       _ConnectedAction(
         id: 'delete',
         tooltip: 'Supprimer',
@@ -175,12 +175,14 @@ final class _ConnectedAction {
     required this.icon,
     required this.isActive,
     required this.onTap,
+    this.enabled = true,
   });
 
   final String id;
   final String tooltip;
   final IconData icon;
   final bool isActive;
+  final bool enabled;
   final VoidCallback onTap;
 }
 
@@ -216,12 +218,13 @@ final class _ExpressiveConnectedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = action.enabled;
     final fg = action.isActive
         ? AppColors.pureWhite
         : AppColors.primaryText(isDark);
 
     // Actif ou pressé → full rounded ; sinon grand rayon aux extrémités, petit à l'intérieur.
-    final fullRound = action.isActive || isPressed;
+    final fullRound = enabled && (action.isActive || isPressed);
     final leftR = Radius.circular(
       (fullRound || isFirst) ? outerRadius : innerRadius,
     );
@@ -237,32 +240,40 @@ final class _ExpressiveConnectedButton extends StatelessWidget {
 
     return Tooltip(
       message: action.tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => onPressChanged(true),
-        onTapUp: (_) {
-          onPressChanged(false);
-          CimeHaptics.selection();
-          action.onTap();
-        },
-        onTapCancel: () => onPressChanged(false),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 190),
+      child: IgnorePointer(
+        ignoring: !enabled,
+        child: AnimatedOpacity(
+          opacity: enabled ? 1.0 : 0.36,
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          width: isPressed ? pressedWidth : idleWidth,
-          height: height,
-          alignment: Alignment.center,
-          decoration: action.isActive
-              ? DeepBlueRelief.decoration(
-                  borderRadius: radius,
-                  withShadow: false,
-                  isDark: isDark,
-                )
-              : BoxDecoration(
-                  color: secondaryBg,
-                  borderRadius: radius,
-                ),
-          child: Icon(action.icon, size: 22, color: fg),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => onPressChanged(true),
+            onTapUp: (_) {
+              onPressChanged(false);
+              CimeHaptics.selection();
+              action.onTap();
+            },
+            onTapCancel: () => onPressChanged(false),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 190),
+              curve: Curves.easeOutCubic,
+              width: (enabled && isPressed) ? pressedWidth : idleWidth,
+              height: height,
+              alignment: Alignment.center,
+              decoration: action.isActive
+                  ? DeepBlueRelief.decoration(
+                      borderRadius: radius,
+                      withShadow: false,
+                      isDark: isDark,
+                    )
+                  : BoxDecoration(
+                      color: secondaryBg,
+                      borderRadius: radius,
+                    ),
+              child: Icon(action.icon, size: 22, color: fg),
+            ),
+          ),
         ),
       ),
     );
