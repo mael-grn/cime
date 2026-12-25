@@ -3,9 +3,9 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_animated_input.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/widgets/form/cime_animated_input.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
 
 /// Popup de modification du titre d'un élément du Carnet.
 final class RenameTrackDialog extends StatefulWidget {

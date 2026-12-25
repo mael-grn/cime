@@ -3,8 +3,8 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
 
 /// Popup de confirmation avant suppression d'un ou plusieurs dossiers / éléments du Carnet.
 final class ConfirmDeleteCarnetDialog extends StatelessWidget {

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/snow_algo_guide_graphics.dart';
-import 'package:cime/widgets/snow_param_tile.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/snow/snow_algo_guide_graphics.dart';
+import 'package:cime/widgets/specific/snow/snow_param_tile.dart';
 
 /// Page explicative (lecture seule) détaillant le fonctionnement de l'algorithme
 /// neige : sources de données, chaîne de calcul et liste des paramètres qui

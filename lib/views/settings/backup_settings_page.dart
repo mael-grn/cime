@@ -10,8 +10,8 @@ import 'package:cime/enums/app_color_palette.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/services/backup_service.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
 
 /// Sous-page « Sauvegarde & Export » : export/import JSON et réinitialisation.
 final class BackupSettingsPage extends StatelessWidget {

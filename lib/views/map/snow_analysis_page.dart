@@ -9,12 +9,12 @@ import 'package:cime/models/snow_profile.dart';
 import 'package:cime/models/snow_route_sample.dart';
 import 'package:cime/models/snow_timeline_event.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_loader.dart';
-import 'package:cime/widgets/cime_segmented_control.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/snow_hour_wheel_picker.dart';
-import 'package:cime/widgets/snow_morphing_shape.dart';
-import 'package:cime/widgets/snow_timeline_scrubber.dart';
+import 'package:cime/widgets/generic/cime_loader.dart';
+import 'package:cime/widgets/form/cime_segmented_control.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/snow/snow_hour_wheel_picker.dart';
+import 'package:cime/widgets/specific/snow/snow_morphing_shape.dart';
+import 'package:cime/widgets/specific/snow/snow_timeline_scrubber.dart';
 
 /// Sous-page d'analyse neige : grande forme M3 Expressive ancrée en haut qui
 /// morphose + tourne en continu, tuiles Bento glissantes en dessous, et points

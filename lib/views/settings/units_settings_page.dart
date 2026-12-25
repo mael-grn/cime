@@ -3,9 +3,9 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/coordinate_format.dart';
 import 'package:cime/enums/unit_system.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_segmented_control.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/form/cime_segmented_control.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
 
 /// Sous-page « Unités & Coordonnées » : système métrique/impérial et format DD/DMS.
 final class UnitsSettingsPage extends StatelessWidget {

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cime/widgets/elevation_profile_chart.dart';
+import 'package:cime/widgets/specific/tracks/elevation_profile_chart.dart';
 
 /// Génère un profil linéaire d'altitude sur [samples] points.
 List<double> _linearProfile(double startM, double endM, {int samples = 40}) {

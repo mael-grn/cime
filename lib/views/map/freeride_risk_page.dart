@@ -3,9 +3,9 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/freeride_avalanche_assessment.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/risk_evaluation_sections.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/risk/risk_evaluation_sections.dart';
 
 /// Sous-page détaillée d'évaluation du risque d'avalanche d'une piste freeride,
 /// croisant son profil topographique (pente, exposition, altitude) et le BERA complet.

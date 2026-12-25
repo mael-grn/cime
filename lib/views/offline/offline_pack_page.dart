@@ -14,8 +14,8 @@ import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/views/offline/offline_zone_grid_picker.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
 
 /// Page de préparation d'une sortie hors-ligne :
 /// - Date de la sortie (Aujourd'hui / Demain si BERA publié ~16h)

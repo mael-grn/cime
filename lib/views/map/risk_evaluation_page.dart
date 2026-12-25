@@ -4,9 +4,9 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/utils/avalanche_risk_utils.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/risk_evaluation_sections.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/risk/risk_evaluation_sections.dart';
 
 /// Sous-page dédiée à l'évaluation du risque avalanche d'un point inspecté :
 /// synthèse du point (risque, pente, exposition, altitude), puis bulletin BERA complet.

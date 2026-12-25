@@ -3,8 +3,8 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
 
 /// Popup de confirmation avant la réinitialisation de tous les réglages.
 final class ConfirmResetSettingsDialog extends StatelessWidget {

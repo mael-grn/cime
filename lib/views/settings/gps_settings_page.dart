@@ -6,12 +6,12 @@ import 'package:cime/dialogs/gps_eco_warning_dialog.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/services/avalanche_alert_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_segmented_control.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/modern_opacity_slider.dart';
-import 'package:cime/widgets/modern_toggle.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/form/cime_segmented_control.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/form/modern_opacity_slider.dart';
+import 'package:cime/widgets/form/modern_toggle.dart';
 
 /// Sous-page « GPS & Batterie » : précision d'échantillonnage et pause automatique.
 final class GpsSettingsPage extends StatelessWidget {

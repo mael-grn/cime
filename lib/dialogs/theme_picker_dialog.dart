@@ -3,9 +3,9 @@ import 'package:cime/controllers/theme_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/theme_reveal_overlay.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/generic/theme_reveal_overlay.dart';
 
 /// Popup de choix du thème (Clair, Sombre, Suivre le système).
 /// Tous les boutons sont secondaires sauf celui sélectionné (`CimeWaveToggleButton`).

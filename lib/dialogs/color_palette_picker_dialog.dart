@@ -6,10 +6,10 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/enums/app_color_palette.dart';
 import 'package:cime/services/dynamic_color_service.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_material_you_icon.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/theme_reveal_overlay.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_material_you_icon.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/generic/theme_reveal_overlay.dart';
 
 /// Popup de choix de la palette d'accentuation (Glacier, Granit, Sauge,
 /// Alpenglow, Ocre). Même principe que `ThemePickerDialog` : boutons

@@ -38,6 +38,10 @@ final class AvalancheAlertEvent {
   String get metricsSummary =>
       'Pente ${slopeDeg.round()}° · $aspectCardinal · ${GeoUtils.formatElevation(elevationM)}';
 
+  String get alertMessage => isExtreme
+      ? 'Vous entrez dans une zone de risque extrême selon le BERA. Dégagez la pente dès que possible et vérifiez votre itinéraire.'
+      : 'Vous entrez dans une zone exposée selon le BERA. Évaluez le terrain, espacez-vous et adaptez votre itinéraire.';
+
   String get notificationBody {
     final sector = massifName.isNotEmpty ? ' · $massifName' : '';
     return '$metricsSummary (BERA $beraRisk/5$sector)';

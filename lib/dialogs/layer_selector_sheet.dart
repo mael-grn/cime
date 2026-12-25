@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/map_state_controller.dart';
 import 'package:cime/controllers/snow_controller.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
-import 'package:cime/widgets/layers_popup_content.dart';
+import 'package:cime/widgets/specific/map/layers_popup_content.dart';
 
 /// Popup officielle de sélection des couches IGN, pentes, enneigement et traces,
 /// ouvrable en glissement classique ou en morphisme depuis le bouton rond de la barre de nav.

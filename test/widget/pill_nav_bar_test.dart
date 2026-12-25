@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
-import 'package:cime/widgets/pill_nav_bar.dart';
+import 'package:cime/widgets/specific/navigation/pill_nav_bar.dart';
 
 void main() {
   testWidgets(

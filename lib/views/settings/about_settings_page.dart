@@ -3,8 +3,8 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/safety_warning_dialog.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
 
 /// Sous-page « Sécurité & À propos » : clause de sécurité BERA et licences IGN.
 final class AboutSettingsPage extends StatelessWidget {

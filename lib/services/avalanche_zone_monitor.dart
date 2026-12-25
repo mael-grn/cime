@@ -180,6 +180,12 @@ final class AvalancheZoneMonitor {
     }
   }
 
+  void setOnAlertStoppedHandler(VoidCallback? onStopped) =>
+      _alertService.setOnAlertStoppedHandler(onStopped);
+
+  Future<void> triggerManualAlert(AvalancheAlertEvent event) =>
+      _alertService.triggerAlert(event);
+
   Future<void> stopAlert() => _alertService.stopAlert();
 }
 

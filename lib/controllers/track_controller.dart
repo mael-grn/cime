@@ -34,6 +34,13 @@ final class TrackController extends ChangeNotifier {
         _onTracksDeleted = onTracksDeleted,
         _tracks = List<Track>.of(_starterTracks) {
     _backgroundActivityService.setTogglePauseHandler(togglePause);
+    _avalancheMonitor?.setOnAlertStoppedHandler(_handleNativeAlertStopped);
+  }
+
+  void _handleNativeAlertStopped() {
+    if (_activeAvalancheAlert == null) return;
+    _activeAvalancheAlert = null;
+    notifyListeners();
   }
 
   final GpxService _gpxService;
@@ -217,6 +224,27 @@ final class TrackController extends ChangeNotifier {
     final monitor = _avalancheMonitor;
     if (monitor != null) {
       unawaited(monitor.stopAlert());
+    }
+    notifyListeners();
+  }
+
+  /// Déclenche une alerte avalanche simulée (risque 4/5) depuis Réglages > Tests
+  /// afin de vérifier le son moderne, la longue vibration, la notification push et la popup.
+  Future<void> triggerTestAvalancheAlert() async {
+    await _backgroundActivityService.ensureNotificationPermission();
+    final event = AvalancheAlertEvent(
+      riskLevel: 3,
+      slopeDeg: 38.0,
+      aspectDeg: 45.0,
+      elevationM: 2450.0,
+      massifName: 'Test',
+      beraRisk: 3,
+      triggeredAt: DateTime.now(),
+    );
+    _activeAvalancheAlert = event;
+    final monitor = _avalancheMonitor;
+    if (monitor != null) {
+      unawaited(monitor.triggerManualAlert(event));
     }
     notifyListeners();
   }
@@ -728,6 +756,7 @@ final class TrackController extends ChangeNotifier {
     _speedHapticTimer?.cancel();
     CimeHaptics.stopGForceHaptics();
     _gpsSub?.cancel();
+    _avalancheMonitor?.setOnAlertStoppedHandler(null);
     _avalancheMonitor?.reset(stopAudio: true);
     _backgroundActivityService.setTogglePauseHandler(null);
     unawaited(_backgroundActivityService.stop());

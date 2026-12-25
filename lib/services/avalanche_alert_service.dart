@@ -24,7 +24,23 @@ class AvalancheAlertService {
     }
   }
 
-  /// Déclenche le son dédié, la longue vibration et la notification prioritaire.
+  /// Enregistre un callback invoqué quand l'alerte plein écran s'arrête
+  /// (action utilisateur « ARRÊTER » ou expiration automatique).
+  void setOnAlertStoppedHandler(VoidCallback? onStopped) {
+    if (!_isChannelReady) return;
+    if (onStopped == null) {
+      _channel.setMethodCallHandler(null);
+      return;
+    }
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onAlertStopped') {
+        onStopped();
+      }
+    });
+  }
+
+  /// Déclenche l'alerte plein écran (même écran éteint), le son moderne,
+  /// la longue vibration et laisse une notification récapitulative à l'arrêt.
   Future<void> triggerAlert(AvalancheAlertEvent event) async {
     if (!_isChannelReady) {
       await _fallbackVibrate();
@@ -36,6 +52,8 @@ class AvalancheAlertService {
         <String, Object>{
           'title': event.title,
           'body': event.notificationBody,
+          'metrics': event.metricsSummary,
+          'message': event.alertMessage,
           'riskScale': event.estimatedScale,
         },
       );
@@ -43,6 +61,30 @@ class AvalancheAlertService {
       await _fallbackVibrate();
     } on MissingPluginException {
       await _fallbackVibrate();
+    }
+  }
+
+  /// Indique si Android autorise l'affichage plein écran sur l'écran verrouillé (Android 14+).
+  Future<bool> canUseFullScreenIntent() async {
+    if (!_isChannelReady) return true;
+    try {
+      return await _channel.invokeMethod<bool>('canUseFullScreenIntent') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  /// Ouvre les réglages système Android pour autoriser les alertes plein écran.
+  Future<void> openFullScreenIntentSettings() async {
+    if (!_isChannelReady) return;
+    try {
+      await _channel.invokeMethod<bool>('openFullScreenIntentSettings');
+    } on PlatformException {
+      // Ignorer.
+    } on MissingPluginException {
+      // Ignorer.
     }
   }
 

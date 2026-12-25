@@ -4,21 +4,23 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
+import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/avalanche_alert_dialog.dart';
 import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
+import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
-import 'package:cime/widgets/activity_recording_pill.dart';
-import 'package:cime/widgets/avalanche_alert_banner.dart';
-import 'package:cime/widgets/cime_dock_swap_transition.dart';
-import 'package:cime/widgets/pill_nav_bar.dart';
+import 'package:cime/widgets/specific/activity_recording_pill.dart';
+import 'package:cime/widgets/generic/cime_dock_swap_transition.dart';
+import 'package:cime/widgets/specific/navigation/pill_nav_bar.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Shell principal avec glissé directionnel cohérent et pilule d'activité morphante.
@@ -29,12 +31,74 @@ final class AppShellView extends StatefulWidget {
   State<AppShellView> createState() => _AppShellViewState();
 }
 
-final class _AppShellViewState extends State<AppShellView> {
+final class _AppShellViewState extends State<AppShellView>
+    with WidgetsBindingObserver {
   static const Duration _transitionDuration = Duration(milliseconds: 360);
   static const Curve _transitionCurve = AppAnimations.appleCurve;
 
   final PageStorageBucket _bucket = PageStorageBucket();
   bool _isActivityExpanded = false;
+  TrackController? _boundTrackController;
+  AvalancheAlertEvent? _presentedAlert;
+  bool _isAlertDialogOpen = false;
+  AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = AppScope.of(context).trackController;
+    if (_boundTrackController != controller) {
+      _boundTrackController?.removeListener(_onTrackControllerChanged);
+      _boundTrackController = controller;
+      controller.addListener(_onTrackControllerChanged);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleState = state;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _boundTrackController?.removeListener(_onTrackControllerChanged);
+    super.dispose();
+  }
+
+  void _onTrackControllerChanged() {
+    if (!mounted) return;
+    final controller = _boundTrackController;
+    if (controller == null) return;
+    final alert = controller.activeAvalancheAlert;
+    if (alert == null) {
+      _presentedAlert = null;
+      return;
+    }
+    if (_lifecycleState != AppLifecycleState.resumed) return;
+    if (_isAlertDialogOpen || identical(alert, _presentedAlert)) return;
+
+    _presentedAlert = alert;
+    _isAlertDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _isAlertDialogOpen = false;
+        return;
+      }
+      await AvalancheAlertDialog.show(
+        context,
+        event: alert,
+        onStop: controller.dismissAvalancheAlert,
+      );
+      _isAlertDialogOpen = false;
+    });
+  }
 
   static const List<Widget> _pages = <Widget>[
     MapView(key: ValueKey<AppTab>(AppTab.map)),
@@ -221,17 +285,6 @@ final class _AppShellViewState extends State<AppShellView> {
                             },
                       child: _pages[i],
                     ),
-                  // Alerte zone avalanche (risque 4/5 ou 5/5) pendant une activité
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: SafeArea(
-                      bottom: false,
-                      child: AvalancheAlertBanner(
-                        event: trackController.activeAvalancheAlert,
-                        onDismiss: trackController.dismissAvalancheAlert,
-                      ),
-                    ),
-                  ),
                   // Barrière invisible pour refermer la pilule dépliée au clic en dehors
                   if (activityExpanded)
                     Positioned.fill(

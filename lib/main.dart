@@ -28,7 +28,7 @@ import 'package:cime/services/settings_store.dart';
 import 'package:cime/services/snow_render_worker.dart';
 import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/services/tile_cache_service.dart';
-import 'package:cime/widgets/theme_reveal_overlay.dart';
+import 'package:cime/widgets/generic/theme_reveal_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

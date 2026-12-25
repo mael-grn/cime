@@ -4,9 +4,9 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/track_map_preview.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/specific/tracks/track_map_preview.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Popup ancrée en bas affichant le résumé de l'activité terminée :

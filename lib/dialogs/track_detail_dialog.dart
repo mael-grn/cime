@@ -5,10 +5,10 @@ import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/track_card_parts.dart';
-import 'package:cime/widgets/track_map_preview.dart';
-import 'package:cime/widgets/track_summary_card.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/specific/tracks/track_card_parts.dart';
+import 'package:cime/widgets/specific/tracks/track_map_preview.dart';
+import 'package:cime/widgets/specific/tracks/track_summary_card.dart';
 
 /// Popup officielle affichant le détail d'une trace, activité ou point sauvegardé :
 /// aperçu IGN cliquable, stats (ou uniquement coordonnées pour un point),

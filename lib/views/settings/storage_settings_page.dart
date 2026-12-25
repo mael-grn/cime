@@ -4,11 +4,11 @@ import 'package:cime/controllers/settings_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/services/storage_manager_service.dart';
 import 'package:cime/utils/geo_utils.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_loader.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/cime_segmented_control.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_loader.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/form/cime_segmented_control.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
 
 /// Sous-page « Stockage & Hors-ligne » : occupation réelle du stockage local,
 /// limite du cache temporaire et purge propre du cache temporaire.

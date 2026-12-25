@@ -8,7 +8,7 @@ import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/ski_resort_vector_layer.dart';
+import 'package:cime/widgets/specific/map/ski_resort_vector_layer.dart';
 
 /// Encadré carte avec quadrillage simple (sans changement d'échelle ni boutons +/-),
 /// rendu en un seul `CustomPainter` ultra fluide pour sélectionner des carrés.

@@ -4,11 +4,11 @@ import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/utils/cime_haptics.dart';
-import 'package:cime/widgets/cime_animated_input.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/cime_press_darken.dart';
+import 'package:cime/widgets/form/cime_animated_input.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_press_darken.dart';
 
 /// Résultat retourné par [FolderPickerDialog] : soit la racine, soit un dossier existant (id),
 /// soit un nouveau nom de dossier à créer.

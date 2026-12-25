@@ -14,10 +14,10 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/offline/offline_zone_grid_picker.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/expressive_wavy_progress_bar.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/generic/expressive_wavy_progress_bar.dart';
 
 /// Page de détail d'une sortie hors-ligne téléchargée (ou en cours) :
 /// quadrillage non modifiable, date, date de suppression automatique (sur-lendemain),
@@ -268,6 +268,7 @@ final class _OfflineOutingDetailPageState
                 variant: CimeButtonVariant.danger,
                 height: 48,
                 onPressed: () async {
+                  CimeHaptics.selection();
                   final deleted = await ConfirmDeleteOutingDialog.show(
                     context,
                     onConfirm: () async {

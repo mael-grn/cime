@@ -4,7 +4,7 @@ import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_sheet_morph_frame.dart';
-import 'package:cime/widgets/frosted_glass_surface.dart';
+import 'package:cime/widgets/generic/frosted_glass_surface.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Composant unique pour toutes les popups ancrées en bas de Cime :

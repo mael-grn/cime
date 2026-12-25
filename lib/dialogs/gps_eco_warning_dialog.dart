@@ -4,8 +4,8 @@ import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
 
 /// Popup d'avertissement affichée lors du passage en mode GPS Éco afin de
 /// prévenir l'utilisateur de la distance d'imprécision (~25 m).

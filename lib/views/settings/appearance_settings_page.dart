@@ -5,10 +5,10 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/color_palette_picker_dialog.dart';
 import 'package:cime/dialogs/theme_picker_dialog.dart';
 import 'package:cime/enums/app_color_palette.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_material_you_icon.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/modern_toggle.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_material_you_icon.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/form/modern_toggle.dart';
 
 /// Sous-page « Apparence » : thème (Clair / Sombre / Système), palette de
 /// couleurs et retours haptiques.

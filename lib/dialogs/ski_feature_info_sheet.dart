@@ -15,10 +15,10 @@ import 'package:cime/utils/ski_hit_test.dart';
 import 'package:cime/models/snow_route_sample.dart';
 import 'package:cime/views/map/freeride_risk_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/elevation_profile_chart.dart';
-import 'package:cime/widgets/freeride_risk_summary_card.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/specific/tracks/elevation_profile_chart.dart';
+import 'package:cime/widgets/specific/risk/freeride_risk_summary_card.dart';
 
 typedef BeraFetcher = Future<BeraBulletin?> Function({
   required double lat,

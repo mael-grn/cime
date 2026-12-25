@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/layer_type.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_segmented_control.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/modern_toggle.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/form/cime_segmented_control.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/form/modern_toggle.dart';
 
 /// Sous-page « Carte & Affichage » : fond au lancement et verrouillage Nord.
 final class MapSettingsPage extends StatelessWidget {

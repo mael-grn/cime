@@ -11,13 +11,13 @@ import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/models/carnet_node.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
-import 'package:cime/widgets/carnet_folder_card.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/library_animated_column.dart';
-import 'package:cime/widgets/library_pinned_grid.dart';
-import 'package:cime/widgets/scroll_nav_fade_wrapper.dart';
-import 'package:cime/widgets/track_summary_card.dart';
-import 'package:cime/widgets/tracks_selection_bar.dart';
+import 'package:cime/widgets/specific/tracks/carnet_folder_card.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/tracks/library_animated_column.dart';
+import 'package:cime/widgets/specific/tracks/library_pinned_grid.dart';
+import 'package:cime/widgets/generic/scroll_nav_fade_wrapper.dart';
+import 'package:cime/widgets/specific/tracks/track_summary_card.dart';
+import 'package:cime/widgets/specific/tracks/tracks_selection_bar.dart';
 
 /// Sous-page affichant l'intégralité du contenu de la Bibliothèque
 /// (dossiers, sous-dossiers, activités, tracés et points enregistrés).

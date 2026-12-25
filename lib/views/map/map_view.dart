@@ -31,16 +31,16 @@ import 'package:cime/utils/track_hit_test.dart';
 import 'package:cime/views/map/risk_evaluation_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
-import 'package:cime/widgets/cime_loader.dart';
-import 'package:cime/widgets/elevated_track_overlay.dart';
-import 'package:cime/widgets/map_control_button.dart';
-import 'package:cime/widgets/map_search_bar.dart';
-import 'package:cime/widgets/radial_propagation_layer.dart';
-import 'package:cime/widgets/saved_point_pin.dart';
-import 'package:cime/widgets/ski_resort_bubbles_layer.dart';
-import 'package:cime/widgets/ski_resort_vector_layer.dart';
-import 'package:cime/widgets/snow_point_bubble.dart';
-import 'package:cime/widgets/user_location_marker.dart';
+import 'package:cime/widgets/generic/cime_loader.dart';
+import 'package:cime/widgets/specific/map/elevated_track_overlay.dart';
+import 'package:cime/widgets/specific/map/map_control_button.dart';
+import 'package:cime/widgets/specific/map/map_search_bar.dart';
+import 'package:cime/widgets/specific/map/radial_propagation_layer.dart';
+import 'package:cime/widgets/specific/map/saved_point_pin.dart';
+import 'package:cime/widgets/specific/map/ski_resort_bubbles_layer.dart';
+import 'package:cime/widgets/specific/map/ski_resort_vector_layer.dart';
+import 'package:cime/widgets/specific/snow/snow_point_bubble.dart';
+import 'package:cime/widgets/specific/map/user_location_marker.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Écran carte plein écran 100 % offline-first (premier onglet de la barre pilule).

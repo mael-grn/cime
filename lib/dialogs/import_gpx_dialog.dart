@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/dialogs/cime_bottom_sheet.dart';
-import 'package:cime/widgets/cime_pill_button.dart';
+import 'package:cime/widgets/generic/cime_pill_button.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Popup ancrée en bas informant l'utilisateur qu'il va sélectionner un fichier

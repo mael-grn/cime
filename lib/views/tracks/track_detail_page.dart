@@ -12,12 +12,12 @@ import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/offline/offline_outing_detail_page.dart';
 import 'package:cime/views/offline/offline_pack_page.dart';
-import 'package:cime/widgets/carnet_point_conditions_section.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/cime_sub_page.dart';
-import 'package:cime/widgets/elevation_profile_chart.dart';
-import 'package:cime/widgets/modern_toggle.dart';
-import 'package:cime/widgets/track_map_preview.dart';
+import 'package:cime/widgets/specific/tracks/carnet_point_conditions_section.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/specific/tracks/elevation_profile_chart.dart';
+import 'package:cime/widgets/form/modern_toggle.dart';
+import 'package:cime/widgets/specific/tracks/track_map_preview.dart';
 
 /// Sous-page affichant le détail complet d'une trace, activité ou point sauvegardé :
 /// aperçu IGN, qualité de neige & risque (pour un point), statistiques,

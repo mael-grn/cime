@@ -7,9 +7,9 @@ import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
-import 'package:cime/widgets/cime_close_button.dart';
-import 'package:cime/widgets/cime_grouped_column.dart';
-import 'package:cime/widgets/elevation_profile_chart.dart';
+import 'package:cime/widgets/generic/cime_close_button.dart';
+import 'package:cime/widgets/generic/cime_grouped_column.dart';
+import 'package:cime/widgets/specific/tracks/elevation_profile_chart.dart';
 
 /// Popup affichée au clic sur un tracé GPX ou une activité sur la carte,
 /// avec son profil altimétrique/pente MNT, ses statistiques clés et un bouton vers le Carnet.
