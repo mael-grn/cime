@@ -1,16 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/models/elevation_point.dart';
+import 'package:cime/models/ski_feature.dart';
 import 'package:cime/services/avalanche_alert_service.dart';
 import 'package:cime/services/avalanche_zone_monitor.dart';
+import 'package:cime/services/ski_resort_service.dart';
+import 'package:cime/utils/ski_piste_proximity.dart';
 
 final class _FakeAlertService extends AvalancheAlertService {
   final List<AvalancheAlertEvent> triggered = <AvalancheAlertEvent>[];
   int stopCount = 0;
 
   @override
-  Future<void> triggerAlert(AvalancheAlertEvent event) async {
+  Future<void> triggerAlert(
+    AvalancheAlertEvent event, {
+    double volume = 1.0,
+  }) async {
     triggered.add(event);
   }
 
@@ -161,6 +168,100 @@ void main() {
 
       expect(await monitor.evaluate(point), isNull);
       expect(fakeService.triggered, isEmpty);
+    });
+
+    test('inhibe l\'alerte à moins de 50 m d\'une piste balisée mais pas sur freeride', () async {
+      const redPiste = SkiPiste(
+        id: 1,
+        name: 'Piste Rouge',
+        difficulty: SkiPisteDifficulty.intermediate,
+        points: <LatLng>[
+          LatLng(45.9200, 6.8700),
+          LatLng(45.9220, 6.8700),
+        ],
+      );
+      const freerideRun = SkiPiste(
+        id: 2,
+        name: 'Couloir Freeride',
+        difficulty: SkiPisteDifficulty.freeride,
+        points: <LatLng>[
+          LatLng(45.9200, 6.8800),
+          LatLng(45.9220, 6.8800),
+        ],
+      );
+      final cellKey = SkiResortIndex.cellKey(
+        (45.92 / SkiResortIndex.cellSizeDeg).floor(),
+        (6.87 / SkiResortIndex.cellSizeDeg).floor(),
+      );
+      final index = SkiResortIndex(
+        pistesByCell: <int, List<SkiPiste>>{
+          cellKey: <SkiPiste>[redPiste, freerideRun],
+        },
+        liftsByCell: const <int, List<SkiLift>>{},
+      );
+
+      // ~20 m de la piste rouge -> exclu
+      expect(
+        SkiPisteProximity.isNearMarkedPiste(
+          index: index,
+          lat: 45.9210,
+          lng: 6.87025,
+        ),
+        isTrue,
+      );
+
+      // ~100 m de la piste rouge -> non exclu
+      expect(
+        SkiPisteProximity.isNearMarkedPiste(
+          index: index,
+          lat: 45.9210,
+          lng: 6.8713,
+        ),
+        isFalse,
+      );
+
+      // Sur la piste freeride -> non exclu (hors-piste non sécurisé)
+      expect(
+        SkiPisteProximity.isNearMarkedPiste(
+          index: index,
+          lat: 45.9210,
+          lng: 6.8800,
+        ),
+        isFalse,
+      );
+
+      final fakeService = _FakeAlertService();
+      final monitor = AvalancheZoneMonitor(
+        terrainSampler: (_, _) async => (
+          elevationM: 2450.0,
+          slopeDeg: 38.0,
+          aspectDeg: 0.0,
+        ),
+        beraFetcher: (_, _) async => makeBera(riskMax: 4),
+        isNearMarkedPiste: (lat, lng) async =>
+            SkiPisteProximity.isNearMarkedPiste(
+              index: index,
+              lat: lat,
+              lng: lng,
+            ),
+        alertService: fakeService,
+      );
+
+      // Sur la piste rouge -> pas d'alerte
+      expect(
+        await monitor.evaluate(
+          const ElevationPoint(lat: 45.9210, lng: 6.8702, elevationM: 2450),
+        ),
+        isNull,
+      );
+      expect(fakeService.triggered, isEmpty);
+
+      // Sur l'itinéraire freeride -> alerte déclenchée
+      final alert = await monitor.evaluate(
+        const ElevationPoint(lat: 45.9210, lng: 6.8800, elevationM: 2450),
+      );
+      expect(alert, isNotNull);
+      expect(fakeService.triggered.length, 1);
     });
   });
 }

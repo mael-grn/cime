@@ -7,8 +7,10 @@ import 'package:cime/models/elevation_point.dart';
 import 'package:cime/services/avalanche_alert_service.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/meteo_france_service.dart';
+import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/avalanche_risk_utils.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
+import 'package:cime/utils/ski_piste_proximity.dart';
 import 'package:cime/utils/terrarium_png_decoder.dart';
 
 typedef TerrainPointSample = ({
@@ -23,6 +25,11 @@ typedef TerrainPointSampler = Future<TerrainPointSample?> Function(
 );
 
 typedef BeraBulletinFetcher = Future<BeraBulletin?> Function(
+  double lat,
+  double lng,
+);
+
+typedef MarkedPisteProximityChecker = Future<bool> Function(
   double lat,
   double lng,
 );
@@ -42,6 +49,7 @@ final class AvalancheZoneMonitor {
   AvalancheZoneMonitor({
     required TerrainPointSampler terrainSampler,
     required BeraBulletinFetcher beraFetcher,
+    MarkedPisteProximityChecker? isNearMarkedPiste,
     AvalancheAlertService alertService = const AvalancheAlertService(),
     DateTime Function()? clock,
     this.cooldown = const Duration(seconds: 120),
@@ -50,19 +58,23 @@ final class AvalancheZoneMonitor {
     this.rearmSafeSamples = 2,
   })  : _terrainSampler = terrainSampler,
         _beraFetcher = beraFetcher,
+        _isNearMarkedPiste = isNearMarkedPiste,
         _alertService = alertService,
         _clock = clock ?? DateTime.now;
 
-  /// Construit un moniteur connecté aux services offline-first [DemTileService]
-  /// et [MeteoFranceService] avec cache mémoire de la tuile MNT courante
+  /// Construit un moniteur connecté aux services offline-first [DemTileService],
+  /// [MeteoFranceService] et [SkiResortService] (exclusion à ≤ 50 m des pistes
+  /// balisées de ski alpin), avec cache mémoire de la tuile MNT courante
   /// (décodage PNG en Isolate) et du bulletin BERA courant.
   factory AvalancheZoneMonitor.fromServices({
     required DemTileService demService,
     required MeteoFranceService meteoFranceService,
+    SkiResortService? skiResortService,
     AvalancheAlertService alertService = const AvalancheAlertService(),
   }) {
     final tileCache = _SingleDemTileCache(demService);
     final beraCache = <int, BeraBulletin?>{};
+    final resortService = skiResortService ?? SkiResortService();
     return AvalancheZoneMonitor(
       terrainSampler: tileCache.sample,
       beraFetcher: (lat, lng) async {
@@ -78,6 +90,15 @@ final class AvalancheZoneMonitor {
         }
         return fetched;
       },
+      isNearMarkedPiste: (lat, lng) async {
+        final index = SkiResortService.cachedIndex ??
+            await resortService.loadIndex();
+        return SkiPisteProximity.isNearMarkedPiste(
+          index: index,
+          lat: lat,
+          lng: lng,
+        );
+      },
       alertService: alertService,
     );
   }
@@ -88,6 +109,7 @@ final class AvalancheZoneMonitor {
 
   final TerrainPointSampler _terrainSampler;
   final BeraBulletinFetcher _beraFetcher;
+  final MarkedPisteProximityChecker? _isNearMarkedPiste;
   final AvalancheAlertService _alertService;
   final DateTime Function() _clock;
   final Duration cooldown;
@@ -99,11 +121,20 @@ final class AvalancheZoneMonitor {
   int _lastAlertedLevel = 0;
   int _consecutiveSafeSamples = 0;
   bool _inDangerZone = false;
+  bool pisteExclusionEnabled = true;
 
   /// Évalue le point GPS courant. Retourne un [AvalancheAlertEvent] si une
   /// alerte vient d'être déclenchée, `null` sinon.
   Future<AvalancheAlertEvent?> evaluate(ElevationPoint point) async {
     try {
+      final nearPisteCheck = _isNearMarkedPiste;
+      if (pisteExclusionEnabled &&
+          nearPisteCheck != null &&
+          await nearPisteCheck(point.lat, point.lng)) {
+        _recordSafeSample();
+        return null;
+      }
+
       final bera = await _beraFetcher(point.lat, point.lng);
       if (bera == null || bera.riskMax <= 0) return null;
 
@@ -121,11 +152,7 @@ final class AvalancheZoneMonitor {
 
       final now = _clock();
       if (level < alertMinRiskLevel) {
-        _consecutiveSafeSamples++;
-        if (_consecutiveSafeSamples >= rearmSafeSamples) {
-          _inDangerZone = false;
-          _lastAlertedLevel = 0;
-        }
+        _recordSafeSample();
         return null;
       }
 
@@ -152,6 +179,14 @@ final class AvalancheZoneMonitor {
       return event;
     } catch (_) {
       return null;
+    }
+  }
+
+  void _recordSafeSample() {
+    _consecutiveSafeSamples++;
+    if (_consecutiveSafeSamples >= rearmSafeSamples) {
+      _inDangerZone = false;
+      _lastAlertedLevel = 0;
     }
   }
 
@@ -183,8 +218,11 @@ final class AvalancheZoneMonitor {
   void setOnAlertStoppedHandler(VoidCallback? onStopped) =>
       _alertService.setOnAlertStoppedHandler(onStopped);
 
-  Future<void> triggerManualAlert(AvalancheAlertEvent event) =>
-      _alertService.triggerAlert(event);
+  Future<void> triggerManualAlert(
+    AvalancheAlertEvent event, {
+    double volume = 1.0,
+  }) =>
+      _alertService.triggerAlert(event, volume: volume);
 
   Future<void> stopAlert() => _alertService.stopAlert();
 }

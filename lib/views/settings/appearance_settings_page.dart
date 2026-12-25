@@ -142,13 +142,27 @@ final class AppearanceSettingsPage extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: Text(
-                        'Retours haptiques',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          color: primaryText,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Retours haptiques',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: primaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Légères vibrations tactiles lors des interactions dans l\'interface.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: secondaryText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),

@@ -11,7 +11,6 @@ import 'package:cime/dialogs/avalanche_alert_dialog.dart';
 import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
-import 'package:cime/dialogs/save_point_dialog.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/carnet_folder.dart';
@@ -94,7 +93,7 @@ final class _AppShellViewState extends State<AppShellView>
       await AvalancheAlertDialog.show(
         context,
         event: alert,
-        onStop: controller.dismissAvalancheAlert,
+        trackController: controller,
       );
       _isAlertDialogOpen = false;
     });
@@ -175,8 +174,6 @@ final class _AppShellViewState extends State<AppShellView>
     switch (action) {
       case TracksAddAction.startActivity:
         await _startActivity(context);
-      case TracksAddAction.addPoint:
-        await _savePoint(context);
       case TracksAddAction.importGpx:
         await _importGpx(context);
       case TracksAddAction.createFolder:
@@ -190,32 +187,6 @@ final class _AppShellViewState extends State<AppShellView>
           AppScope.of(context).trackController.createFolder(name);
         }
     }
-  }
-
-  Future<void> _savePoint(BuildContext context) async {
-    final scope = AppScope.of(context);
-    final pos = scope.mapController.currentPosition;
-    final initialLat = pos?.lat ?? scope.mapController.cameraLat;
-    final initialLng = pos?.lng ?? scope.mapController.cameraLng;
-
-    final existingNames = <String>{
-      for (final t in scope.trackController.tracks) ...<String>[
-        t.name,
-        if (t.massif.isNotEmpty) t.massif,
-      ],
-    };
-    final draft = await SavePointDialog.show(
-      context,
-      initialLat: initialLat,
-      initialLng: initialLng,
-      existingNames: existingNames,
-    );
-    if (draft == null || !context.mounted) return;
-    scope.trackController.addPoint(
-      name: draft.name,
-      lat: draft.lat,
-      lng: draft.lng,
-    );
   }
 
   @override

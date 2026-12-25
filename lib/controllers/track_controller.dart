@@ -65,7 +65,8 @@ final class TrackController extends ChangeNotifier {
 
   GpsAccuracyMode _accuracyMode = GpsAccuracyMode.balanced;
   bool _autoPauseEnabled = true;
-  bool _avalancheAlertsEnabled = true;
+  bool _avalancheAlertsEnabled = false;
+  bool _avalanchePisteExclusionEnabled = true;
   AvalancheAlertEvent? _activeAvalancheAlert;
   bool _isEvaluatingAvalanche = false;
   bool _speedHapticsEnabled = true;
@@ -179,6 +180,7 @@ final class TrackController extends ChangeNotifier {
   GpsAccuracyMode get accuracyMode => _accuracyMode;
   bool get autoPauseEnabled => _autoPauseEnabled;
   bool get avalancheAlertsEnabled => _avalancheAlertsEnabled;
+  bool get avalanchePisteExclusionEnabled => _avalanchePisteExclusionEnabled;
   AvalancheAlertEvent? get activeAvalancheAlert => _activeAvalancheAlert;
   bool get speedHapticsEnabled => _speedHapticsEnabled;
   double get currentSpeedKmh => _currentSpeedKmh;
@@ -218,33 +220,19 @@ final class TrackController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setAvalanchePisteExclusionEnabled(bool value) {
+    if (_avalanchePisteExclusionEnabled == value) return;
+    _avalanchePisteExclusionEnabled = value;
+    _avalancheMonitor?.pisteExclusionEnabled = value;
+    notifyListeners();
+  }
+
   void dismissAvalancheAlert() {
     if (_activeAvalancheAlert == null) return;
     _activeAvalancheAlert = null;
     final monitor = _avalancheMonitor;
     if (monitor != null) {
       unawaited(monitor.stopAlert());
-    }
-    notifyListeners();
-  }
-
-  /// Déclenche une alerte avalanche simulée (risque 4/5) depuis Réglages > Tests
-  /// afin de vérifier le son moderne, la longue vibration, la notification push et la popup.
-  Future<void> triggerTestAvalancheAlert() async {
-    await _backgroundActivityService.ensureNotificationPermission();
-    final event = AvalancheAlertEvent(
-      riskLevel: 3,
-      slopeDeg: 38.0,
-      aspectDeg: 45.0,
-      elevationM: 2450.0,
-      massifName: 'Test',
-      beraRisk: 3,
-      triggeredAt: DateTime.now(),
-    );
-    _activeAvalancheAlert = event;
-    final monitor = _avalancheMonitor;
-    if (monitor != null) {
-      unawaited(monitor.triggerManualAlert(event));
     }
     notifyListeners();
   }

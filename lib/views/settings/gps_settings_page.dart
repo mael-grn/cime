@@ -4,7 +4,6 @@ import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/gps_eco_warning_dialog.dart';
 import 'package:cime/enums/gps_accuracy_mode.dart';
-import 'package:cime/services/avalanche_alert_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/generic/cime_close_button.dart';
 import 'package:cime/widgets/generic/cime_grouped_column.dart';
@@ -28,6 +27,7 @@ final class GpsSettingsPage extends StatelessWidget {
       builder: (context, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final primaryText = AppColors.primaryText(isDark);
+        final secondaryText = AppColors.secondaryText(isDark);
 
         return CimeSubPage(
           title: 'GPS & Batterie',
@@ -70,13 +70,27 @@ final class GpsSettingsPage extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: Text(
-                        'Pause automatique dans les activités',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          color: primaryText,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Pause automatique dans les activités',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: primaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Ignore les micro-déplacements à l\'arrêt pour ne pas fausser la trace.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: secondaryText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -89,39 +103,88 @@ final class GpsSettingsPage extends StatelessWidget {
                     ),
                   ],
                 ),
-                Row(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Alerte zone avalanche (risque 4+)',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          color: primaryText,
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Alerte zone avalanche (risque 4+)',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: primaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Sonne et vibre en activité dès l\'entrée en zone 4/5 ou 5/5.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 12),
+                        ModernToggle(
+                          value: settings.avalancheAlertsEnabled,
+                          onChanged: (enabled) {
+                            settings.setAvalancheAlertsEnabled(enabled);
+                            trackController.setAvalancheAlertsEnabled(enabled);
+                          },
+                        ),
+                      ],
                     ),
                     if (settings.avalancheAlertsEnabled) ...<Widget>[
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: 'Tester l\'alerte',
-                        child: CimeCloseButton(
-                          size: 32,
-                          iconSize: 16,
-                          icon: Icons.volume_up_rounded,
-                          isPrimary: false,
-                          onTap: () => const AvalancheAlertService().previewAlert(),
-                        ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Détection des pistes à proximité',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: primaryText,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Désactive l\'alerte à moins de 50 m d\'une piste balisée (hors freeride).',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    height: 1.35,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          ModernToggle(
+                            value: settings.avalanchePisteExclusionEnabled,
+                            onChanged: (enabled) {
+                              settings.setAvalanchePisteExclusionEnabled(
+                                enabled,
+                              );
+                              trackController.setAvalanchePisteExclusionEnabled(
+                                enabled,
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ],
-                    const SizedBox(width: 12),
-                    ModernToggle(
-                      value: settings.avalancheAlertsEnabled,
-                      onChanged: (enabled) {
-                        settings.setAvalancheAlertsEnabled(enabled);
-                        trackController.setAvalancheAlertsEnabled(enabled);
-                      },
-                    ),
                   ],
                 ),
                 Column(
@@ -130,13 +193,27 @@ final class GpsSettingsPage extends StatelessWidget {
                     Row(
                       children: <Widget>[
                         Expanded(
-                          child: Text(
-                            'Retour haptique de vitesse',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w500,
-                              color: primaryText,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Retour haptique de vitesse',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: primaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Vibre par impulsions en descente selon les paliers de vitesse réglés.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -197,13 +274,27 @@ final class GpsSettingsPage extends StatelessWidget {
                     Row(
                       children: <Widget>[
                         Expanded(
-                          child: Text(
-                            'Vibration force G',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w500,
-                              color: primaryText,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Vibration force G',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: primaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Vibre en continu proportionnellement aux G encaissés en virage.',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.35,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 12),

@@ -9,7 +9,6 @@ import 'package:cime/views/settings/gps_settings_page.dart';
 import 'package:cime/views/settings/map_settings_page.dart';
 import 'package:cime/views/settings/snow_algorithm_settings_page.dart';
 import 'package:cime/views/settings/storage_settings_page.dart';
-import 'package:cime/views/settings/tests_settings_page.dart';
 import 'package:cime/views/settings/units_settings_page.dart';
 import 'package:cime/widgets/generic/cime_grouped_column.dart';
 import 'package:cime/widgets/generic/cime_sub_page.dart';
@@ -133,14 +132,6 @@ final class SettingsView extends StatelessWidget {
                               onTap: () => CimeSubPage.push<void>(
                                 context,
                                 builder: (_) => const AboutSettingsPage(),
-                              ),
-                            ),
-                            _SettingsRowItem(
-                              icon: Icons.science_outlined,
-                              title: 'Tests',
-                              onTap: () => CimeSubPage.push<void>(
-                                context,
-                                builder: (_) => const TestsSettingsPage(),
                               ),
                             ),
                           ],

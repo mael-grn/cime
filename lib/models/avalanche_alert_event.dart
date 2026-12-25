@@ -1,7 +1,4 @@
-import 'package:cime/utils/freeride_risk_utils.dart';
-import 'package:cime/utils/geo_utils.dart';
-
-/// Événement immuable émis lors de l'entrée dans une zone de risque avalanche
+/// Événement immuable émis lors de l'entrée dans une zone à risque d'avalanche
 /// estimé 4/5 (Fort) ou 5/5 (Extrême) pendant une activité en cours.
 final class AvalancheAlertEvent {
   const AvalancheAlertEvent({
@@ -29,21 +26,8 @@ final class AvalancheAlertEvent {
   /// `true` lorsque le risque estimé atteint le palier maximal (5/5 Extrême).
   bool get isExtreme => riskLevel >= 4;
 
-  String get aspectCardinal => FreerideRiskUtils.aspectToCardinal(aspectDeg);
+  String get title => "Vous êtes dans une zone à risque d'avalanche";
 
-  String get title => isExtreme
-      ? 'Zone avalanche · Risque 5/5'
-      : 'Zone avalanche · Risque 4/5';
-
-  String get metricsSummary =>
-      'Pente ${slopeDeg.round()}° · $aspectCardinal · ${GeoUtils.formatElevation(elevationM)}';
-
-  String get alertMessage => isExtreme
-      ? 'Vous entrez dans une zone de risque extrême selon le BERA. Dégagez la pente dès que possible et vérifiez votre itinéraire.'
-      : 'Vous entrez dans une zone exposée selon le BERA. Évaluez le terrain, espacez-vous et adaptez votre itinéraire.';
-
-  String get notificationBody {
-    final sector = massifName.isNotEmpty ? ' · $massifName' : '';
-    return '$metricsSummary (BERA $beraRisk/5$sector)';
-  }
+  String get riskLabel =>
+      isExtreme ? 'Risque 5/5 · Extrême' : 'Risque 4/5 · Fort';
 }

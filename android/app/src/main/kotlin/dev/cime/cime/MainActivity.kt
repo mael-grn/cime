@@ -138,19 +138,17 @@ class MainActivity : FlutterActivity() {
         alertChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "triggerAlert" -> {
-                    val title = call.argument<String>("title") ?: "Zone avalanche · Risque 4/5"
-                    val body = call.argument<String>("body") ?: ""
-                    val metrics = call.argument<String>("metrics") ?: body
-                    val message = call.argument<String>("message")
-                        ?: "Vous entrez dans une zone exposée selon le BERA. Évaluez le terrain et adaptez votre itinéraire."
+                    val title = call.argument<String>("title")
+                        ?: "Vous êtes dans une zone à risque d'avalanche"
+                    val body = call.argument<String>("body") ?: "Risque 4/5 · Fort"
                     val riskScale = call.argument<Int>("riskScale") ?: 4
+                    val volume = (call.argument<Number>("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
                     AvalancheAlertPlayer.triggerAlert(
                         context = applicationContext,
                         title = title,
                         body = body,
-                        metrics = metrics,
-                        message = message,
                         riskScale = riskScale,
+                        volume = volume,
                     )
                     result.success(true)
                 }

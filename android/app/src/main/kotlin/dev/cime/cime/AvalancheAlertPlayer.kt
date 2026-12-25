@@ -21,16 +21,13 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Gestionnaire natif de l'alerte avalanche :
- * - Écran éteint ou verrouillé : réveil écran + alarme plein écran (AvalancheAlarmActivity)
- *   + son moderne en boucle + longue vibration, puis vraie notification push conservée à l'arrêt.
- * - Écran allumé (dans l'app) : vraie notification push heads-up Android + son moderne + longue
- *   vibration (en parallèle de la popup modale Flutter), notification conservée après arrêt.
+ * - Son d'alerte moderne en boucle + longue vibration haute intensité
+ * - Bouton « Arrêter » directement dans la notification système
+ * - Écran éteint/verrouillé : réveil plein écran rouge (AvalancheAlarmActivity),
+ *   puis notification simple conservée à l'arrêt.
  */
 object AvalancheAlertPlayer {
 
@@ -38,6 +35,7 @@ object AvalancheAlertPlayer {
     private const val PUSH_CHANNEL_ID = "cime_avalanche_push_v3"
     private const val ALARM_NOTIFICATION_ID = 4002
     private const val PUSH_NOTIFICATION_ID = 4003
+    private const val STOP_ACTION_REQUEST_CODE = 4004
     private const val AUTO_STOP_DELAY_MS = 30_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -45,10 +43,9 @@ object AvalancheAlertPlayer {
     private var autoStopRunnable: Runnable? = null
     private var vibrationStartRunnable: Runnable? = null
     private var isAlertActive: Boolean = false
-    private var wasLockscreenAlarm: Boolean = false
-    private var lastTitle: String = "Zone avalanche · Risque 4/5"
-    private var lastBody: String = ""
-    private var lastTimeLabel: String = ""
+    private var lastTitle: String = "Vous êtes dans une zone à risque d'avalanche"
+    private var lastRiskLabel: String = "Risque 4/5 · Fort"
+    private var lastRiskScale: Int = 4
 
     @Volatile
     var onAlertStoppedListener: (() -> Unit)? = null
@@ -57,31 +54,27 @@ object AvalancheAlertPlayer {
         context: Context,
         title: String,
         body: String,
-        metrics: String,
-        message: String,
-        riskScale: Int,
+        riskScale: Int = 4,
+        volume: Float = 1.0f,
     ) {
         val appContext = context.applicationContext
+        val clampedVolume = volume.coerceIn(0f, 1f)
         cancelTimers()
 
         isAlertActive = true
         lastTitle = title
-        lastBody = body
-        lastTimeLabel = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+        lastRiskLabel = body
+        lastRiskScale = riskScale.coerceIn(1, 5)
 
         val lockedOrOff = isScreenOffOrLocked(appContext)
-        wasLockscreenAlarm = lockedOrOff
-
         if (lockedOrOff) {
             wakeScreenBriefly(appContext)
-            showFullScreenAlarmNotification(appContext, title, body, metrics, message, riskScale)
-            playDedicatedSoundLoop(appContext)
+            showFullScreenAlarmNotification(appContext, title, body, lastRiskScale)
+            playDedicatedSoundLoop(appContext, clampedVolume)
             playLongVibrationLoop(appContext)
         } else {
-            // Dans l'application : vraie notification push heads-up sur le téléphone + son + longue vibration.
-            // La popup modale Cime est affichée côté Flutter.
-            showPushNotification(appContext, headsUp = true)
-            playDedicatedSoundLoop(appContext)
+            showPushNotification(appContext, headsUp = true, showStopAction = true)
+            playDedicatedSoundLoop(appContext, clampedVolume)
             val vibTask = Runnable {
                 if (isAlertActive) {
                     playLongVibrationLoop(appContext)
@@ -99,22 +92,19 @@ object AvalancheAlertPlayer {
     fun previewAlert(context: Context) {
         triggerAlert(
             context = context,
-            title = "Zone avalanche · Risque 4/5",
-            body = "Pente 38° · NE · 2 450 m (BERA 3/5 · Test)",
-            metrics = "Pente 38° · NE · 2 450 m",
-            message = "Vous entrez dans une zone exposée selon le BERA. Évaluez le terrain et adaptez votre itinéraire.",
-            riskScale = 4,
+            title = "Vous êtes dans une zone à risque d'avalanche",
+            body = "Risque 4/5 · Fort",
+            volume = 1.0f,
         )
     }
 
     fun stopAndLeaveSummary(context: Context) {
         val appContext = context.applicationContext
         val hadActive = isAlertActive
-        val cameFromLockscreen = wasLockscreenAlarm
         stopInternal(appContext)
-        if (hadActive && cameFromLockscreen) {
-            // Laisse une vraie notification push récapitulative dans la barre après l'alarme plein écran.
-            showPushNotification(appContext, headsUp = false)
+        if (hadActive) {
+            // Laisse la notification propre sans bouton « Arrêter » une fois l'alerte stoppée.
+            showPushNotification(appContext, headsUp = false, showStopAction = false)
         }
         mainHandler.post { onAlertStoppedListener?.invoke() }
     }
@@ -152,7 +142,6 @@ object AvalancheAlertPlayer {
 
     private fun stopInternal(context: Context) {
         isAlertActive = false
-        wasLockscreenAlarm = false
         cancelTimers()
         stopSound()
         getSystemVibrator(context)?.cancel()
@@ -181,8 +170,9 @@ object AvalancheAlertPlayer {
         }
     }
 
-    private fun playDedicatedSoundLoop(context: Context) {
+    private fun playDedicatedSoundLoop(context: Context, volume: Float = 1.0f) {
         stopSound()
+        if (volume <= 0.001f) return
         try {
             val afd = context.resources.openRawResourceFd(R.raw.avalanche_alert) ?: return
             val player = MediaPlayer()
@@ -194,6 +184,7 @@ object AvalancheAlertPlayer {
             player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             afd.close()
             player.isLooping = true
+            player.setVolume(volume, volume)
             player.setOnErrorListener { mp, _, _ ->
                 mp.release()
                 if (mediaPlayer === mp) {
@@ -228,8 +219,8 @@ object AvalancheAlertPlayer {
         val vibrator = getSystemVibrator(context) ?: return
         if (!vibrator.hasVibrator()) return
 
-        val timings = longArrayOf(0L, 650L, 220L, 900L, 830L)
-        val amplitudes = intArrayOf(0, 235, 0, 255, 0)
+        val timings = longArrayOf(0L, 650L, 220L, 900L, 700L)
+        val amplitudes = intArrayOf(0, 240, 0, 255, 0)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val effect = if (vibrator.hasAmplitudeControl()) {
@@ -256,12 +247,29 @@ object AvalancheAlertPlayer {
         }
     }
 
+    private fun buildStopAction(context: Context): Notification.Action {
+        val stopIntent = Intent(context, AvalancheAlertActionReceiver::class.java).apply {
+            action = AvalancheAlertActionReceiver.ACTION_STOP_ALERT
+        }
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
+        val stopPendingIntent = PendingIntent.getBroadcast(
+            context,
+            STOP_ACTION_REQUEST_CODE,
+            stopIntent,
+            pendingFlags,
+        )
+        return Notification.Action.Builder(
+            null as android.graphics.drawable.Icon?,
+            "Arrêter",
+            stopPendingIntent,
+        ).build()
+    }
+
     private fun showFullScreenAlarmNotification(
         context: Context,
         title: String,
-        body: String,
-        metrics: String,
-        message: String,
+        riskLabel: String,
         riskScale: Int,
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -281,7 +289,7 @@ object AvalancheAlertPlayer {
                 "Alarme zone avalanche",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Alerte plein écran lors de l'entrée en zone avalanche 4/5 ou 5/5"
+                description = "Alerte plein écran en zone à risque d'avalanche"
                 setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -292,8 +300,7 @@ object AvalancheAlertPlayer {
         val alarmIntent = AvalancheAlarmActivity.createIntent(
             context = context,
             title = title,
-            metrics = metrics,
-            message = message,
+            riskLabel = riskLabel,
             riskScale = riskScale,
         )
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -315,14 +322,14 @@ object AvalancheAlertPlayer {
         builder
             .setSmallIcon(R.drawable.ic_stat_cime)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentText(riskLabel)
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setOngoing(true)
             .setAutoCancel(false)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(buildStopAction(context))
 
         @Suppress("DEPRECATION")
         builder.setPriority(Notification.PRIORITY_MAX)
@@ -330,7 +337,11 @@ object AvalancheAlertPlayer {
         manager.notify(ALARM_NOTIFICATION_ID, builder.build())
     }
 
-    private fun showPushNotification(context: Context, headsUp: Boolean) {
+    private fun showPushNotification(
+        context: Context,
+        headsUp: Boolean,
+        showStopAction: Boolean,
+    ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -348,8 +359,7 @@ object AvalancheAlertPlayer {
                 "Alertes zone avalanche",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Notifications push lors de l'entrée en zone avalanche 4/5 ou 5/5"
-                // Impulsion minimale pour garantir le bandeau heads-up Android (son géré par MediaPlayer).
+                description = "Notifications en zone à risque d'avalanche"
                 setSound(null, null)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0L, 1L)
@@ -370,12 +380,6 @@ object AvalancheAlertPlayer {
             pendingFlags,
         )
 
-        val pushText = if (lastTimeLabel.isNotEmpty() && lastBody.isNotEmpty()) {
-            "$lastTimeLabel · $lastBody"
-        } else {
-            lastBody
-        }
-
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, PUSH_CHANNEL_ID)
         } else {
@@ -386,13 +390,17 @@ object AvalancheAlertPlayer {
         builder
             .setSmallIcon(R.drawable.ic_stat_cime)
             .setContentTitle(lastTitle)
-            .setContentText(pushText)
-            .setStyle(Notification.BigTextStyle().bigText(pushText))
+            .setContentText(lastRiskLabel)
             .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
+            .setAutoCancel(!showStopAction)
+            .setOngoing(showStopAction)
             .setOnlyAlertOnce(!headsUp)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
+
+        if (showStopAction) {
+            builder.addAction(buildStopAction(context))
+        }
 
         @Suppress("DEPRECATION")
         builder.setPriority(

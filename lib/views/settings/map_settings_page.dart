@@ -22,6 +22,7 @@ final class MapSettingsPage extends StatelessWidget {
       builder: (context, _) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         final primaryText = AppColors.primaryText(isDark);
+        final secondaryText = AppColors.secondaryText(isDark);
 
         return CimeSubPage(
           title: 'Carte',
@@ -59,13 +60,27 @@ final class MapSettingsPage extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: Text(
-                        'Verrouiller au Nord',
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w500,
-                          color: primaryText,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            'Verrouiller au Nord',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w500,
+                              color: primaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Garde la carte orientée plein Nord au lancement et bloque la rotation libre.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              color: secondaryText,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: 12),

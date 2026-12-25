@@ -48,6 +48,9 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <receiver
+            android:name=".AvalancheAlertActionReceiver"
+            android:exported="false" />
         <service
             android:name=".ActivityTrackingService"
             android:exported="false"

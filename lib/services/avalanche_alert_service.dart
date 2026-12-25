@@ -41,7 +41,10 @@ class AvalancheAlertService {
 
   /// Déclenche l'alerte plein écran (même écran éteint), le son moderne,
   /// la longue vibration et laisse une notification récapitulative à l'arrêt.
-  Future<void> triggerAlert(AvalancheAlertEvent event) async {
+  Future<void> triggerAlert(
+    AvalancheAlertEvent event, {
+    double volume = 1.0,
+  }) async {
     if (!_isChannelReady) {
       await _fallbackVibrate();
       return;
@@ -51,10 +54,9 @@ class AvalancheAlertService {
         'triggerAlert',
         <String, Object>{
           'title': event.title,
-          'body': event.notificationBody,
-          'metrics': event.metricsSummary,
-          'message': event.alertMessage,
+          'body': event.riskLabel,
           'riskScale': event.estimatedScale,
+          'volume': volume.clamp(0.0, 1.0),
         },
       );
     } on PlatformException {

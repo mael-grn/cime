@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/controllers/track_controller.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
 import 'package:cime/core/theme/app_typography.dart';
@@ -6,33 +7,58 @@ import 'package:cime/dialogs/cime_bottom_sheet.dart';
 import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/widgets/generic/cime_close_button.dart';
 import 'package:cime/widgets/generic/cime_pill_button.dart';
+import 'package:cime/widgets/specific/risk/bera_risk_icon.dart';
 
-/// Popup modale d'alerte avalanche affichée dans l'application lors de l'entrée
-/// en zone de risque estimé 4/5 (Fort) ou 5/5 (Extrême).
-/// Conforme à DESIGN.md : minimaliste, zéro ombre, texte strictement neutre.
-final class AvalancheAlertDialog extends StatelessWidget {
+/// Popup modale minimaliste d'alerte avalanche : titre, niveau de risque réel,
+/// bouton « ARRÊTER ». Se ferme automatiquement si l'alerte est arrêtée depuis
+/// la notification système.
+final class AvalancheAlertDialog extends StatefulWidget {
   const AvalancheAlertDialog({
     super.key,
     required this.event,
-    required this.onStop,
+    required this.trackController,
   });
 
   final AvalancheAlertEvent event;
-  final VoidCallback onStop;
+  final TrackController trackController;
 
   static Future<void> show(
     BuildContext context, {
     required AvalancheAlertEvent event,
-    required VoidCallback onStop,
+    required TrackController trackController,
   }) async {
     await CimeBottomSheet.show<void>(
       context,
       builder: (_) => AvalancheAlertDialog(
         event: event,
-        onStop: onStop,
+        trackController: trackController,
       ),
     );
-    onStop();
+    trackController.dismissAvalancheAlert();
+  }
+
+  @override
+  State<AvalancheAlertDialog> createState() => _AvalancheAlertDialogState();
+}
+
+final class _AvalancheAlertDialogState extends State<AvalancheAlertDialog> {
+  @override
+  void initState() {
+    super.initState();
+    widget.trackController.addListener(_onControllerChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.trackController.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    if (widget.trackController.activeAvalancheAlert == null) {
+      Navigator.of(context).maybePop();
+    }
   }
 
   @override
@@ -40,7 +66,6 @@ final class AvalancheAlertDialog extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryText = AppColors.primaryText(isDark);
     final secondaryText = AppColors.secondaryText(isDark);
-    final badgeColor = event.isExtreme ? AppColors.slope45 : AppColors.slope40;
 
     return Stack(
       children: <Widget>[
@@ -53,57 +78,35 @@ final class AvalancheAlertDialog extends StatelessWidget {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(right: 48),
-                child: Row(
-                  children: <Widget>[
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: badgeColor,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.warning_rounded,
-                        color: AppColors.snowWhite,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        event.title,
-                        style: AppTypography.sectionTitle.copyWith(
-                          color: primaryText,
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 12),
+              BeraRiskIcon(
+                riskScale: widget.event.estimatedScale,
+                size: 84,
+              ),
+              const SizedBox(height: 20),
+              Text(
+                widget.event.title,
+                textAlign: TextAlign.center,
+                style: AppTypography.sectionTitle.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: primaryText,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Text(
-                event.metricsSummary,
+                widget.event.riskLabel,
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 13.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: secondaryText,
                 ),
               ),
-              const SizedBox(height: 14),
-              Text(
-                event.alertMessage,
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  color: primaryText,
-                ),
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 26),
               CimePillButton(
+                variant: CimeButtonVariant.secondary,
                 height: 52,
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('ARRÊTER'),

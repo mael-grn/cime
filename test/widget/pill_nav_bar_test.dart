@@ -164,7 +164,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Lancer une activité'), findsOneWidget);
-      expect(find.text('Ajouter un point'), findsOneWidget);
+      expect(find.text('Ajouter un point'), findsNothing);
       expect(find.text('Importer un GPX'), findsOneWidget);
 
       await tester.tap(find.text('Lancer une activité'));

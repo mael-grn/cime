@@ -8,13 +8,12 @@ import 'package:cime/utils/cime_haptics.dart';
 /// Action sélectionnée depuis le bouton `+` de l'onglet Traces.
 enum TracksAddAction {
   startActivity,
-  addPoint,
   importGpx,
   createFolder,
 }
 
 /// Popup unifiée ouverte depuis le bouton `+` de l'onglet Traces pour choisir
-/// entre lancer une activité, ajouter un point ou importer un GPX.
+/// entre lancer une activité, importer un GPX ou créer un dossier.
 final class TracksAddDialog extends StatelessWidget {
   const TracksAddDialog({
     super.key,
@@ -70,22 +69,6 @@ final class TracksAddDialog extends StatelessWidget {
                     Icon(Icons.play_arrow_rounded, size: 22),
                     SizedBox(width: 10),
                     Text('Lancer une activité'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              CimePillButton(
-                variant: CimeButtonVariant.secondary,
-                onPressed: () {
-                  CimeHaptics.selection();
-                  Navigator.of(context).pop(TracksAddAction.addPoint);
-                },
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Icon(Icons.place_rounded, size: 20),
-                    SizedBox(width: 10),
-                    Text('Ajouter un point'),
                   ],
                 ),
               ),

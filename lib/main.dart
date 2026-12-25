@@ -150,6 +150,9 @@ final class _CimeAppState extends State<CimeApp> {
       ..setAccuracyMode(_settingsController.savedAccuracyMode)
       ..setAutoPauseEnabled(_settingsController.autoPauseEnabled)
       ..setAvalancheAlertsEnabled(_settingsController.avalancheAlertsEnabled)
+      ..setAvalanchePisteExclusionEnabled(
+        _settingsController.avalanchePisteExclusionEnabled,
+      )
       ..setSpeedHapticsEnabled(_settingsController.speedHapticsEnabled)
       ..setGForceHapticsEnabled(_settingsController.gForceHapticsEnabled)
       ..setGForceMaxG(_settingsController.gForceMaxG)
@@ -180,6 +183,9 @@ final class _CimeAppState extends State<CimeApp> {
     _trackController.setAutoPauseEnabled(_settingsController.autoPauseEnabled);
     _trackController.setAvalancheAlertsEnabled(
       _settingsController.avalancheAlertsEnabled,
+    );
+    _trackController.setAvalanchePisteExclusionEnabled(
+      _settingsController.avalanchePisteExclusionEnabled,
     );
     _trackController.setSpeedHapticsEnabled(
       _settingsController.speedHapticsEnabled,

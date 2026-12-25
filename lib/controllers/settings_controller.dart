@@ -23,7 +23,8 @@ final class SettingsController extends ChangeNotifier {
   CoordinateFormat _coordinateFormat = CoordinateFormat.decimalDegrees;
   bool _hapticsEnabled = true;
   bool _autoPauseEnabled = true;
-  bool _avalancheAlertsEnabled = true;
+  bool _avalancheAlertsEnabled = false;
+  bool _avalanchePisteExclusionEnabled = true;
   bool _speedHapticsEnabled = true;
   bool _gForceHapticsEnabled = false;
   double _gForceMaxG = 2.5;
@@ -44,6 +45,7 @@ final class SettingsController extends ChangeNotifier {
   bool get hapticsEnabled => _hapticsEnabled;
   bool get autoPauseEnabled => _autoPauseEnabled;
   bool get avalancheAlertsEnabled => _avalancheAlertsEnabled;
+  bool get avalanchePisteExclusionEnabled => _avalanchePisteExclusionEnabled;
   bool get speedHapticsEnabled => _speedHapticsEnabled;
   bool get gForceHapticsEnabled => _gForceHapticsEnabled;
   double get gForceMaxG => _gForceMaxG;
@@ -77,7 +79,9 @@ final class SettingsController extends ChangeNotifier {
     );
     _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
     _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
-    _avalancheAlertsEnabled = _parseBool(map['avalancheAlertsEnabled'], true);
+    _avalancheAlertsEnabled = _parseBool(map['avalancheAlertsEnabled'], false);
+    _avalanchePisteExclusionEnabled =
+        _parseBool(map['avalanchePisteExclusionEnabled'], true);
     _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
     _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
     if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
@@ -162,6 +166,15 @@ final class SettingsController extends ChangeNotifier {
     if (_avalancheAlertsEnabled == value) return;
     _avalancheAlertsEnabled = value;
     unawaited(_store.set('avalancheAlertsEnabled', value.toString()));
+    notifyListeners();
+  }
+
+  void setAvalanchePisteExclusionEnabled(bool value) {
+    if (_avalanchePisteExclusionEnabled == value) return;
+    _avalanchePisteExclusionEnabled = value;
+    unawaited(
+      _store.set('avalanchePisteExclusionEnabled', value.toString()),
+    );
     notifyListeners();
   }
 
@@ -273,7 +286,8 @@ final class SettingsController extends ChangeNotifier {
     _coordinateFormat = CoordinateFormat.decimalDegrees;
     _hapticsEnabled = true;
     _autoPauseEnabled = true;
-    _avalancheAlertsEnabled = true;
+    _avalancheAlertsEnabled = false;
+    _avalanchePisteExclusionEnabled = true;
     _speedHapticsEnabled = true;
     _gForceHapticsEnabled = false;
     _gForceMaxG = 2.5;
