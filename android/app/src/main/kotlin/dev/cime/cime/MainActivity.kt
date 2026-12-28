@@ -478,7 +478,7 @@ class MainActivity : FlutterActivity() {
                 val ay = event.values[1].toDouble()
                 val az = event.values[2].toDouble()
                 val gForce = sqrt(ax * ax + ay * ay + az * az) / 9.80665
-                if (gForce < 3.10) return
+                if (gForce < 4.0) return
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastShakeTriggerMs < 2000L) return
