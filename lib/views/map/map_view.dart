@@ -524,6 +524,17 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     scope.mapController.toggleTrackVisibility(saved);
   }
 
+  LatLng _cameraCenterForBottomQuarter(LatLng latLng) {
+    final camera = _flutterMapController.camera;
+    final ptScreen = camera.latLngToScreenOffset(latLng);
+    return camera.screenOffsetToLatLng(
+      Offset(
+        ptScreen.dx,
+        ptScreen.dy - camera.nonRotatedSize.height * 0.25,
+      ),
+    );
+  }
+
   void _inspectSavedPoint(BuildContext context, Track point) {
     final pt = point.points.firstOrNull;
     if (pt == null) return;
@@ -532,7 +543,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
       setState(() => _followUser = false);
     }
     setState(() => _inspectedSavedPoint = point);
-    _cameraAnimator.animateTo(LatLng(pt.lat, pt.lng));
+    _cameraAnimator.animateTo(
+      _cameraCenterForBottomQuarter(LatLng(pt.lat, pt.lng)),
+    );
     AppScope.of(context).snowController.inspectPoint(
           lat: pt.lat,
           lng: pt.lng,
@@ -926,15 +939,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                         _inspectedSavedPoint = null;
                       });
                     }
-                    final camera = _flutterMapController.camera;
-                    final ptScreen = camera.latLngToScreenOffset(latLng);
-                    final targetCenter = camera.screenOffsetToLatLng(
-                      Offset(
-                        ptScreen.dx,
-                        ptScreen.dy - camera.nonRotatedSize.height * 0.25,
-                      ),
+                    _cameraAnimator.animateTo(
+                      _cameraCenterForBottomQuarter(latLng),
                     );
-                    _cameraAnimator.animateTo(targetCenter);
                     snowState.inspectPoint(
                       lat: latLng.latitude,
                       lng: latLng.longitude,
