@@ -17,11 +17,10 @@ abstract final class AppTutorials {
     return <TutorialStep>[
       TutorialStep(
         avatar: TutorialAvatar.thumbsUp,
-        title: 'Bienvenue sur Cime',
-        text: 'Voici ta page d’accueil. Explore la carte, recherche un lieu '
-            'ou touche un point pour analyser la neige et les risques. '
-            'Appuie sur {layers} pour changer de fond de carte et activer '
-            'les filtres d’affichage (pentes, neige, pistes…).',
+        text: 'Bienvenue sur Cime ! Voici ta page d’accueil. Explore la carte, '
+            'recherche un lieu ou touche un point pour analyser la neige et '
+            'les risques. Appuie sur {layers} pour changer de fond de carte '
+            'et activer les filtres d’affichage (pentes, neige, pistes…).',
         icons: const <String, IconData>{'layers': Icons.layers_rounded},
         onEnter: () => nav.selectTab(AppTab.map),
       ),

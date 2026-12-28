@@ -15,15 +15,14 @@ import 'package:cime/widgets/generic/tutorial_avatar_view.dart';
 import 'package:cime/widgets/generic/tutorial_step_content.dart';
 
 /// Superposition de tutoriel contextuel plein-largeur ancrée en bas d'écran :
-/// - Aucun conteneur ni forme distincte : uniquement un fondu vertical
-///   opaque (bas) → transparent (haut) limité à la moitié inférieure de l'écran.
-/// - Avatar expressif au-dessus, titre facultatif + texte explicatif (avec
-///   icônes intégrées possibles), bouton pilule « Suivant » ou « Compris ».
+/// - Arrière-plan uniquement en fondu opaque (bas) → transparent (haut) sur la
+///   moitié inférieure de l'écran, sans forme de conteneur.
+/// - Grande illustration (pouvant dépasser la moitié de l'écran) avec fondu
+///   court en bas, texte explicatif défilable avec fondu progressif jusqu'à
+///   légèrement sous le bouton, et animations chorégraphiées depuis le bas.
 final class TutorialOverlay {
   const TutorialOverlay._();
 
-  /// Affiche le tutoriel uniquement si [tutorialId] n'a pas encore été vu,
-  /// puis le marque comme vu à la fermeture.
   static Future<void> showIfNeeded(
     BuildContext context, {
     required String tutorialId,
@@ -36,7 +35,6 @@ final class TutorialOverlay {
     settings.markTutorialSeen(tutorialId);
   }
 
-  /// Affiche directement la superposition de tutoriel pour [steps].
   static Future<void> show(
     BuildContext context, {
     required List<TutorialStep> steps,
@@ -47,8 +45,8 @@ final class TutorialOverlay {
         opaque: false,
         barrierDismissible: false,
         barrierColor: Colors.transparent,
-        transitionDuration: const Duration(milliseconds: 520),
-        reverseTransitionDuration: const Duration(milliseconds: 280),
+        transitionDuration: const Duration(milliseconds: 580),
+        reverseTransitionDuration: const Duration(milliseconds: 340),
         pageBuilder: (context, animation, _) => _TutorialOverlayBody(
           steps: steps,
           routeAnimation: animation,
@@ -72,6 +70,8 @@ final class _TutorialOverlayBody extends StatefulWidget {
 }
 
 final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
+  static const double _buttonOverlap = 18.0;
+
   int _stepIndex = 0;
   bool _precached = false;
 
@@ -113,8 +113,10 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = AppColors.scaffoldBg(isDark);
     final textColor = AppColors.primaryText(isDark);
-    final halfHeight = MediaQuery.sizeOf(context).height * 0.5;
-    final avatarSize = (halfHeight * 0.32).clamp(92.0, 152.0);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final halfHeight = screenHeight * 0.5;
+    final avatarSize = (screenHeight * 0.27).clamp(185.0, 250.0);
+    final textMaxHeight = (screenHeight * 0.21).clamp(110.0, 175.0);
     final step = widget.steps[_stepIndex];
 
     return PopScope(
@@ -126,15 +128,26 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
           builder: (context, _) {
             final v = widget.routeAnimation.value;
             final rev = widget.routeAnimation.status == AnimationStatus.reverse;
-            double curve(double start, double end, Curve c) => rev
-                ? Curves.easeInCubic.transform(v)
-                : Interval(start, end, curve: c).transform(v);
 
-            final backdropT = curve(0.0, 0.65, Curves.easeOutCubic);
-            final avatarT = curve(0.14, 0.82, Curves.easeOutBack);
-            final avatarFade = curve(0.14, 0.58, Curves.easeOut);
-            final textT = curve(0.28, 0.90, AppAnimations.appleCurve);
-            final buttonT = curve(0.38, 1.0, AppAnimations.appleCurve);
+            double forward(double s, double e, Curve c) =>
+                Interval(s, e, curve: c).transform(v);
+            double reverse(double s, double e) =>
+                Interval(s, e, curve: Curves.easeInCubic).transform(v);
+
+            final backdropT =
+                rev ? reverse(0.0, 0.72) : forward(0.0, 0.58, Curves.easeOutCubic);
+            final avatarT =
+                rev ? reverse(0.05, 0.82) : forward(0.05, 0.82, Curves.easeOutBack);
+            final avatarFade =
+                rev ? reverse(0.05, 0.72) : forward(0.05, 0.40, Curves.easeOut);
+            final textT =
+                rev ? reverse(0.20, 0.90) : forward(0.18, 0.88, AppAnimations.appleCurve);
+            final textFade =
+                rev ? reverse(0.20, 0.85) : forward(0.18, 0.55, Curves.easeOut);
+            final buttonT =
+                rev ? reverse(0.35, 1.0) : forward(0.28, 1.0, Curves.easeOutBack);
+            final buttonFade =
+                rev ? reverse(0.35, 0.95) : forward(0.28, 0.62, Curves.easeOut);
 
             return Stack(
               fit: StackFit.expand,
@@ -148,7 +161,7 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
                   child: Opacity(
                     opacity: backdropT.clamp(0.0, 1.0),
                     child: Transform.translate(
-                      offset: Offset(0, (1.0 - backdropT) * 32.0),
+                      offset: Offset(0, (1.0 - backdropT) * halfHeight * 0.42),
                       child: Container(
                         width: double.infinity,
                         height: halfHeight,
@@ -162,27 +175,40 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
                               bgColor.withValues(alpha: 0.78),
                               bgColor.withValues(alpha: 0.0),
                             ],
-                            stops: const <double>[0.0, 0.48, 0.76, 1.0],
+                            stops: const <double>[0.0, 0.52, 0.80, 1.0],
                           ),
                         ),
-                        child: SafeArea(
-                          top: false,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppDimensions.screenMargin,
-                              0,
-                              AppDimensions.screenMargin,
-                              18,
+                      ),
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppDimensions.screenMargin,
+                        0,
+                        AppDimensions.screenMargin,
+                        18,
+                      ),
+                      child: Stack(
+                        alignment: Alignment.bottomCenter,
+                        children: <Widget>[
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppDimensions.buttonHeight - _buttonOverlap,
                             ),
                             child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                              mainAxisSize: MainAxisSize.min,
                               children: <Widget>[
                                 Opacity(
                                   opacity: avatarFade.clamp(0.0, 1.0),
                                   child: Transform.translate(
-                                    offset: Offset(0, (1.0 - avatarT) * 26.0),
+                                    offset: Offset(0, (1.0 - avatarT) * 150.0),
                                     child: Transform.scale(
-                                      scale: 0.80 + 0.20 * avatarT,
+                                      scale: 0.86 + 0.14 * avatarT,
                                       child: TutorialAvatarView(
                                         avatar: step.avatar,
                                         size: avatarSize,
@@ -190,51 +216,60 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 10),
-                                Flexible(
-                                  child: Opacity(
-                                    opacity: textT.clamp(0.0, 1.0),
-                                    child: Transform.translate(
-                                      offset: Offset(0, (1.0 - textT) * 18.0),
-                                      child: SingleChildScrollView(
-                                        physics: const BouncingScrollPhysics(),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                        ),
-                                        child: TutorialStepContent(
-                                          step: step,
-                                          stepIndex: _stepIndex,
-                                          textColor: textColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 18),
+                                const SizedBox(height: 6),
                                 Opacity(
-                                  opacity: buttonT.clamp(0.0, 1.0),
+                                  opacity: textFade.clamp(0.0, 1.0),
                                   child: Transform.translate(
-                                    offset: Offset(0, (1.0 - buttonT) * 20.0),
-                                    child: CimePillButton(
-                                      variant: CimeButtonVariant.primary,
-                                      onPressed: _onPrimaryPressed,
-                                      child: AnimatedSwitcher(
-                                        duration:
-                                            const Duration(milliseconds: 220),
-                                        switchInCurve: AppAnimations.appleCurve,
-                                        switchOutCurve: Curves.easeInCubic,
-                                        child: Text(
-                                          _isLastStep ? 'Compris' : 'Suivant',
-                                          key: ValueKey<bool>(_isLastStep),
-                                        ),
-                                      ),
+                                    offset: Offset(0, (1.0 - textT) * 78.0),
+                                    child: TutorialStepContent(
+                                      step: step,
+                                      stepIndex: _stepIndex,
+                                      textColor: textColor,
+                                      maxHeight: textMaxHeight,
+                                      bottomOverlapPadding:
+                                          _buttonOverlap + 16.0,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                        ),
+                          Opacity(
+                            opacity: buttonFade.clamp(0.0, 1.0),
+                            child: Transform.translate(
+                              offset: Offset(0, (1.0 - buttonT) * 60.0),
+                              child: Transform.scale(
+                                scale: 0.94 + 0.06 * buttonT,
+                                child: CimePillButton(
+                                  variant: CimeButtonVariant.primary,
+                                  onPressed: _onPrimaryPressed,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 260),
+                                    switchInCurve: AppAnimations.appleCurve,
+                                    switchOutCurve: Curves.easeInCubic,
+                                    transitionBuilder: (child, anim) {
+                                      final slide = Tween<Offset>(
+                                        begin: const Offset(0, 0.35),
+                                        end: Offset.zero,
+                                      ).animate(anim);
+                                      return FadeTransition(
+                                        opacity: anim,
+                                        child: SlideTransition(
+                                          position: slide,
+                                          child: child,
+                                        ),
+                                      );
+                                    },
+                                    child: Text(
+                                      _isLastStep ? 'Compris' : 'Suivant',
+                                      key: ValueKey<bool>(_isLastStep),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -6,9 +6,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/enums/tutorial_avatar.dart';
 
-/// Avatar animé du tutoriel : flottement subtil au repos et transition
-/// expressive (rebond + fondu + glissement) entre deux expressions.
-final class TutorialAvatarView extends StatefulWidget {
+/// Avatar du tutoriel avec fondu court vers la transparence tout en bas
+/// et transition expressive (jaillissement depuis le bas) entre deux expressions.
+final class TutorialAvatarView extends StatelessWidget {
   const TutorialAvatarView({
     super.key,
     required this.avatar,
@@ -19,66 +19,43 @@ final class TutorialAvatarView extends StatefulWidget {
   final double size;
 
   @override
-  State<TutorialAvatarView> createState() => _TutorialAvatarViewState();
-}
-
-final class _TutorialAvatarViewState extends State<TutorialAvatarView>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _floatController;
-  late final Animation<double> _floatOffset;
-
-  @override
-  void initState() {
-    super.initState();
-    _floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2600),
-    )..repeat(reverse: true);
-    _floatOffset = Tween<double>(begin: 2.5, end: -3.5).animate(
-      CurvedAnimation(parent: _floatController, curve: Curves.easeInOutSine),
-    );
-  }
-
-  @override
-  void dispose() {
-    _floatController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _floatOffset,
-      builder: (context, child) {
-        return Transform.translate(
-          offset: Offset(0, _floatOffset.value),
-          child: child,
-        );
-      },
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ShaderMask(
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Colors.white,
+            Colors.white,
+            Colors.transparent,
+          ],
+          stops: <double>[0.0, 0.84, 1.0],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
         child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 380),
-          reverseDuration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 420),
+          reverseDuration: const Duration(milliseconds: 190),
           switchInCurve: Curves.easeOutBack,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) {
-            final isIncoming = child.key == ValueKey<TutorialAvatar>(widget.avatar);
+            final isIncoming = child.key == ValueKey<TutorialAvatar>(avatar);
             final slide = Tween<Offset>(
               begin: isIncoming
-                  ? const Offset(0, 0.08)
-                  : const Offset(0, -0.05),
+                  ? const Offset(0, 0.14)
+                  : const Offset(0, 0.06),
               end: Offset.zero,
             ).animate(animation);
             final scale = Tween<double>(
-              begin: isIncoming ? 0.84 : 0.92,
+              begin: isIncoming ? 0.88 : 0.92,
               end: 1.0,
             ).animate(animation);
             return FadeTransition(
               opacity: CurvedAnimation(
                 parent: animation,
-                curve: const Interval(0.0, 0.75, curve: Curves.easeOut),
+                curve: const Interval(0.0, 0.7, curve: Curves.easeOut),
               ),
               child: SlideTransition(
                 position: slide,
@@ -87,10 +64,10 @@ final class _TutorialAvatarViewState extends State<TutorialAvatarView>
             );
           },
           child: Image.asset(
-            widget.avatar.assetPath,
-            key: ValueKey<TutorialAvatar>(widget.avatar),
-            width: widget.size,
-            height: widget.size,
+            avatar.assetPath,
+            key: ValueKey<TutorialAvatar>(avatar),
+            width: size,
+            height: size,
             fit: BoxFit.contain,
             filterQuality: FilterQuality.high,
             gaplessPlayback: true,

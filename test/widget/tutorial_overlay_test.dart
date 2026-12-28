@@ -121,7 +121,7 @@ void main() {
   });
 
   testWidgets(
-      'AppTutorials.welcomeSteps affiche titre, icône calques et change d’onglet',
+      'AppTutorials.welcomeSteps affiche icône calques et change d’onglet sans titre',
       (tester) async {
     final nav = NavigationController();
 
@@ -147,34 +147,32 @@ void main() {
 
     await tester.tap(find.text('Lancer'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 650));
 
-    // Étape 1 : Carte + titre + icône calques
+    // Étape 1 : Carte + icône calques (sans titre séparé)
     expect(nav.currentTab, AppTab.map);
-    expect(find.text('Bienvenue sur Cime'), findsOneWidget);
     expect(find.byIcon(Icons.layers_rounded), findsOneWidget);
     expect(find.text('Suivant'), findsOneWidget);
 
-    // Étape 2 : Bibliothèque sans titre
+    // Étape 2 : Bibliothèque
     await tester.tap(find.text('Suivant'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(nav.currentTab, AppTab.tracks);
-    expect(find.text('Bienvenue sur Cime'), findsNothing);
     expect(find.text('Suivant'), findsOneWidget);
 
     // Étape 3 : retour Carte + bouton Compris
     await tester.tap(find.text('Suivant'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(nav.currentTab, AppTab.map);
     expect(find.text('Compris'), findsOneWidget);
 
     await tester.tap(find.text('Compris'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 450));
 
     expect(find.text('Compris'), findsNothing);
     nav.dispose();
