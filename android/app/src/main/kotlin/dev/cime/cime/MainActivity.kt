@@ -478,20 +478,20 @@ class MainActivity : FlutterActivity() {
                 val ay = event.values[1].toDouble()
                 val az = event.values[2].toDouble()
                 val gForce = sqrt(ax * ax + ay * ay + az * az) / 9.80665
-                if (gForce < 2.35) return
+                if (gForce < 2.65) return
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastShakeTriggerMs < 2000L) return
-                if (now - lastShakePeakMs < 120L) return
+                if (now - lastShakePeakMs < 140L) return
 
-                if (now - lastShakePeakMs > 650L) {
+                if (now - lastShakePeakMs > 550L) {
                     shakePeakCount = 1
                 } else {
                     shakePeakCount += 1
                 }
                 lastShakePeakMs = now
 
-                if (shakePeakCount >= 2) {
+                if (shakePeakCount >= 3) {
                     shakePeakCount = 0
                     lastShakeTriggerMs = now
                     runOnUiThread {
