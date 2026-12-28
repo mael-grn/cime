@@ -97,12 +97,11 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
   }
 
   void _onPrimaryPressed() {
+    CimeHaptics.light();
     if (_isLastStep) {
-      CimeHaptics.medium();
       Navigator.of(context).pop();
       return;
     }
-    CimeHaptics.selection();
     final nextIndex = _stepIndex + 1;
     setState(() => _stepIndex = nextIndex);
     widget.steps[nextIndex].onEnter?.call();
