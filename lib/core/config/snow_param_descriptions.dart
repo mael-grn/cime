@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 /// Descriptions détaillées (physique & impact) de chaque paramètre de
 /// l'algorithme d'enneigement, affichées dans la popup d'information.
 abstract final class SnowParamDescriptions {

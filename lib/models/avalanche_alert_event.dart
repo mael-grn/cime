@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 /// Événement immuable émis lors de l'entrée dans une zone à risque d'avalanche
 /// estimé 4/5 (Fort) ou 5/5 (Extrême) pendant une activité en cours.
 final class AvalancheAlertEvent {
