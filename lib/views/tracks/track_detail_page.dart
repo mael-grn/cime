@@ -9,6 +9,7 @@ import 'package:cime/models/snow_route_sample.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/views/map/puff_compass_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/offline/offline_outing_detail_page.dart';
 import 'package:cime/views/offline/offline_pack_page.dart';
@@ -360,6 +361,49 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
             CimeGroupedColumn(
               itemPadding: EdgeInsets.zero,
               children: <Widget>[
+                if (current.isPoint && current.points.isNotEmpty)
+                  CimeGroupedTapTile(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 15,
+                    ),
+                    onTap: () {
+                      CimeHaptics.selection();
+                      final pt = current.points.first;
+                      PuffCompassPage.push(
+                        context,
+                        originLat: pt.lat,
+                        originLng: pt.lng,
+                        originTitle: title,
+                      );
+                    },
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.explore_rounded,
+                          size: 21,
+                          color: primaryText,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Boussole à puff',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: secondaryText,
+                        ),
+                      ],
+                    ),
+                  ),
                 CimeGroupedTapTile(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,

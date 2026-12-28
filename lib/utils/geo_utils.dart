@@ -201,4 +201,56 @@ abstract final class GeoUtils {
   }
 
   static double _toRadians(double degrees) => degrees * math.pi / 180.0;
+
+  static double _toDegrees(double radians) => radians * 180.0 / math.pi;
+
+  /// Calcule les coordonnées d'arrivée à partir d'un point, d'un cap (degrés
+  /// depuis le Nord vrai, sens horaire) et d'une distance en mètres.
+  static ({double lat, double lng}) destinationPoint({
+    required double lat,
+    required double lng,
+    required double bearingDeg,
+    required double distanceMeters,
+  }) {
+    if (distanceMeters <= 0.0) return (lat: lat, lng: lng);
+    final lat1 = _toRadians(lat);
+    final lng1 = _toRadians(lng);
+    final bearing = _toRadians(bearingDeg);
+    final angularDist = distanceMeters / _earthRadiusMeters;
+
+    final sinLat1 = math.sin(lat1);
+    final cosLat1 = math.cos(lat1);
+    final sinAd = math.sin(angularDist);
+    final cosAd = math.cos(angularDist);
+
+    final lat2 = math.asin(
+      (sinLat1 * cosAd + cosLat1 * sinAd * math.cos(bearing)).clamp(-1.0, 1.0),
+    );
+    final lng2 = lng1 +
+        math.atan2(
+          math.sin(bearing) * sinAd * cosLat1,
+          cosAd - sinLat1 * math.sin(lat2),
+        );
+
+    final normLng = ((_toDegrees(lng2) + 540.0) % 360.0) - 180.0;
+    return (lat: _toDegrees(lat2), lng: normLng);
+  }
+
+  static const List<String> _cardinals = <String>[
+    'N',
+    'NE',
+    'E',
+    'SE',
+    'S',
+    'SO',
+    'O',
+    'NO',
+  ];
+
+  /// Retourne l'orientation cardinale française sur 8 secteurs (`N`, `NE`, ..., `NO`).
+  static String cardinalLabel(double degrees) {
+    final norm = ((degrees % 360.0) + 360.0) % 360.0;
+    final idx = ((norm + 22.5) / 45.0).floor() % _cardinals.length;
+    return _cardinals[idx];
+  }
 }

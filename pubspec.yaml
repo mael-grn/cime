@@ -34,6 +34,9 @@ flutter:
     - assets/images/
     - assets/images/snow/
     - assets/data/ski_resorts.json.gz
+  shaders:
+    - shaders/map_empty_waves.frag
+    - shaders/puff_snow_waves.frag
   fonts:
     - family: Poppins
       fonts:

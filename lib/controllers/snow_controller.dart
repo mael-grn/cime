@@ -6,6 +6,7 @@ import 'package:cime/models/offline_outing.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
 import 'package:cime/models/snow_analysis_report.dart';
 import 'package:cime/models/snow_depth_curve.dart';
+import 'package:cime/models/snow_lookup_table.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/models/weather_hour.dart';
 import 'package:cime/services/dem_tile_service.dart';
@@ -69,6 +70,9 @@ final class SnowController extends ChangeNotifier {
   final Map<String, ({SnowPointEstimate estimate, DateTime cachedAt})>
       _pointEstimateCache =
       <String, ({SnowPointEstimate estimate, DateTime cachedAt})>{};
+  final Map<String, ({SnowLookupTable table, DateTime cachedAt, bool isOfflinePack})>
+      _sectorLookupCache =
+      <String, ({SnowLookupTable table, DateTime cachedAt, bool isOfflinePack})>{};
 
   String _pointCacheKey(double lat, double lng) =>
       '${lat.toStringAsFixed(4)},${lng.toStringAsFixed(4)}';
@@ -97,6 +101,7 @@ final class SnowController extends ChangeNotifier {
     _algorithmConfig = next;
     final reloadCenter = _lastSectorCenter;
     _sectorDepthCurves.clear();
+    _sectorLookupCache.clear();
     _pointReportCache.clear();
     _pointEstimateCache.clear();
     SnowRenderWorker.instance.clearCache();
@@ -551,6 +556,7 @@ final class SnowController extends ChangeNotifier {
     _pointReportCache.clear();
     _pointEstimateCache.clear();
     _sectorDepthCurves.clear();
+    _sectorLookupCache.clear();
     _currentDepthCurve = null;
     _currentBera = null;
     _activeBeraMassifId = null;
@@ -699,5 +705,101 @@ final class SnowController extends ChangeNotifier {
       return true;
     });
     return <SnowAnchorPoint>[...nivoseAnchors, ...filteredNwp];
+  }
+
+  /// Indique si une sortie hors-ligne téléchargée et prête couvre `(lat, lng)`.
+  bool hasOfflineOutingAt(double lat, double lng) =>
+      _offlineOutingFinder?.call(lat, lng) != null;
+
+  /// Charge et met en cache la table de pentes virtuelles (`SnowLookupTable`)
+  /// du secteur pour l'évaluation temps réel (ex. Boussole à puff).
+  /// Utilise strictement les données locales téléchargées si une sortie
+  /// hors-ligne couvre `(lat, lng)`.
+  Future<SnowLookupTable?> loadSectorLookupTable({
+    required double lat,
+    required double lng,
+  }) async {
+    final sector = OpenMeteoConfig.sectorFor(lat, lng);
+    final hasOfflineOuting = _offlineOutingFinder?.call(lat, lng) != null;
+    final cached = _sectorLookupCache[sector.key];
+    if (cached != null &&
+        cached.isOfflinePack == hasOfflineOuting &&
+        DateTime.now().difference(cached.cachedAt) <
+            const Duration(minutes: 30)) {
+      return cached.table;
+    }
+
+    try {
+      final results = await Future.wait<Object?>(<Future<Object?>>[
+        _weatherService.fetchSeasonHours(
+          lat: sector.lat,
+          lng: sector.lng,
+          offlineOnly: hasOfflineOuting,
+        ),
+        _weatherService.fetchSnowAnchors(
+          lat: sector.lat,
+          lng: sector.lng,
+          offlineOnly: hasOfflineOuting,
+        ),
+        _meteoFranceService.fetchNivoseAnchors(
+          lat: lat,
+          lng: lng,
+          offlineOnly: hasOfflineOuting,
+        ),
+      ]);
+      final hours = results[0] as List<WeatherHour>;
+      final nwpAnchors = results[1] as List<SnowAnchorPoint>;
+      final nivoseAnchors = results[2] as List<SnowAnchorPoint>;
+      final mergedAnchors = _mergeAnchorsPrioritizingNivose(
+        nivoseAnchors,
+        nwpAnchors,
+      );
+
+      final table = await compute(
+        SnowAlgorithm.simulate,
+        SnowSimulationInput(
+          sectorKey: sector.key,
+          centerLat: sector.lat,
+          centerLng: sector.lng,
+          hours: hours,
+          anchors: mergedAnchors,
+          config: _algorithmConfig,
+        ),
+      );
+      _sectorLookupCache[sector.key] = (
+        table: table,
+        cachedAt: DateTime.now(),
+        isOfflinePack: hasOfflineOuting,
+      );
+      return table;
+    } catch (e, st) {
+      debugPrint('SnowController.loadSectorLookupTable error: $e\n$st');
+      return null;
+    }
+  }
+
+  /// Échantillonne le relief local (altitude, pente, exposition) pour un point
+  /// cible (offline-first via le cache MNT local).
+  Future<({double elevationM, double slopeDeg, double aspectDeg})?>
+      sampleTerrainPoint({
+    required double lat,
+    required double lng,
+    int zoom = 13,
+    bool? forceOfflineOnly,
+  }) async {
+    final offlineOnly =
+        forceOfflineOnly ?? (_offlineOutingFinder?.call(lat, lng) != null);
+    final sample = await _demService.samplePoint(
+      lat: lat,
+      lng: lng,
+      zoom: zoom,
+      offlineOnly: offlineOnly,
+    );
+    if (sample == null) return null;
+    return (
+      elevationM: sample.elevationM,
+      slopeDeg: sample.slopeDeg,
+      aspectDeg: sample.aspectDeg,
+    );
   }
 }

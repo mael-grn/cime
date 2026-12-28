@@ -28,12 +28,14 @@ import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/utils/ski_hit_test.dart';
 import 'package:cime/utils/track_hit_test.dart';
+import 'package:cime/views/map/puff_compass_page.dart';
 import 'package:cime/views/map/risk_evaluation_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/generic/cime_loader.dart';
 import 'package:cime/widgets/specific/map/elevated_track_overlay.dart';
 import 'package:cime/widgets/specific/map/map_control_button.dart';
+import 'package:cime/widgets/specific/map/map_empty_backdrop.dart';
 import 'package:cime/widgets/specific/map/map_search_bar.dart';
 import 'package:cime/widgets/specific/map/radial_propagation_layer.dart';
 import 'package:cime/widgets/specific/map/saved_point_pin.dart';
@@ -587,6 +589,15 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     );
   }
 
+  void _removeSearchedPlace(String trackId) {
+    final scope = AppScope.of(context);
+    scope.mapController.hideTrack(trackId);
+    if (_inspectedSavedPoint?.id == trackId) {
+      setState(() => _inspectedSavedPoint = null);
+    }
+    scope.trackController.removeTrack(trackId);
+  }
+
   static String? _formatPlaceType(String? rawKind) {
     final trimmed = rawKind?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;
@@ -857,6 +868,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   child: FlutterMap(
                 mapController: _flutterMapController,
                 options: MapOptions(
+                  backgroundColor: Colors.transparent,
                   initialCenter: const LatLng(
                     IgnConfig.defaultLat,
                     IgnConfig.defaultLng,
@@ -936,6 +948,12 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                   ),
                 ),
                 children: <Widget>[
+                  MapEmptyBackdrop(
+                    activeLayer: mapState.baseLayer == LayerType.ortho &&
+                            _orthoFullyOpaque
+                        ? LayerType.ortho
+                        : LayerType.planIgn,
+                  ),
                   if (mapState.baseLayer != LayerType.ortho ||
                       !_orthoFullyOpaque)
                     TileLayer(
@@ -1290,6 +1308,7 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                               onActiveChanged: nav.setSearchActive,
                               onPlaceSelected: _flyToPlace,
                               onPlaceSave: _saveSearchedPlace,
+                              onPlaceRemove: _removeSearchedPlace,
                             ),
                           ),
                           Align(
@@ -1329,6 +1348,25 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                       icon: Icons.my_location_rounded,
                                       isActive: _followUser,
                                       onTap: () => _toggleFollowGps(context),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    MapControlButton(
+                                      icon: Icons.explore_rounded,
+                                      isActive: false,
+                                      onTap: () {
+                                        final pos = mapState.currentPosition;
+                                        final fallback =
+                                            _flutterMapController.camera.center;
+                                        PuffCompassPage.push(
+                                          context,
+                                          originLat:
+                                              pos?.lat ?? fallback.latitude,
+                                          originLng:
+                                              pos?.lng ?? fallback.longitude,
+                                          originTitle: 'Ma position',
+                                          followLiveGps: true,
+                                        );
+                                      },
                                     ),
                                   ],
                                 ),

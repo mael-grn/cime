@@ -1,10 +1,20 @@
-import 'dart:typed_data';
+import 'dart:collection';
+import 'package:flutter/foundation.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/services/tile_cache_service.dart';
 import 'package:cime/utils/dem_horizon_utils.dart';
 import 'package:cime/utils/dem_terrain_utils.dart';
 import 'package:cime/utils/terrarium_png_decoder.dart';
+
+Float32List? _decodeTerrariumGridIsolate(
+  ({Uint8List bytes, int targetSize}) input,
+) {
+  return TerrariumPngDecoder.decodeToElevationGrid(
+    input.bytes,
+    targetSize: input.targetSize,
+  );
+}
 
 /// Service de récupération et cache persistant des tuiles MNT Web Mercator (AWS Terrarium PNG).
 /// 100 % pur CPU (aucun readback GPU Vulkan/Impeller).
@@ -17,6 +27,12 @@ final class DemTileService {
 
   static const int maxDemZoom = 13;
   static const int minDemZoom = 6;
+  static const int _maxDecodedGrids = 16;
+
+  /// Cache mémoire LRU des grilles d'altitude déjà décodées (évite de redécoder
+  /// le même PNG 256×256 sur le thread UI lors d'échantillonnages rapprochés).
+  static final LinkedHashMap<String, Float32List> _decodedGridCache =
+      LinkedHashMap<String, Float32List>();
 
   final TileCacheService _cacheService;
   final HttpTileClient _httpClient;
@@ -69,19 +85,29 @@ final class DemTileService {
       zoom: clampedZ,
       gridSize: sampleGrid,
     );
-    final pngBytes = await fetchDemPngTile(
-      z: clampedZ,
-      x: loc.x,
-      y: loc.y,
-      offlineOnly: offlineOnly,
-    );
-    if (pngBytes == null) return null;
+    final gridKey = '$clampedZ/${loc.x}/${loc.y}/$sampleGrid';
+    var grid = _decodedGridCache.remove(gridKey);
+    if (grid != null) {
+      _decodedGridCache[gridKey] = grid;
+    } else {
+      final pngBytes = await fetchDemPngTile(
+        z: clampedZ,
+        x: loc.x,
+        y: loc.y,
+        offlineOnly: offlineOnly,
+      );
+      if (pngBytes == null) return null;
 
-    final grid = TerrariumPngDecoder.decodeToElevationGrid(
-      pngBytes,
-      targetSize: sampleGrid,
-    );
-    if (grid == null) return null;
+      grid = await compute(
+        _decodeTerrariumGridIsolate,
+        (bytes: pngBytes, targetSize: sampleGrid),
+      );
+      if (grid == null) return null;
+      _decodedGridCache[gridKey] = grid;
+      while (_decodedGridCache.length > _maxDecodedGrids) {
+        _decodedGridCache.remove(_decodedGridCache.keys.first);
+      }
+    }
 
     final cellSizeM = DemTerrainUtils.metersPerPixelAtTile(
       clampedZ,
