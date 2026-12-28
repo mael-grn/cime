@@ -38,6 +38,7 @@ import 'package:cime/views/map/risk_evaluation_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/generic/cime_loader.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 import 'package:cime/widgets/specific/map/elevated_track_overlay.dart';
 import 'package:cime/widgets/specific/map/map_control_button.dart';
 import 'package:cime/widgets/specific/map/map_empty_backdrop.dart';
@@ -468,21 +469,16 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
     } on GpsPermissionException catch (e) {
       if (mounted) setState(() => _followUser = false);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message),
-          action: SnackBarAction(
-            label: 'RÉGLAGES',
-            onPressed: scope.gpsService.openLocationSettings,
-          ),
-        ),
+      CimeToast.show(
+        context,
+        e.message,
+        actionLabel: 'RÉGLAGES',
+        onAction: scope.gpsService.openLocationSettings,
       );
     } catch (_) {
       if (mounted) setState(() => _followUser = false);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Position GPS indisponible')),
-      );
+      CimeToast.show(context, 'Position GPS indisponible');
     }
   }
 

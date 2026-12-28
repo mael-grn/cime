@@ -6,6 +6,7 @@ import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/safety_warning_dialog.dart';
 import 'package:cime/widgets/generic/cime_grouped_column.dart';
 import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 
 /// Sous-page « Sécurité & À propos » : clause de sécurité BERA et licences.
 final class AboutSettingsPage extends StatelessWidget {
@@ -93,9 +94,7 @@ final class AboutSettingsPage extends StatelessWidget {
               onTap: () {
                 settings.triggerHaptic();
                 Clipboard.setData(const ClipboardData(text: _repoUrl));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Lien du dépôt copié')),
-                );
+                CimeToast.show(context, 'Lien du dépôt copié');
               },
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

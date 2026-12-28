@@ -18,6 +18,7 @@ import 'package:cime/models/track.dart';
 import 'package:cime/views/tracks/track_detail_page.dart';
 import 'package:cime/widgets/specific/tracks/carnet_folder_card.dart';
 import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 import 'package:cime/widgets/specific/tracks/library_animated_column.dart';
 import 'package:cime/widgets/specific/tracks/library_pinned_grid.dart';
 import 'package:cime/widgets/generic/scroll_nav_fade_wrapper.dart';
@@ -180,9 +181,7 @@ final class _LibraryAllContentPageState extends State<LibraryAllContentPage> {
       }
     }
     if (hitLimit && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maximum 4 éléments épinglés.')),
-      );
+      CimeToast.show(context, 'Maximum 4 éléments épinglés');
     }
   }
 

@@ -17,6 +17,7 @@ import 'package:cime/enums/layer_type.dart';
 import 'package:cime/services/backup_service.dart';
 import 'package:cime/widgets/generic/cime_grouped_column.dart';
 import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 
 /// Sous-page « Sauvegarde & Export » : export/import JSON et réinitialisation.
 final class BackupSettingsPage extends StatelessWidget {
@@ -44,14 +45,10 @@ final class BackupSettingsPage extends StatelessWidget {
         bytes: Uint8List.fromList(utf8.encode(json)),
       );
       if (savedPath == null || !context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sauvegarde exportée')),
-      );
+      CimeToast.show(context, 'Sauvegarde exportée');
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Impossible d’exporter la sauvegarde')),
-      );
+      CimeToast.show(context, 'Impossible d’exporter la sauvegarde');
     }
   }
 
@@ -84,12 +81,10 @@ final class BackupSettingsPage extends StatelessWidget {
       final label = restored > 0
           ? 'Sauvegarde importée ($restored élément${restored > 1 ? 's' : ''})'
           : 'Sauvegarde importée';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
+      CimeToast.show(context, label);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Fichier de sauvegarde invalide')),
-      );
+      CimeToast.show(context, 'Fichier de sauvegarde invalide');
     }
   }
 
@@ -98,9 +93,7 @@ final class BackupSettingsPage extends StatelessWidget {
     scope.settingsController.triggerHaptic();
     await scope.settingsController.resetTutorials();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tutoriels réinitialisés')),
-    );
+    CimeToast.show(context, 'Tutoriels réinitialisés');
   }
 
   Future<void> _resetSettings(BuildContext context) async {

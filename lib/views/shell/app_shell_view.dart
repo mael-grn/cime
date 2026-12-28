@@ -27,6 +27,7 @@ import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
 import 'package:cime/widgets/specific/activity_recording_pill.dart';
 import 'package:cime/widgets/generic/cime_dock_swap_transition.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 import 'package:cime/widgets/specific/navigation/pill_nav_bar.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
@@ -165,9 +166,7 @@ final class _AppShellViewState extends State<AppShellView>
       await controller.startRecording();
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Permission GPS requise')),
-      );
+      CimeToast.show(context, 'Permission GPS requise');
     }
   }
 
@@ -189,9 +188,7 @@ final class _AppShellViewState extends State<AppShellView>
       await controller.importGpxXml(xmlContent);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Impossible de lire le fichier GPX')),
-      );
+      CimeToast.show(context, 'Impossible de lire le fichier GPX');
     }
   }
 
