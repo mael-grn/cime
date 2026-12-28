@@ -36,8 +36,7 @@ final class TrackController extends ChangeNotifier {
         _backgroundActivityService = backgroundActivityService,
         _avalancheMonitor = avalancheMonitor,
         _trackStore = trackStore ?? TrackStore(),
-        _onTracksDeleted = onTracksDeleted,
-        _tracks = List<Track>.of(_starterTracks) {
+        _onTracksDeleted = onTracksDeleted {
     _backgroundActivityService.setTogglePauseHandler(togglePause);
     _avalancheMonitor?.setOnAlertStoppedHandler(_handleNativeAlertStopped);
   }
@@ -59,7 +58,7 @@ final class TrackController extends ChangeNotifier {
 
   static const int maxPinnedItems = 4;
 
-  final List<Track> _tracks;
+  final List<Track> _tracks = <Track>[];
   final List<CarnetFolder> _folders = <CarnetFolder>[];
   final List<String> _pinnedIds = <String>[];
   String? _currentFolderId;
@@ -101,14 +100,12 @@ final class TrackController extends ChangeNotifier {
   /// Charge traces, dossiers et épingles depuis `cime_user.db`.
   Future<void> loadPersisted() async {
     final loaded = await _trackStore.loadAll();
-    if (loaded.tracks.isNotEmpty || loaded.folders.isNotEmpty) {
-      _tracks
-        ..clear()
-        ..addAll(loaded.tracks);
-      _folders
-        ..clear()
-        ..addAll(loaded.folders);
-    }
+    _tracks
+      ..clear()
+      ..addAll(loaded.tracks);
+    _folders
+      ..clear()
+      ..addAll(loaded.folders);
     _pinnedIds
       ..clear()
       ..addAll(loaded.pinnedIds.take(maxPinnedItems));
@@ -755,66 +752,4 @@ final class TrackController extends ChangeNotifier {
     unawaited(_backgroundActivityService.stop());
     super.dispose();
   }
-
-  static final List<Track> _starterTracks = <Track>[
-    Track(
-      id: 'starter_crochues',
-      name: 'Col des Crochues',
-      massif: 'Aiguilles Rouges',
-      createdAt: DateTime(2026, 2, 14),
-      distanceMeters: 7400,
-      elevationGainMeters: 860,
-      elevationLossMeters: 860,
-      isActivity: true,
-      duration: const Duration(hours: 2, minutes: 48),
-      maxSpeedKmh: 46,
-      points: const <ElevationPoint>[
-        ElevationPoint(lat: 45.9510, lng: 6.8790, elevationM: 1894),
-        ElevationPoint(lat: 45.9538, lng: 6.8768, elevationM: 2010),
-        ElevationPoint(lat: 45.9565, lng: 6.8815, elevationM: 2145),
-        ElevationPoint(lat: 45.9592, lng: 6.8794, elevationM: 2260),
-        ElevationPoint(lat: 45.9618, lng: 6.8855, elevationM: 2390),
-        ElevationPoint(lat: 45.9652, lng: 6.8840, elevationM: 2540),
-        ElevationPoint(lat: 45.9688, lng: 6.8902, elevationM: 2704),
-      ],
-    ),
-    Track(
-      id: 'starter_berard',
-      name: 'Vallon de Bérard',
-      massif: 'Chamonix',
-      createdAt: DateTime(2026, 2, 8),
-      distanceMeters: 11200,
-      elevationGainMeters: 1180,
-      elevationLossMeters: 1180,
-      isActivity: true,
-      duration: const Duration(hours: 3, minutes: 35),
-      maxSpeedKmh: 52,
-      points: const <ElevationPoint>[
-        ElevationPoint(lat: 46.0124, lng: 6.9125, elevationM: 1380),
-        ElevationPoint(lat: 46.0080, lng: 6.9060, elevationM: 1520),
-        ElevationPoint(lat: 46.0045, lng: 6.9095, elevationM: 1690),
-        ElevationPoint(lat: 45.9990, lng: 6.9020, elevationM: 1850),
-        ElevationPoint(lat: 45.9960, lng: 6.8935, elevationM: 2040),
-        ElevationPoint(lat: 45.9905, lng: 6.8840, elevationM: 2310),
-        ElevationPoint(lat: 45.9840, lng: 6.8750, elevationM: 2560),
-      ],
-    ),
-    Track(
-      id: 'starter_passon',
-      name: 'Col du Passon',
-      massif: 'Argentière',
-      createdAt: DateTime(2026, 1, 29),
-      distanceMeters: 13600,
-      elevationGainMeters: 1420,
-      elevationLossMeters: 1750,
-      points: const <ElevationPoint>[
-        ElevationPoint(lat: 45.9810, lng: 6.9290, elevationM: 1972),
-        ElevationPoint(lat: 45.9785, lng: 6.9390, elevationM: 2150),
-        ElevationPoint(lat: 45.9740, lng: 6.9480, elevationM: 2340),
-        ElevationPoint(lat: 45.9720, lng: 6.9610, elevationM: 2510),
-        ElevationPoint(lat: 45.9770, lng: 6.9720, elevationM: 2780),
-        ElevationPoint(lat: 45.9835, lng: 6.9820, elevationM: 3028),
-      ],
-    ),
-  ];
 }

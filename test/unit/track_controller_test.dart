@@ -24,6 +24,19 @@ final class _FakeGpsService extends GpsService {
 }
 
 void main() {
+  test('TrackController démarre sans aucune trace ni dossier par défaut', () {
+    final controller = TrackController(
+      gpxService: const GpxService(),
+      gpsService: const _FakeGpsService(),
+    );
+
+    expect(controller.tracks, isEmpty);
+    expect(controller.folders, isEmpty);
+    expect(controller.pinnedIds, isEmpty);
+
+    controller.dispose();
+  });
+
   test('TrackController mesure distance, D+, D- et vitesse max en temps réel',
       () async {
     final controller = TrackController(
