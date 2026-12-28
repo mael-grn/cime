@@ -33,6 +33,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/snow/
+    - assets/images/tutorial/
     - assets/data/ski_resorts.json.gz
   shaders:
     - shaders/map_empty_waves.frag

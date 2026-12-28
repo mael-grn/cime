@@ -4,6 +4,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/enums/app_color_palette.dart';
 import 'package:cime/enums/coordinate_format.dart';
@@ -44,6 +45,7 @@ final class SettingsController extends ChangeNotifier {
   AppColorPalette _savedColorPalette = AppColorPalette.glacier;
   GpsAccuracyMode _savedAccuracyMode = GpsAccuracyMode.balanced;
   SnowAlgorithmConfig _snowAlgorithmConfig = SnowAlgorithmConfig.defaults;
+  final Set<String> _seenTutorialIds = <String>{};
 
   UnitSystem get unitSystem => _unitSystem;
   CoordinateFormat get coordinateFormat => _coordinateFormat;
@@ -65,6 +67,10 @@ final class SettingsController extends ChangeNotifier {
   AppColorPalette get savedColorPalette => _savedColorPalette;
   GpsAccuracyMode get savedAccuracyMode => _savedAccuracyMode;
   SnowAlgorithmConfig get snowAlgorithmConfig => _snowAlgorithmConfig;
+  Set<String> get seenTutorialIds => Set<String>.unmodifiable(_seenTutorialIds);
+
+  bool hasSeenTutorial(String tutorialId) =>
+      _seenTutorialIds.contains(tutorialId);
 
   void triggerHaptic() => CimeHaptics.selection();
 
@@ -131,6 +137,9 @@ final class SettingsController extends ChangeNotifier {
     _snowAlgorithmConfig = SnowAlgorithmConfig.fromJsonString(
       map['snowAlgorithmConfig'],
     );
+    _seenTutorialIds
+      ..clear()
+      ..addAll(_parseStringList(map['seenTutorials']));
 
     _syncGeoUtils();
     notifyListeners();
@@ -286,6 +295,20 @@ final class SettingsController extends ChangeNotifier {
     setSnowAlgorithmConfig(SnowAlgorithmConfig.defaults);
   }
 
+  void markTutorialSeen(String tutorialId) {
+    if (!_seenTutorialIds.add(tutorialId)) return;
+    unawaited(
+      _store.set('seenTutorials', jsonEncode(_seenTutorialIds.toList())),
+    );
+    notifyListeners();
+  }
+
+  Future<void> resetTutorials() async {
+    _seenTutorialIds.clear();
+    await _store.set('seenTutorials', '[]');
+    notifyListeners();
+  }
+
   Future<void> resetToDefaults() async {
     _unitSystem = UnitSystem.metric;
     _coordinateFormat = CoordinateFormat.decimalDegrees;
@@ -307,6 +330,7 @@ final class SettingsController extends ChangeNotifier {
     _savedColorPalette = AppColorPalette.glacier;
     _savedAccuracyMode = GpsAccuracyMode.balanced;
     _snowAlgorithmConfig = SnowAlgorithmConfig.defaults;
+    _seenTutorialIds.clear();
     _syncGeoUtils();
     await _store.clearAll();
     notifyListeners();
@@ -316,6 +340,20 @@ final class SettingsController extends ChangeNotifier {
     GeoUtils.unitSystem = _unitSystem;
     GeoUtils.coordinateFormat = _coordinateFormat;
     CimeHaptics.enabled = _hapticsEnabled;
+  }
+
+  static List<String> _parseStringList(String? raw) {
+    if (raw == null || raw.isEmpty) return const <String>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List<Object?>) {
+        return <String>[
+          for (final item in decoded)
+            if (item is String && item.isNotEmpty) item,
+        ];
+      }
+    } catch (_) {}
+    return const <String>[];
   }
 
   static bool _parseBool(String? raw, bool fallback) {

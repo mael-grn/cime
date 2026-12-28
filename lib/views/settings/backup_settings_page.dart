@@ -93,6 +93,16 @@ final class BackupSettingsPage extends StatelessWidget {
     }
   }
 
+  Future<void> _resetTutorials(BuildContext context) async {
+    final scope = AppScope.of(context);
+    scope.settingsController.triggerHaptic();
+    await scope.settingsController.resetTutorials();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Tutoriels réinitialisés')),
+    );
+  }
+
   Future<void> _resetSettings(BuildContext context) async {
     final scope = AppScope.of(context);
     scope.settingsController.triggerHaptic();
@@ -158,6 +168,13 @@ final class BackupSettingsPage extends StatelessWidget {
               child: buildActionRow(
                 Icons.download_rounded,
                 'Importer une sauvegarde',
+              ),
+            ),
+            CimeGroupedTapTile(
+              onTap: () => _resetTutorials(context),
+              child: buildActionRow(
+                Icons.school_outlined,
+                'Réinitialiser les tutoriels',
               ),
             ),
             CimeGroupedTapTile(
