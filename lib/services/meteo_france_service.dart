@@ -84,7 +84,9 @@ final class MeteoFranceService {
             uri,
             headers: <String, String>{
               'User-Agent': IgnConfig.userAgent,
-              'apikey': MeteoFranceConfig.dpbraApiKey,
+              if (!MeteoFranceConfig.useProxy &&
+                  MeteoFranceConfig.dpbraApiKey.isNotEmpty)
+                'apikey': MeteoFranceConfig.dpbraApiKey,
               'accept': 'application/xml',
             },
           )
@@ -178,7 +180,9 @@ final class MeteoFranceService {
             uri,
             headers: <String, String>{
               'User-Agent': IgnConfig.userAgent,
-              'apikey': MeteoFranceConfig.dpobsApiKey,
+              if (!MeteoFranceConfig.useProxy &&
+                  MeteoFranceConfig.dpobsApiKey.isNotEmpty)
+                'apikey': MeteoFranceConfig.dpobsApiKey,
               'accept': 'application/json',
             },
           )

@@ -14,18 +14,18 @@ Application mobile Flutter de cartographie montagne, ski de randonnée et hors-p
 ### Prérequis
 - Flutter SDK (`^3.10.0`)
 - Android SDK (pour les builds Android)
-- Un fichier `.env` à la racine pour les variables de configuration (`--dart-define-from-file=.env`)
 
 ### Lancer en développement
 ```bash
 flutter pub get
-flutter run --dart-define-from-file=.env
+flutter run
 ```
+*(Les appels Météo-France passent par le proxy Cloudflare Worker dans `workers/meteofrance-proxy/`, sans aucune clé API embarquée dans l'application. Pour utiliser un proxy personnel : `--dart-define=METEOFRANCE_PROXY_URL=https://...`.)*
 
 ### Build APK release signé (`arm64-v8a`)
 Configurez `android/key.properties` avec votre keystore release (ignoré par Git), puis lancez :
 ```bash
-flutter build apk --release --target-platform android-arm64 --dart-define-from-file=.env
+flutter build apk --release --target-platform android-arm64
 ```
 
 ### Analyse & tests

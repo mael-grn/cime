@@ -38,12 +38,30 @@ final class NivoseStation {
 }
 
 /// Configuration des API publiques Météo-France (DPBRA v1 & DPObs v2).
-/// Les clés sont injectées au build via `--dart-define-from-file=.env` (jamais versionnées).
+/// Par défaut, les requêtes passent par le proxy Cloudflare Worker (les clés
+/// API restent côté serveur, jamais embarquées dans l'APK). Un déploiement
+/// direct reste possible via `--dart-define=METEOFRANCE_PROXY_URL=` et `.env`.
 abstract final class MeteoFranceConfig {
-  static const String dpbraBaseUrl =
+  static const String _defaultProxyBaseUrl =
+      'https://cime-meteofrance-proxy.cime-app.workers.dev';
+
+  static const String proxyBaseUrl = String.fromEnvironment(
+    'METEOFRANCE_PROXY_URL',
+    defaultValue: _defaultProxyBaseUrl,
+  );
+
+  static bool get useProxy => proxyBaseUrl.isNotEmpty;
+
+  static const String _directDpbraBaseUrl =
       'https://public-api.meteofrance.fr/public/DPBRA/v1';
-  static const String dpobsBaseUrl =
+  static const String _directDpobsBaseUrl =
       'https://public-api.meteofrance.fr/public/DPObs/v2';
+
+  static String get dpbraBaseUrl =>
+      useProxy ? '$proxyBaseUrl/dpbra' : _directDpbraBaseUrl;
+
+  static String get dpobsBaseUrl =>
+      useProxy ? '$proxyBaseUrl/dpobs' : _directDpobsBaseUrl;
 
   static const String dpbraApiKey = String.fromEnvironment(
     'METEOFRANCE_DPBRA_API_KEY',
@@ -56,8 +74,8 @@ abstract final class MeteoFranceConfig {
   static const Duration beraFreshness = Duration(hours: 6);
   static const Duration nivoseFreshness = Duration(hours: 2);
 
-  static bool get hasDpbraKey => dpbraApiKey.isNotEmpty;
-  static bool get hasDpobsKey => dpobsApiKey.isNotEmpty;
+  static bool get hasDpbraKey => useProxy || dpbraApiKey.isNotEmpty;
+  static bool get hasDpobsKey => useProxy || dpobsApiKey.isNotEmpty;
 
   /// Massifs officiels France (Alpes, Pyrénées, Corse — identifiants Météo-France DPBRA).
   static const List<BeraMassif> massifs = <BeraMassif>[
