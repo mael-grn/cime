@@ -1,25 +1,22 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
-import 'package:cime/core/theme/app_typography.dart';
 import 'package:cime/models/search_place.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/geocoding_service.dart';
 import 'package:cime/widgets/form/text_field.dart';
-import 'package:cime/widgets/generic/cime_loader.dart';
 import 'package:cime/widgets/generic/deep_blue_relief.dart';
 import 'package:cime/widgets/generic/frosted_glass_surface.dart';
+import 'package:cime/widgets/specific/map/map_search_parts.dart';
 import 'package:cime/utils/cime_haptics.dart';
 
 /// Barre de recherche Material 3 Expressive :
-/// - Au repos (vide) : seul le gros bouton recherche est affiché en haut à droite.
-/// - Au tap : l'input apparaît et glisse au-dessus du clavier avec morphing spring,
-///   gros bouton recherche à droite dont la forme de fond change à chaque lettre.
-/// - Après saisie / validation : se replace en haut à droite en largeur fit avec
-///   le texte visible et le bouton à droite, avec `AnimatedSize` fluide.
+/// - Au repos (vide) : seul le bouton circulaire de recherche est affiché en haut à droite.
+/// - Au tap : la barre glisse au-dessus du clavier ; aucun panneau vide n'est affiché par défaut.
+/// - En recherche : le bouton se transforme en [CimeLoader] et les résultats s'intègrent
+///   directement dans le même conteneur au-dessus du champ de saisie.
 final class MapSearchBar extends StatefulWidget {
   const MapSearchBar({
     super.key,
@@ -28,6 +25,7 @@ final class MapSearchBar extends StatefulWidget {
     required this.onActiveChanged,
     required this.onPlaceSelected,
     this.onPlaceSave,
+    this.onPlaceRemove,
   });
 
   final List<Track> localTracks;
@@ -35,6 +33,7 @@ final class MapSearchBar extends StatefulWidget {
   final ValueChanged<bool> onActiveChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
   final ValueChanged<SearchPlace>? onPlaceSave;
+  final ValueChanged<String>? onPlaceRemove;
 
   @override
   State<MapSearchBar> createState() => _MapSearchBarState();
@@ -58,7 +57,6 @@ final class _MapSearchBarState extends State<MapSearchBar> {
   bool _isLoading = false;
   bool _isFocused = false;
   bool _isClosing = false;
-  int _shapeIndex = 0;
 
   @override
   void initState() {
@@ -128,10 +126,10 @@ final class _MapSearchBarState extends State<MapSearchBar> {
           focusNode: focusNode,
           results: _results,
           isLoading: _isLoading,
-          shapeIndex: _shapeIndex,
           onQueryChanged: _onQueryChanged,
           onPlaceSelected: _selectPlace,
-          onPlaceSave: widget.onPlaceSave != null ? _savePlace : null,
+          onPlaceToggleSave:
+              widget.onPlaceSave != null ? _toggleSavePlace : null,
           isPlaceSaved: _isPlaceSaved,
           onDismiss: () => _closeOverlay(unfocus: true, notifyParent: true),
         );
@@ -164,11 +162,7 @@ final class _MapSearchBarState extends State<MapSearchBar> {
       await state.animateBack();
     }
     if (!mounted) return;
-    // Rend visible le bouton/pill au repos AVANT de retirer l'overlay (zéro clignotement).
-    setState(() {
-      _isFocused = false;
-      _shapeIndex = 0;
-    });
+    setState(() => _isFocused = false);
     if (notifyParent && widget.isActive) {
       widget.onActiveChanged(false);
     }
@@ -189,7 +183,6 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     _debounce?.cancel();
     final trimmed = value.trim();
     setState(() {
-      _shapeIndex++;
       if (trimmed.length < 2) {
         _isLoading = false;
         _results = const <SearchPlace>[];
@@ -225,29 +218,37 @@ final class _MapSearchBarState extends State<MapSearchBar> {
     widget.onPlaceSelected(place);
   }
 
-  bool _isPlaceSaved(SearchPlace place) {
-    if (place.isLocalTrack) return true;
+  Track? _findSavedTrack(SearchPlace place) {
     final normName = place.name.trim().toLowerCase();
     for (final track in widget.localTracks) {
       if (!track.isPoint || track.points.isEmpty) continue;
-      final trackName = (track.massif.isNotEmpty ? track.massif : track.name)
-          .trim()
-          .toLowerCase();
-      if (trackName == normName) {
+      final nameMatch = track.name.trim().toLowerCase() == normName ||
+          (track.massif.isNotEmpty &&
+              track.massif.trim().toLowerCase() == normName);
+      if (nameMatch) {
         final pt = track.points.first;
         if ((pt.lat - place.lat).abs() < 0.01 &&
             (pt.lng - place.lng).abs() < 0.01) {
-          return true;
+          return track;
         }
       }
     }
-    return false;
+    return null;
   }
 
-  void _savePlace(SearchPlace place) {
-    if (_isPlaceSaved(place)) return;
+  bool _isPlaceSaved(SearchPlace place) {
+    if (place.isLocalTrack) return true;
+    return _findSavedTrack(place) != null;
+  }
+
+  void _toggleSavePlace(SearchPlace place) {
     CimeHaptics.selection();
-    widget.onPlaceSave?.call(place);
+    final existing = _findSavedTrack(place);
+    if (existing != null) {
+      widget.onPlaceRemove?.call(existing.id);
+    } else {
+      widget.onPlaceSave?.call(place);
+    }
     _overlayEntry?.markNeedsBuild();
   }
 
@@ -298,12 +299,10 @@ final class _MapSearchBarState extends State<MapSearchBar> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          _MorphingSearchButton(
+                          MapSearchActionButton(
                             size: _btnSize,
-                            shapeIndex: _shapeIndex,
                             backgroundColor: btnBg,
                             iconColor: AppColors.pureWhite,
-                            icon: Icons.search_rounded,
                           ),
                         ],
                       ),
@@ -314,12 +313,10 @@ final class _MapSearchBarState extends State<MapSearchBar> {
                   key: _barKey,
                   width: _idleBtnSize,
                   height: _idleBtnSize,
-                  child: _MorphingSearchButton(
+                  child: MapSearchActionButton(
                     size: _idleBtnSize,
-                    shapeIndex: _shapeIndex,
                     backgroundColor: btnBg,
                     iconColor: AppColors.pureWhite,
-                    icon: Icons.search_rounded,
                   ),
                 ),
         ),
@@ -337,12 +334,11 @@ final class _SearchKeyboardOverlay extends StatefulWidget {
     required this.focusNode,
     required this.results,
     required this.isLoading,
-    required this.shapeIndex,
     required this.onQueryChanged,
     required this.onPlaceSelected,
     required this.isPlaceSaved,
     required this.onDismiss,
-    this.onPlaceSave,
+    this.onPlaceToggleSave,
   });
 
   final Rect? sourceRect;
@@ -351,10 +347,9 @@ final class _SearchKeyboardOverlay extends StatefulWidget {
   final FocusNode focusNode;
   final List<SearchPlace> results;
   final bool isLoading;
-  final int shapeIndex;
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<SearchPlace> onPlaceSelected;
-  final ValueChanged<SearchPlace>? onPlaceSave;
+  final ValueChanged<SearchPlace>? onPlaceToggleSave;
   final bool Function(SearchPlace) isPlaceSaved;
   final VoidCallback onDismiss;
 
@@ -366,7 +361,7 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
     with SingleTickerProviderStateMixin {
   static double _knownKeyboardHeight = 0.0;
   static const double _idleRadius = 28.0;
-  static const double _focusedRadius = 18.0;
+  static const double _focusedRadius = 22.0;
   static const double _targetHeight = 64.0;
   static const double _btnSize = 48.0;
 
@@ -398,7 +393,7 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
     );
     _panelProgress = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.28, 1.0, curve: AppAnimations.expressiveSpringCurve),
+      curve: const Interval(0.28, 1.0, curve: Curves.easeOutCubic),
       reverseCurve: const Interval(0.60, 1.0, curve: Curves.easeInCubic),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -414,7 +409,6 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
   Future<void> animateBack() async {
     if (!mounted) return;
     _dismissNotified = true;
-    // Remesure la taille fit en haut à droite après la saisie.
     _returnRect = widget.measureTargetBackRect() ?? widget.sourceRect;
     await _controller.reverse();
   }
@@ -462,9 +456,11 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
     final targetTop = screenSize.height - targetBottom - _targetHeight;
     final targetRect = Rect.fromLTWH(16.0, targetTop, targetWidth, _targetHeight);
     final startRect = _returnRect ?? widget.sourceRect ?? targetRect;
-    final maxPanelHeight =
+    final maxResultsHeight =
         (targetTop - topSafe - 24.0).clamp(80.0, screenSize.height * 0.45);
     final query = widget.controller.text.trim();
+    final hasResultsSection =
+        query.length >= 2 && (widget.results.isNotEmpty || !widget.isLoading);
 
     return Stack(
       children: <Widget>[
@@ -505,14 +501,14 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
           builder: (context, textFieldChild) {
             final t = _progress.value.clamp(0.0, 1.0);
             final rT = _radiusProgress.value;
-            final pT = _panelProgress.value;
-            final pOpacity = pT.clamp(0.0, 1.0);
-            final pScale = (0.78 + 0.22 * pT).clamp(0.0, 1.06);
+            final pOpacity = _panelProgress.value.clamp(0.0, 1.0);
             final rect = Rect.lerp(startRect, targetRect, t) ?? targetRect;
             final radius = (ui.lerpDouble(_idleRadius, _focusedRadius, rT) ??
                     _focusedRadius)
-                .clamp(12.0, _idleRadius);
+                .clamp(14.0, _idleRadius);
             final startHasText = startRect.width > 64.0;
+            final surfaceOpacity =
+                ((rect.width - 56.0) / 48.0).clamp(0.0, 1.0);
             final fieldOpacity = startHasText
                 ? 1.0
                 : ((rect.width - 72.0) / 40.0).clamp(0.0, 1.0);
@@ -522,128 +518,118 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
                 ui.lerpDouble(startBtnSize, _btnSize, t) ?? _btnSize;
             final currentBtnRight =
                 ui.lerpDouble(startBtnRight, 8.0, t) ?? 8.0;
+            final showIntegratedResults = hasResultsSection && pOpacity > 0.01;
 
-            return Stack(
-              children: <Widget>[
-                // Panneau de résultats : jaillit depuis la barre au-dessus du clavier
-                // avec ressort M3E et se rétracte dedans à la fermeture (sans jamais monter en haut).
-                if (pOpacity > 0.01)
-                  Positioned(
-                    key: const ValueKey<String>('search_results_panel'),
-                    left: 16.0,
-                    right: 16.0,
-                    bottom: targetBottom + _targetHeight + 10.0,
-                    child: Opacity(
-                      opacity: pOpacity,
-                      child: Transform.translate(
-                        offset: Offset(0, (1.0 - pOpacity) * 28.0),
-                        child: Transform.scale(
-                          scale: pScale,
-                          alignment: Alignment.bottomCenter,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: maxPanelHeight,
-                              ),
-                              child: FrostedGlassSurface(
-                                borderRadius: BorderRadius.circular(24),
-                                padding: const EdgeInsets.all(18),
-                                child: AnimatedSize(
-                                  duration:
-                                      AppAnimations.expressiveDefaultDuration,
-                                  curve: Curves.easeOutCubic,
-                                  alignment: Alignment.bottomCenter,
-                                  child: SingleChildScrollView(
-                                    child: SizedBox(
-                                      width: double.infinity,
-                                      child: _buildPanelContent(isDark, query),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+            return Positioned(
+              key: const ValueKey<String>('search_bar_input'),
+              left: rect.left,
+              bottom: screenSize.height - rect.bottom,
+              width: rect.width,
+              child: RepaintBoundary(
+                child: Material(
+                  color: Colors.transparent,
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: <Widget>[
+                      Positioned.fill(
+                        child: Opacity(
+                          opacity: surfaceOpacity,
+                          child: FrostedGlassSurface(
+                            borderRadius: BorderRadius.circular(radius),
+                            blueSheen: true,
+                            child: const SizedBox.expand(),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                // Barre de recherche au-dessus du clavier :
-                // L'input blanc surgit de sous le bouton accent (qui reste au premier plan).
-                Positioned(
-                  key: const ValueKey<String>('search_bar_input'),
-                  left: rect.left,
-                  top: rect.top,
-                  width: rect.width,
-                  height: rect.height,
-                  child: RepaintBoundary(
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Stack(
-                        alignment: Alignment.centerRight,
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          // 1. Fond blanc de l'input qui émerge de sous le bouton
-                          Positioned.fill(
-                            child: Opacity(
-                              opacity: ((rect.width - 56.0) / 48.0)
-                                  .clamp(0.0, 1.0),
-                              child: FrostedGlassSurface(
-                                borderRadius: BorderRadius.circular(radius),
-                                blueSheen: true,
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
+                          AnimatedSize(
+                            duration: AppAnimations.expressiveDefaultDuration,
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.bottomCenter,
+                            child: showIntegratedResults
+                                ? Opacity(
+                                    opacity: pOpacity,
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: maxResultsHeight,
+                                      ),
+                                      child: SingleChildScrollView(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          18,
+                                          16,
+                                          18,
+                                          6,
+                                        ),
+                                        child: SizedBox(
+                                          width: double.infinity,
+                                          child: _buildResultsContent(
+                                            isDark,
+                                            query,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox(width: double.infinity),
                           ),
-                          // 2. Champ texte toujours monté (zéro démontage, visible pendant tout le trajet)
-                          Positioned(
-                            left: 20,
-                            right: currentBtnSize + currentBtnRight + 8,
-                            top: 0,
-                            bottom: 0,
-                            child: ClipRect(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Opacity(
-                                  opacity: fieldOpacity,
-                                  child: textFieldChild ?? const SizedBox(),
+                          SizedBox(
+                            height: rect.height,
+                            child: Stack(
+                              alignment: Alignment.centerRight,
+                              children: <Widget>[
+                                Positioned(
+                                  left: 20,
+                                  right: currentBtnSize + currentBtnRight + 8,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: ClipRect(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Opacity(
+                                        opacity: fieldOpacity,
+                                        child:
+                                            textFieldChild ?? const SizedBox(),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
-                          // 3. Gros bouton recherche accent toujours au premier plan
-                          Positioned(
-                            right: currentBtnRight,
-                            top: 0,
-                            bottom: 0,
-                            child: Center(
-                              child: GestureDetector(
-                                onTap: () {
-                                  CimeHaptics.selection();
-                                  if (widget.results.isNotEmpty) {
-                                    widget.onPlaceSelected(
-                                      widget.results.first,
-                                    );
-                                  } else {
-                                    widget.onDismiss();
-                                  }
-                                },
-                                behavior: HitTestBehavior.opaque,
-                                child: _MorphingSearchButton(
-                                  size: currentBtnSize,
-                                  shapeIndex: widget.shapeIndex,
-                                  backgroundColor: btnBg,
-                                  iconColor: AppColors.pureWhite,
-                                  icon: Icons.search_rounded,
+                                Positioned(
+                                  right: currentBtnRight,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: Center(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        CimeHaptics.selection();
+                                        if (widget.results.isNotEmpty) {
+                                          widget.onPlaceSelected(
+                                            widget.results.first,
+                                          );
+                                        } else {
+                                          widget.onDismiss();
+                                        }
+                                      },
+                                      behavior: HitTestBehavior.opaque,
+                                      child: MapSearchActionButton(
+                                        size: currentBtnSize,
+                                        backgroundColor: btnBg,
+                                        iconColor: AppColors.pureWhite,
+                                        isLoading: widget.isLoading,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             );
           },
         ),
@@ -651,34 +637,18 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
     );
   }
 
-  Widget _buildPanelContent(bool isDark, String query) {
+  Widget _buildResultsContent(bool isDark, String query) {
     final mutedColor = isDark
         ? AppColors.snowWhite.withAlpha(0xB3)
         : AppColors.inkBlack.withAlpha(0xB3);
 
-    if (query.length < 2) {
-      return Text(
-        'Tapez pour rechercher un sommet, un col ou une station',
-        style: TextStyle(fontSize: 14, color: mutedColor),
-      );
-    }
-
-    if (widget.isLoading) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: CimeLoader(
-            size: 26,
-            color: isDark ? AppColors.snowWhite : AppColors.deepMidnightBlue,
-          ),
-        ),
-      );
-    }
-
     if (widget.results.isEmpty) {
-      return Text(
-        'Aucun résultat pour « $query »',
-        style: TextStyle(fontSize: 14, color: mutedColor),
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          'Aucun résultat pour « $query »',
+          style: TextStyle(fontSize: 14, color: mutedColor),
+        ),
       );
     }
 
@@ -686,283 +656,15 @@ final class _SearchKeyboardOverlayState extends State<_SearchKeyboardOverlay>
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (var i = 0; i < widget.results.length; i++) ...<Widget>[
-          _ResultRow(
+          MapSearchResultRow(
             place: widget.results[i],
             isSaved: widget.isPlaceSaved(widget.results[i]),
             onTap: () => widget.onPlaceSelected(widget.results[i]),
-            onSave: widget.onPlaceSave != null
-                ? () => widget.onPlaceSave?.call(widget.results[i])
+            onToggleSave: widget.onPlaceToggleSave != null
+                ? () => widget.onPlaceToggleSave?.call(widget.results[i])
                 : null,
           ),
           if (i < widget.results.length - 1) const SizedBox(height: 14),
-        ],
-      ],
-    );
-  }
-}
-
-/// Bouton recherche dont la forme organique M3 Expressive morphose à chaque lettre.
-final class _MorphingSearchButton extends StatefulWidget {
-  const _MorphingSearchButton({
-    required this.size,
-    required this.shapeIndex,
-    required this.backgroundColor,
-    required this.iconColor,
-    required this.icon,
-  });
-
-  final double size;
-  final int shapeIndex;
-  final Color backgroundColor;
-  final Color iconColor;
-  final IconData icon;
-
-  @override
-  State<_MorphingSearchButton> createState() => _MorphingSearchButtonState();
-}
-
-final class _MorphingSearchButtonState extends State<_MorphingSearchButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _anim;
-  int _fromShape = 0;
-  int _toShape = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _fromShape = widget.shapeIndex % 5;
-    _toShape = _fromShape;
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: AppAnimations.expressiveDefaultDuration,
-    )..value = 1.0;
-    _anim = CurvedAnimation(
-      parent: _ctrl,
-      curve: AppAnimations.expressiveSpringCurve,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _MorphingSearchButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.shapeIndex != widget.shapeIndex) {
-      _fromShape = _toShape;
-      _toShape = widget.shapeIndex % 5;
-      _ctrl.forward(from: 0.0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          AnimatedBuilder(
-            animation: _anim,
-            builder: (context, _) {
-              return CustomPaint(
-                size: Size.square(widget.size),
-                painter: _M3KeystrokeShapePainter(
-                  fromShape: _fromShape,
-                  toShape: _toShape,
-                  morphT: _anim.value,
-                  color: widget.backgroundColor,
-                ),
-              );
-            },
-          ),
-          CustomPaint(
-            size: const Size.square(22),
-            painter: _SleekSearchIconPainter(color: widget.iconColor),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Loupe minimaliste dessinée au trait arrondi (plus moderne que `Icons.search_rounded`).
-final class _SleekSearchIconPainter extends CustomPainter {
-  const _SleekSearchIconPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-
-    final w = size.width;
-    final h = size.height;
-    final center = Offset(w * 0.44, h * 0.44);
-    final radius = w * 0.30;
-    canvas.drawCircle(center, radius, paint);
-
-    final handleStart = Offset(
-      center.dx + radius * 0.72,
-      center.dy + radius * 0.72,
-    );
-    final handleEnd = Offset(w * 0.86, h * 0.86);
-    canvas.drawLine(handleStart, handleEnd, paint);
-  }
-
-  @override
-  bool shouldRepaint(_SleekSearchIconPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-final class _M3KeystrokeShapePainter extends CustomPainter {
-  const _M3KeystrokeShapePainter({
-    required this.fromShape,
-    required this.toShape,
-    required this.morphT,
-    required this.color,
-  });
-
-  final int fromShape;
-  final int toShape;
-  final double morphT;
-  final Color color;
-
-  static double _shapeRadius(int shape, double theta) {
-    return switch (shape % 5) {
-      0 => 1.0, // Cercle classique (défaut)
-      1 => 0.96 + 0.045 * math.cos(4.0 * theta).abs(), // Squircle doux
-      2 => 0.92 + 0.075 * math.cos(6.0 * theta), // Cookie 6 lobes doux
-      3 => 0.91 + 0.085 * math.cos(4.0 * theta), // Trèfle 4 lobes doux
-      _ => 0.94 + 0.055 * math.cos(10.0 * theta), // Nuage doux
-    };
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * 0.5, size.height * 0.5);
-    final baseR = (size.shortestSide * 0.5) * 0.96;
-    const int samples = 72;
-    final path = Path();
-
-    for (int i = 0; i <= samples; i++) {
-      final theta = (i / samples) * math.pi * 2;
-      final rA = _shapeRadius(fromShape, theta);
-      final rB = _shapeRadius(toShape, theta);
-      final r = (rA + (rB - rA) * morphT) * baseR;
-      final x = center.dx + r * math.cos(theta);
-      final y = center.dy + r * math.sin(theta);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    path.close();
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.fill
-        ..isAntiAlias = true,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_M3KeystrokeShapePainter oldDelegate) =>
-      oldDelegate.fromShape != fromShape ||
-      oldDelegate.toShape != toShape ||
-      oldDelegate.morphT != morphT ||
-      oldDelegate.color != color;
-}
-
-final class _ResultRow extends StatelessWidget {
-  const _ResultRow({
-    required this.place,
-    required this.isSaved,
-    required this.onTap,
-    this.onSave,
-  });
-
-  final SearchPlace place;
-  final bool isSaved;
-  final VoidCallback onTap;
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fgColor = isDark ? AppColors.snowWhite : AppColors.inkBlack;
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: GestureDetector(
-            onTap: onTap,
-            behavior: HitTestBehavior.opaque,
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  Icons.place_rounded,
-                  size: 19,
-                  color: fgColor,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        place.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.listTitle.copyWith(
-                          color: fgColor,
-                        ),
-                      ),
-                      if (place.subtitle.isNotEmpty)
-                        Text(
-                          place.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: fgColor.withAlpha(0xA6),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (!place.isLocalTrack && onSave != null) ...<Widget>[
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: isSaved ? null : onSave,
-            behavior: HitTestBehavior.opaque,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(
-                isSaved
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-                size: 21,
-                color: isSaved ? fgColor : fgColor.withAlpha(0xB3),
-              ),
-            ),
-          ),
         ],
       ],
     );
