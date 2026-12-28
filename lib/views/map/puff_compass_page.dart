@@ -8,7 +8,9 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
+import 'package:cime/core/config/app_tutorials.dart';
 import 'package:cime/core/theme/app_colors.dart';
+import 'package:cime/dialogs/tutorial_overlay.dart';
 import 'package:cime/enums/snow_quality.dart';
 import 'package:cime/models/bera_bulletin.dart';
 import 'package:cime/models/elevation_point.dart';
@@ -194,6 +196,13 @@ final class _PuffCompassPageState extends State<PuffCompassPage> {
       _startGpsFollow(scope);
     }
     unawaited(_loadSectorTable(scope));
+    unawaited(
+      TutorialOverlay.showIfNeeded(
+        context,
+        tutorialId: AppTutorials.puffCompassId,
+        steps: AppTutorials.puffCompassSteps,
+      ),
+    );
   }
 
   void _startCompass(AppScope scope) {

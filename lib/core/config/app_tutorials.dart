@@ -11,6 +11,16 @@ import 'package:cime/models/tutorial_step.dart';
 /// Définitions centralisées des tutoriels contextuels de Cime.
 abstract final class AppTutorials {
   static const String welcomeId = 'welcome_onboarding';
+  static const String puffCompassId = 'puff_compass';
+
+  /// Tutoriel de la boussole à neige (une seule étape).
+  static const List<TutorialStep> puffCompassSteps = <TutorialStep>[
+    TutorialStep(
+      avatar: TutorialAvatar.explaining,
+      text: 'Pointe ton téléphone dans différentes directions pour voir '
+          'la qualité de la neige face à toi.',
+    ),
+  ];
 
   /// Tutoriel de premier lancement (Carte → Bibliothèque → retour Carte).
   static List<TutorialStep> welcomeSteps(NavigationController nav) {
