@@ -22,6 +22,7 @@ import 'package:cime/core/router/app_routes.dart';
 import 'package:cime/core/theme/app_color_palettes.dart';
 import 'package:cime/core/theme/app_theme.dart';
 import 'package:cime/services/avalanche_zone_monitor.dart';
+import 'package:cime/services/bug_report_service.dart';
 import 'package:cime/services/compass_service.dart';
 import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/dynamic_color_service.dart';
@@ -168,6 +169,9 @@ final class _CimeAppState extends State<CimeApp> {
       );
     _offlineController.refresh();
     _trackController.loadPersisted();
+    BugReportService.instance.setShakeDetectionEnabled(
+      _settingsController.shakeToReportEnabled,
+    );
     _themeController.addListener(_onThemeChanged);
     _trackController.addListener(_onTrackSettingsChanged);
     if (widget.initialSettings == null) {

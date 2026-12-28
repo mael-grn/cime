@@ -17,6 +17,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -33,6 +34,12 @@ class MainActivity : FlutterActivity() {
     private var pendingNotifPermissionResult: MethodChannel.Result? = null
     private var activityChannel: MethodChannel? = null
     private var avalancheChannel: MethodChannel? = null
+    private var bugReportChannel: MethodChannel? = null
+    private var shakeListener: SensorEventListener? = null
+    private var shakeDetectionEnabled: Boolean = false
+    private var lastShakePeakMs: Long = 0L
+    private var lastShakeTriggerMs: Long = 0L
+    private var shakePeakCount: Int = 0
     private var gForceListener: SensorEventListener? = null
     private var gForceFiltered: Double = 1.0
     private var gForceLastUpdateMs: Long = 0L
@@ -175,9 +182,39 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val bugChannel = MethodChannel(messenger, "dev.cime.cime/bug_report")
+        bugReportChannel = bugChannel
+        bugChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openUrl" -> {
+                    val url = call.argument<String>("url")
+                    result.success(if (url != null) openExternalUrl(url) else false)
+                }
+                "setShakeDetectionEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    shakeDetectionEnabled = enabled
+                    if (enabled) startShakeDetector() else stopShakeDetector()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (shakeDetectionEnabled) startShakeDetector()
+    }
+
+    override fun onPause() {
+        stopShakeDetector()
+        super.onPause()
     }
 
     override fun onDestroy() {
+        stopShakeDetector()
+        bugReportChannel = null
         stopGForceHaptics()
         AvalancheAlertPlayer.onAlertStoppedListener = null
         AvalancheAlertPlayer.stopQuietly(applicationContext)
@@ -413,6 +450,69 @@ class MainActivity : FlutterActivity() {
         val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         sensorManager?.unregisterListener(listener)
         getSystemVibrator()?.cancel()
+    }
+
+    private fun openExternalUrl(url: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun startShakeDetector() {
+        if (shakeListener != null) return
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager ?: return
+        val accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+
+        shakePeakCount = 0
+        lastShakePeakMs = 0L
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                val ax = event.values[0].toDouble()
+                val ay = event.values[1].toDouble()
+                val az = event.values[2].toDouble()
+                val gForce = sqrt(ax * ax + ay * ay + az * az) / 9.80665
+                if (gForce < 2.35) return
+
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastShakeTriggerMs < 2000L) return
+                if (now - lastShakePeakMs < 120L) return
+
+                if (now - lastShakePeakMs > 650L) {
+                    shakePeakCount = 1
+                } else {
+                    shakePeakCount += 1
+                }
+                lastShakePeakMs = now
+
+                if (shakePeakCount >= 2) {
+                    shakePeakCount = 0
+                    lastShakeTriggerMs = now
+                    runOnUiThread {
+                        bugReportChannel?.invokeMethod("onShakeDetected", null)
+                    }
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        shakeListener = listener
+        sensorManager.registerListener(listener, accel, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    private fun stopShakeDetector() {
+        val listener = shakeListener ?: return
+        shakeListener = null
+        shakePeakCount = 0
+        val sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        sensorManager?.unregisterListener(listener)
     }
 
     private fun showDownloadNotification(

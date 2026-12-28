@@ -12,6 +12,7 @@ import 'package:cime/enums/gps_accuracy_mode.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/enums/unit_system.dart';
 import 'package:cime/models/snow_algorithm_config.dart';
+import 'package:cime/services/bug_report_service.dart';
 import 'package:cime/services/settings_store.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
@@ -28,6 +29,7 @@ final class SettingsController extends ChangeNotifier {
   UnitSystem _unitSystem = UnitSystem.metric;
   CoordinateFormat _coordinateFormat = CoordinateFormat.decimalDegrees;
   bool _hapticsEnabled = true;
+  bool _shakeToReportEnabled = true;
   bool _autoPauseEnabled = true;
   bool _avalancheAlertsEnabled = false;
   bool _avalanchePisteExclusionEnabled = true;
@@ -50,6 +52,7 @@ final class SettingsController extends ChangeNotifier {
   UnitSystem get unitSystem => _unitSystem;
   CoordinateFormat get coordinateFormat => _coordinateFormat;
   bool get hapticsEnabled => _hapticsEnabled;
+  bool get shakeToReportEnabled => _shakeToReportEnabled;
   bool get autoPauseEnabled => _autoPauseEnabled;
   bool get avalancheAlertsEnabled => _avalancheAlertsEnabled;
   bool get avalanchePisteExclusionEnabled => _avalanchePisteExclusionEnabled;
@@ -89,6 +92,7 @@ final class SettingsController extends ChangeNotifier {
       CoordinateFormat.decimalDegrees,
     );
     _hapticsEnabled = _parseBool(map['hapticsEnabled'], true);
+    _shakeToReportEnabled = _parseBool(map['shakeToReportEnabled'], true);
     _autoPauseEnabled = _parseBool(map['autoPauseEnabled'], true);
     _avalancheAlertsEnabled = _parseBool(map['avalancheAlertsEnabled'], false);
     _avalanchePisteExclusionEnabled =
@@ -166,6 +170,14 @@ final class SettingsController extends ChangeNotifier {
     _hapticsEnabled = value;
     CimeHaptics.enabled = value;
     unawaited(_store.set('hapticsEnabled', value.toString()));
+    notifyListeners();
+  }
+
+  void setShakeToReportEnabled(bool value) {
+    if (_shakeToReportEnabled == value) return;
+    _shakeToReportEnabled = value;
+    unawaited(_store.set('shakeToReportEnabled', value.toString()));
+    unawaited(BugReportService.instance.setShakeDetectionEnabled(value));
     notifyListeners();
   }
 
@@ -313,6 +325,7 @@ final class SettingsController extends ChangeNotifier {
     _unitSystem = UnitSystem.metric;
     _coordinateFormat = CoordinateFormat.decimalDegrees;
     _hapticsEnabled = true;
+    _shakeToReportEnabled = true;
     _autoPauseEnabled = true;
     _avalancheAlertsEnabled = false;
     _avalanchePisteExclusionEnabled = true;
@@ -340,6 +353,9 @@ final class SettingsController extends ChangeNotifier {
     GeoUtils.unitSystem = _unitSystem;
     GeoUtils.coordinateFormat = _coordinateFormat;
     CimeHaptics.enabled = _hapticsEnabled;
+    unawaited(
+      BugReportService.instance.setShakeDetectionEnabled(_shakeToReportEnabled),
+    );
   }
 
   static List<String> _parseStringList(String? raw) {

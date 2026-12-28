@@ -3,10 +3,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/core/theme/app_dimensions.dart';
+import 'package:cime/services/bug_report_service.dart';
 import 'package:cime/views/settings/about_settings_page.dart';
 import 'package:cime/views/settings/appearance_settings_page.dart';
 import 'package:cime/views/settings/backup_settings_page.dart';
@@ -15,8 +17,10 @@ import 'package:cime/views/settings/map_settings_page.dart';
 import 'package:cime/views/settings/snow_algorithm_settings_page.dart';
 import 'package:cime/views/settings/storage_settings_page.dart';
 import 'package:cime/views/settings/units_settings_page.dart';
+import 'package:cime/widgets/form/modern_toggle.dart';
 import 'package:cime/widgets/generic/cime_grouped_column.dart';
 import 'package:cime/widgets/generic/cime_sub_page.dart';
+import 'package:cime/widgets/generic/cime_toast.dart';
 import 'package:cime/widgets/generic/scroll_nav_fade_wrapper.dart';
 
 /// Vue principale des Réglages regroupée en grandes catégories (`CimeSectionCard`),
@@ -24,12 +28,26 @@ import 'package:cime/widgets/generic/scroll_nav_fade_wrapper.dart';
 final class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
 
+  Future<void> _openBugReport(BuildContext context) async {
+    final opened = await BugReportService.instance.openBugReportPage();
+    if (!opened && context.mounted) {
+      await Clipboard.setData(
+        const ClipboardData(text: BugReportService.newIssueUrl),
+      );
+      if (context.mounted) {
+        CimeToast.show(context, 'Lien du rapport copié');
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
     final themeController = scope.themeController;
+    final settingsController = scope.settingsController;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = AppColors.scaffoldBg(isDark);
+    final primaryText = AppColors.primaryText(isDark);
 
     return ColoredBox(
       color: bgColor,
@@ -37,7 +55,9 @@ final class SettingsView extends StatelessWidget {
         bottom: false,
         child: ScrollNavFadeWrapper(
           child: ListenableBuilder(
-                  listenable: themeController,
+                  listenable: Listenable.merge(
+                    <Listenable>[themeController, settingsController],
+                  ),
                   builder: (context, _) {
                     final (IconData themeIcon, _) =
                         AppearanceSettingsPage.summaryFor(
@@ -138,6 +158,95 @@ final class SettingsView extends StatelessWidget {
                                 context,
                                 builder: (_) => const AboutSettingsPage(),
                               ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 10,
+                                bottom: 10,
+                              ),
+                              child: Text(
+                                'Rapport de bug',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.15,
+                                  color: primaryText,
+                                ),
+                              ),
+                            ),
+                            CimeGroupedColumn(
+                              children: <Widget>[
+                                CimeGroupedTapTile(
+                                  onTap: () {
+                                    settingsController.triggerHaptic();
+                                    _openBugReport(context);
+                                  },
+                                  child: Row(
+                                    children: <Widget>[
+                                      Icon(
+                                        Icons.bug_report_outlined,
+                                        size: 21,
+                                        color: primaryText,
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Text(
+                                          'Signaler un bug',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        Icons.open_in_new_rounded,
+                                        size: 19,
+                                        color: AppColors.secondaryText(isDark),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.vibration_rounded,
+                                      size: 21,
+                                      color: primaryText,
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Text(
+                                        'Secouer pour signaler',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ModernToggle(
+                                      value: settingsController
+                                          .shakeToReportEnabled,
+                                      onChanged: settingsController
+                                          .setShakeToReportEnabled,
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ],
                         ),

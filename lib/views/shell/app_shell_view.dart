@@ -15,6 +15,7 @@ import 'package:cime/core/config/app_tutorials.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/avalanche_alert_dialog.dart';
+import 'package:cime/dialogs/bug_report_dialog.dart';
 import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
@@ -22,6 +23,7 @@ import 'package:cime/dialogs/tracks_add_dialog.dart';
 import 'package:cime/dialogs/tutorial_overlay.dart';
 import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/carnet_folder.dart';
+import 'package:cime/services/bug_report_service.dart';
 import 'package:cime/views/map/map_view.dart';
 import 'package:cime/views/settings/settings_view.dart';
 import 'package:cime/views/tracks/tracks_view.dart';
@@ -50,6 +52,7 @@ final class _AppShellViewState extends State<AppShellView>
   NavigationController? _boundNavController;
   AvalancheAlertEvent? _presentedAlert;
   bool _isAlertDialogOpen = false;
+  bool _isBugReportDialogOpen = false;
   bool _isWelcomeTutorialOpen = false;
   Timer? _welcomeTutorialTimer;
   AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
@@ -58,6 +61,7 @@ final class _AppShellViewState extends State<AppShellView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    BugReportService.instance.setOnShakeDetectedHandler(_onShakeDetected);
   }
 
   @override
@@ -87,10 +91,29 @@ final class _AppShellViewState extends State<AppShellView>
   @override
   void dispose() {
     _welcomeTutorialTimer?.cancel();
+    BugReportService.instance.setOnShakeDetectedHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _boundTrackController?.removeListener(_onTrackControllerChanged);
     _boundNavController?.removeListener(_onNavChanged);
     super.dispose();
+  }
+
+  Future<void> _onShakeDetected() async {
+    if (!mounted ||
+        _isBugReportDialogOpen ||
+        _lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final settings = AppScope.of(context).settingsController;
+    if (!settings.shakeToReportEnabled) return;
+
+    _isBugReportDialogOpen = true;
+    CimeHaptics.light();
+    try {
+      await BugReportDialog.show(context, settingsController: settings);
+    } finally {
+      _isBugReportDialogOpen = false;
+    }
   }
 
   void _onNavChanged() {
