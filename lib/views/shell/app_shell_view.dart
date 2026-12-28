@@ -3,6 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/track_controller.dart';
+import 'package:cime/core/config/app_tutorials.dart';
 import 'package:cime/core/theme/app_animations.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/dialogs/avalanche_alert_dialog.dart';
@@ -17,6 +19,7 @@ import 'package:cime/dialogs/folder_picker_dialog.dart';
 import 'package:cime/dialogs/import_gpx_dialog.dart';
 import 'package:cime/dialogs/layer_selector_sheet.dart';
 import 'package:cime/dialogs/tracks_add_dialog.dart';
+import 'package:cime/dialogs/tutorial_overlay.dart';
 import 'package:cime/models/avalanche_alert_event.dart';
 import 'package:cime/models/carnet_folder.dart';
 import 'package:cime/views/map/map_view.dart';
@@ -43,8 +46,11 @@ final class _AppShellViewState extends State<AppShellView>
   final PageStorageBucket _bucket = PageStorageBucket();
   bool _isActivityExpanded = false;
   TrackController? _boundTrackController;
+  NavigationController? _boundNavController;
   AvalancheAlertEvent? _presentedAlert;
   bool _isAlertDialogOpen = false;
+  bool _isWelcomeTutorialOpen = false;
+  Timer? _welcomeTutorialTimer;
   AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
 
   @override
@@ -56,11 +62,19 @@ final class _AppShellViewState extends State<AppShellView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final controller = AppScope.of(context).trackController;
+    final scope = AppScope.of(context);
+    final controller = scope.trackController;
     if (_boundTrackController != controller) {
       _boundTrackController?.removeListener(_onTrackControllerChanged);
       _boundTrackController = controller;
       controller.addListener(_onTrackControllerChanged);
+    }
+    final nav = scope.navigationController;
+    if (_boundNavController != nav) {
+      _boundNavController?.removeListener(_onNavChanged);
+      _boundNavController = nav;
+      nav.addListener(_onNavChanged);
+      _scheduleWelcomeTutorialIfNeeded(delay: const Duration(milliseconds: 450));
     }
   }
 
@@ -71,9 +85,43 @@ final class _AppShellViewState extends State<AppShellView>
 
   @override
   void dispose() {
+    _welcomeTutorialTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _boundTrackController?.removeListener(_onTrackControllerChanged);
+    _boundNavController?.removeListener(_onNavChanged);
     super.dispose();
+  }
+
+  void _onNavChanged() {
+    if (!mounted) return;
+    if (_boundNavController?.currentTab == AppTab.map) {
+      _scheduleWelcomeTutorialIfNeeded(delay: const Duration(milliseconds: 280));
+    }
+  }
+
+  void _scheduleWelcomeTutorialIfNeeded({required Duration delay}) {
+    if (_isWelcomeTutorialOpen || _welcomeTutorialTimer?.isActive == true) {
+      return;
+    }
+    final scope = AppScope.of(context);
+    if (scope.settingsController.hasSeenTutorial(AppTutorials.welcomeId)) {
+      return;
+    }
+    _welcomeTutorialTimer = Timer(delay, () {
+      if (!mounted || _isWelcomeTutorialOpen) return;
+      final currentScope = AppScope.of(context);
+      if (currentScope.navigationController.currentTab != AppTab.map) return;
+      if (currentScope.settingsController
+          .hasSeenTutorial(AppTutorials.welcomeId)) {
+        return;
+      }
+      _isWelcomeTutorialOpen = true;
+      TutorialOverlay.showIfNeeded(
+        context,
+        tutorialId: AppTutorials.welcomeId,
+        steps: AppTutorials.welcomeSteps(currentScope.navigationController),
+      ).whenComplete(() => _isWelcomeTutorialOpen = false);
+    });
   }
 
   void _onTrackControllerChanged() {

@@ -12,12 +12,13 @@ import 'package:cime/models/tutorial_step.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/widgets/generic/cime_pill_button.dart';
 import 'package:cime/widgets/generic/tutorial_avatar_view.dart';
+import 'package:cime/widgets/generic/tutorial_step_content.dart';
 
 /// Superposition de tutoriel contextuel plein-largeur ancrée en bas d'écran :
 /// - Aucun conteneur ni forme distincte : uniquement un fondu vertical
 ///   opaque (bas) → transparent (haut) limité à la moitié inférieure de l'écran.
-/// - Avatar expressif au-dessus, texte explicatif neutre sans titre,
-///   bouton pilule « Suivant » (multi-étapes) ou « Compris » (dernière étape).
+/// - Avatar expressif au-dessus, titre facultatif + texte explicatif (avec
+///   icônes intégrées possibles), bouton pilule « Suivant » ou « Compris ».
 final class TutorialOverlay {
   const TutorialOverlay._();
 
@@ -77,6 +78,14 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
   bool get _isLastStep => _stepIndex >= widget.steps.length - 1;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.steps.first.onEnter?.call();
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_precached) {
@@ -94,7 +103,9 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
       return;
     }
     CimeHaptics.selection();
-    setState(() => _stepIndex++);
+    final nextIndex = _stepIndex + 1;
+    setState(() => _stepIndex = nextIndex);
+    widget.steps[nextIndex].onEnter?.call();
   }
 
   @override
@@ -102,9 +113,8 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = AppColors.scaffoldBg(isDark);
     final textColor = AppColors.primaryText(isDark);
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final halfHeight = screenHeight * 0.5;
-    final avatarSize = (halfHeight * 0.34).clamp(96.0, 160.0);
+    final halfHeight = MediaQuery.sizeOf(context).height * 0.5;
+    final avatarSize = (halfHeight * 0.32).clamp(92.0, 152.0);
     final step = widget.steps[_stepIndex];
 
     return PopScope(
@@ -129,7 +139,10 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
             return Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                const ModalBarrier(dismissible: false, color: Colors.transparent),
+                const ModalBarrier(
+                  dismissible: false,
+                  color: Colors.transparent,
+                ),
                 Align(
                   alignment: Alignment.bottomCenter,
                   child: Opacity(
@@ -177,7 +190,7 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 Flexible(
                                   child: Opacity(
                                     opacity: textT.clamp(0.0, 1.0),
@@ -186,51 +199,18 @@ final class _TutorialOverlayBodyState extends State<_TutorialOverlayBody> {
                                       child: SingleChildScrollView(
                                         physics: const BouncingScrollPhysics(),
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
+                                          horizontal: 6,
                                         ),
-                                        child: AnimatedSwitcher(
-                                          duration:
-                                              const Duration(milliseconds: 300),
-                                          reverseDuration:
-                                              const Duration(milliseconds: 180),
-                                          switchInCurve:
-                                              AppAnimations.appleCurve,
-                                          switchOutCurve: Curves.easeInCubic,
-                                          transitionBuilder:
-                                              (child, animation) {
-                                            final isIncoming = child.key ==
-                                                ValueKey<int>(_stepIndex);
-                                            final slide = Tween<Offset>(
-                                              begin: isIncoming
-                                                  ? const Offset(0.08, 0)
-                                                  : const Offset(-0.08, 0),
-                                              end: Offset.zero,
-                                            ).animate(animation);
-                                            return FadeTransition(
-                                              opacity: animation,
-                                              child: SlideTransition(
-                                                position: slide,
-                                                child: child,
-                                              ),
-                                            );
-                                          },
-                                          child: Text(
-                                            step.text,
-                                            key: ValueKey<int>(_stepIndex),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              fontSize: 15.5,
-                                              fontWeight: FontWeight.w500,
-                                              height: 1.45,
-                                              color: textColor,
-                                            ),
-                                          ),
+                                        child: TutorialStepContent(
+                                          step: step,
+                                          stepIndex: _stepIndex,
+                                          textColor: textColor,
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 18),
                                 Opacity(
                                   opacity: buttonT.clamp(0.0, 1.0),
                                   child: Transform.translate(

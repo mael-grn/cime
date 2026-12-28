@@ -5,7 +5,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cime/controllers/navigation_controller.dart';
 import 'package:cime/controllers/settings_controller.dart';
+import 'package:cime/core/config/app_tutorials.dart';
 import 'package:cime/dialogs/tutorial_overlay.dart';
 import 'package:cime/enums/tutorial_avatar.dart';
 import 'package:cime/models/tutorial_step.dart';
@@ -116,5 +118,65 @@ void main() {
     await settings.resetTutorials();
     expect(settings.hasSeenTutorial('map_intro'), isFalse);
     expect(settings.seenTutorialIds, isEmpty);
+  });
+
+  testWidgets(
+      'AppTutorials.welcomeSteps affiche titre, icône calques et change d’onglet',
+      (tester) async {
+    final nav = NavigationController();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () {
+                  TutorialOverlay.show(
+                    context,
+                    steps: AppTutorials.welcomeSteps(nav),
+                  );
+                },
+                child: const Text('Lancer'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Lancer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // Étape 1 : Carte + titre + icône calques
+    expect(nav.currentTab, AppTab.map);
+    expect(find.text('Bienvenue sur Cime'), findsOneWidget);
+    expect(find.byIcon(Icons.layers_rounded), findsOneWidget);
+    expect(find.text('Suivant'), findsOneWidget);
+
+    // Étape 2 : Bibliothèque sans titre
+    await tester.tap(find.text('Suivant'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(nav.currentTab, AppTab.tracks);
+    expect(find.text('Bienvenue sur Cime'), findsNothing);
+    expect(find.text('Suivant'), findsOneWidget);
+
+    // Étape 3 : retour Carte + bouton Compris
+    await tester.tap(find.text('Suivant'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(nav.currentTab, AppTab.map);
+    expect(find.text('Compris'), findsOneWidget);
+
+    await tester.tap(find.text('Compris'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Compris'), findsNothing);
+    nav.dispose();
   });
 }
