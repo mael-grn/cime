@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/provider/base_tile_coverage_tracker.dart';
 import 'package:cime/core/provider/http_tile_client.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/exceptions/cime_exception.dart';
@@ -85,6 +86,7 @@ final class CachedIgnTileProvider extends TileProvider {
     Future<void> cancelLoading,
   ) {
     final strict = strictDownloadedOnly?.call() ?? false;
+    BaseTileCoverageTracker.instance.recordRequestedZoom(layer, coordinates.z);
     final groupKey =
         '${layer.id}/${coordinates.z}/${coordinates.x}/${coordinates.y}/$strict';
     var group = _cancelGroups[groupKey];
@@ -177,6 +179,11 @@ final class _CachedTileImageProvider
         final downloaded =
             await cacheService.getDownloadedTile(layer.id, z, x, y);
         cancelGroup.loaded = true;
+        if (downloaded != null) {
+          BaseTileCoverageTracker.instance.markOpaqueLoaded(layer, z, x, y);
+        } else {
+          BaseTileCoverageTracker.instance.markMissing(layer, z, x, y);
+        }
         return await _decodeBytes(
           decode,
           downloaded ?? TileProvider.transparentImage,
@@ -226,11 +233,14 @@ final class _CachedTileImageProvider
         } on TileDownloadException catch (e) {
           if (e.statusCode == 400 || e.statusCode == 404) {
             cancelGroup.loaded = true;
+            BaseTileCoverageTracker.instance.markMissing(layer, z, x, y);
             return await _decodeBytes(decode, TileProvider.transparentImage);
           }
+          BaseTileCoverageTracker.instance.markMissing(layer, z, x, y);
           PaintingBinding.instance.imageCache.evict(key);
           rethrow;
         } catch (_) {
+          BaseTileCoverageTracker.instance.markMissing(layer, z, x, y);
           PaintingBinding.instance.imageCache.evict(key);
           rethrow;
         } finally {
@@ -240,6 +250,7 @@ final class _CachedTileImageProvider
 
       final codec = await _decodeBytes(decode, bytes);
       cancelGroup.loaded = true;
+      BaseTileCoverageTracker.instance.markOpaqueLoaded(layer, z, x, y);
       return codec;
     } finally {
       onGroupFinished();

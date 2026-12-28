@@ -8,6 +8,7 @@ import 'package:cime/models/grid_sector.dart';
 import 'package:cime/models/track.dart';
 import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
+import 'package:cime/widgets/specific/map/map_empty_backdrop.dart';
 import 'package:cime/widgets/specific/map/ski_resort_vector_layer.dart';
 
 /// Encadré carte avec quadrillage simple (sans changement d'échelle ni boutons +/-),
@@ -138,6 +139,7 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
         ),
         child: FlutterMap(
           options: MapOptions(
+            backgroundColor: Colors.transparent,
             initialCenter: widget.initialCenter,
             initialZoom: 11.2,
             minZoom: 10.2,
@@ -154,6 +156,7 @@ final class _OfflineZoneGridPickerState extends State<OfflineZoneGridPicker>
             },
           ),
           children: <Widget>[
+            const MapEmptyBackdrop(),
             TileLayer(
               tileProvider: widget.tileProvider,
               maxNativeZoom: 17,

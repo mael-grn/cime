@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter/foundation.dart';
 import 'package:cime/core/config/ign_config.dart';
+import 'package:cime/core/provider/base_tile_coverage_tracker.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/elevation_point.dart';
 import 'package:cime/models/map_layer_config.dart';
@@ -62,6 +63,7 @@ final class MapStateController extends ChangeNotifier {
   void bumpTileRefresh() {
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
+    BaseTileCoverageTracker.instance.clear();
     _tileRefreshSeq++;
     notifyListeners();
   }

@@ -8,6 +8,7 @@ import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
 import 'package:cime/enums/layer_type.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/widgets/specific/map/map_empty_backdrop.dart';
 import 'package:cime/widgets/specific/map/saved_point_pin.dart';
 
 /// Aperçu cartographique carré pleine largeur sur fond Plan IGN avec le tracé
@@ -71,6 +72,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
       final lngSpan = (bounds.east - bounds.west).abs();
       if (latSpan > 0.00015 || lngSpan > 0.00015) {
         return MapOptions(
+          backgroundColor: Colors.transparent,
           interactionOptions: interaction,
           minZoom: IgnConfig.minZoom,
           maxZoom: IgnConfig.maxZoom,
@@ -82,6 +84,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
         );
       }
       return MapOptions(
+        backgroundColor: Colors.transparent,
         interactionOptions: interaction,
         minZoom: IgnConfig.minZoom,
         maxZoom: IgnConfig.maxZoom,
@@ -94,6 +97,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
         ? points.first
         : const LatLng(IgnConfig.defaultLat, IgnConfig.defaultLng);
     return MapOptions(
+      backgroundColor: Colors.transparent,
       interactionOptions: interaction,
       minZoom: IgnConfig.minZoom,
       maxZoom: IgnConfig.maxZoom,
@@ -118,6 +122,7 @@ final class _TrackMapPreviewState extends State<TrackMapPreview> {
                   FlutterMap(
                     options: _buildMapOptions(points),
                     children: <Widget>[
+                      const MapEmptyBackdrop(),
                       TileLayer(
                         tileProvider: provider,
                         maxNativeZoom: 17,
