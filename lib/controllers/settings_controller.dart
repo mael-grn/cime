@@ -31,7 +31,7 @@ final class SettingsController extends ChangeNotifier {
   bool _autoPauseEnabled = true;
   bool _avalancheAlertsEnabled = false;
   bool _avalanchePisteExclusionEnabled = true;
-  bool _speedHapticsEnabled = true;
+  bool _speedHapticsEnabled = false;
   bool _gForceHapticsEnabled = false;
   double _gForceMaxG = 2.5;
   int _speedHapticLowKmh = 15;
@@ -93,7 +93,7 @@ final class SettingsController extends ChangeNotifier {
     _avalancheAlertsEnabled = _parseBool(map['avalancheAlertsEnabled'], false);
     _avalanchePisteExclusionEnabled =
         _parseBool(map['avalanchePisteExclusionEnabled'], true);
-    _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], true);
+    _speedHapticsEnabled = _parseBool(map['speedHapticsEnabled'], false);
     _gForceHapticsEnabled = _parseBool(map['gForceHapticsEnabled'], false);
     if (_gForceHapticsEnabled) _speedHapticsEnabled = false;
     _gForceMaxG =
@@ -316,7 +316,7 @@ final class SettingsController extends ChangeNotifier {
     _autoPauseEnabled = true;
     _avalancheAlertsEnabled = false;
     _avalanchePisteExclusionEnabled = true;
-    _speedHapticsEnabled = true;
+    _speedHapticsEnabled = false;
     _gForceHapticsEnabled = false;
     _gForceMaxG = 2.5;
     _speedHapticLowKmh = 15;

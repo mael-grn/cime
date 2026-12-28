@@ -73,7 +73,7 @@ final class TrackController extends ChangeNotifier {
   bool _avalanchePisteExclusionEnabled = true;
   AvalancheAlertEvent? _activeAvalancheAlert;
   bool _isEvaluatingAvalanche = false;
-  bool _speedHapticsEnabled = true;
+  bool _speedHapticsEnabled = false;
   bool _gForceHapticsEnabled = false;
   double _gForceMaxG = 2.5;
   int _speedHapticLowKmh = 15;

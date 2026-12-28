@@ -113,7 +113,7 @@ final class BackupSettingsPage extends StatelessWidget {
     scope.themeController.setColorPalette(AppColorPalette.glacier);
     scope.trackController.setAccuracyMode(GpsAccuracyMode.balanced);
     scope.trackController.setAutoPauseEnabled(true);
-    scope.trackController.setSpeedHapticsEnabled(true);
+    scope.trackController.setSpeedHapticsEnabled(false);
     scope.trackController.setGForceHapticsEnabled(false);
     scope.trackController.setGForceMaxG(2.5);
     scope.trackController.setSpeedHapticThresholds(low: 15, mid: 35, high: 55);

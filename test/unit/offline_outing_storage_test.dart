@@ -76,7 +76,7 @@ void main() {
 
     await ctrl.resetToDefaults();
 
-    expect(ctrl.speedHapticsEnabled, isTrue);
+    expect(ctrl.speedHapticsEnabled, isFalse);
     expect(ctrl.gForceHapticsEnabled, isFalse);
     expect(ctrl.gForceMaxG, 2.5);
     expect(ctrl.speedHapticLowKmh, 15);
