@@ -32,6 +32,7 @@ import 'package:cime/services/dem_tile_service.dart';
 import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/map_camera_animator.dart';
 import 'package:cime/utils/ski_hit_test.dart';
+import 'package:cime/utils/ski_resort_utils.dart';
 import 'package:cime/utils/track_hit_test.dart';
 import 'package:cime/views/map/puff_compass_page.dart';
 import 'package:cime/views/map/risk_evaluation_page.dart';
@@ -552,6 +553,33 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
           lng: pt.lng,
           zoom: _flutterMapController.camera.zoom.round(),
         );
+  }
+
+  Future<void> _openInspectedSnowAnalysis(
+    BuildContext context,
+    SnowPointEstimate estimate,
+  ) async {
+    final saved = _inspectedSavedPoint;
+    if (saved != null && SkiResortUtils.isSkiResortTrack(saved)) {
+      final index = _skiResortIndex.isEmpty
+          ? (SkiResortService.cachedIndex ??
+              await _skiResortService.loadIndex())
+          : _skiResortIndex;
+      if (!context.mounted) return;
+      final pt = saved.points.firstOrNull;
+      final samples = SkiResortUtils.extractStationSnowSamples(
+        index: index,
+        stationLat: pt?.lat ?? estimate.lat,
+        stationLng: pt?.lng ?? estimate.lng,
+        stationElevM: estimate.elevationM,
+      );
+      if (samples.length == 3) {
+        unawaited(SnowAnalysisPage.pushForRoute(context, samples: samples));
+        return;
+      }
+    }
+    if (!context.mounted) return;
+    unawaited(SnowAnalysisPage.push(context, estimate: estimate));
   }
 
   void _openSavedPointInCarnet(
@@ -1235,9 +1263,9 @@ final class _MapViewState extends State<MapView> with TickerProviderStateMixin {
                                     1e-5,
                             pointTitle: _inspectedSavedPoint?.name,
                             onOpenAnalysis: inspectedSnow != null
-                                ? () => SnowAnalysisPage.push(
+                                ? () => _openInspectedSnowAnalysis(
                                       context,
-                                      estimate: inspectedSnow,
+                                      inspectedSnow,
                                     )
                                 : null,
                             onOpenRiskEvaluation: inspectedSnow != null

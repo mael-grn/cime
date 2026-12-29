@@ -14,10 +14,12 @@ final class CimeSegmentOption<T> {
   const CimeSegmentOption({
     required this.value,
     required this.label,
+    this.subtitle,
   });
 
   final T value;
   final String label;
+  final String? subtitle;
 }
 
 /// Sélecteur segmenté Material 3 Expressive (Connected Button Group) :
@@ -82,6 +84,7 @@ final class _CimeSegmentedControlState<T>
     final secondaryBg =
         isDark ? AppColors.darkPillIdle : AppColors.pillIdleLight;
     final secondaryFg = AppColors.primaryText(isDark);
+    final secondarySubFg = AppColors.secondaryText(isDark);
 
     return SizedBox(
       height: widget.height,
@@ -92,6 +95,7 @@ final class _CimeSegmentedControlState<T>
             Expanded(
               child: _ExpressiveSegmentButton(
                 label: widget.options[i].label,
+                subtitle: widget.options[i].subtitle,
                 selected: widget.options[i].value == widget.selected,
                 pressed: _pressedIndex == i,
                 fontSize: widget.fontSize,
@@ -107,6 +111,9 @@ final class _CimeSegmentedControlState<T>
                 foregroundColor: widget.options[i].value == widget.selected
                     ? AppColors.pureWhite
                     : secondaryFg,
+                subtitleColor: widget.options[i].value == widget.selected
+                    ? AppColors.pureWhite.withAlpha(195)
+                    : secondarySubFg,
                 onPressChanged: (down) {
                   if (down && _pressedIndex != i) {
                     setState(() => _pressedIndex = i);
@@ -132,28 +139,33 @@ final class _CimeSegmentedControlState<T>
 final class _ExpressiveSegmentButton extends StatelessWidget {
   const _ExpressiveSegmentButton({
     required this.label,
+    this.subtitle,
     required this.selected,
     required this.pressed,
     required this.fontSize,
     required this.borderRadius,
     required this.backgroundColor,
     required this.foregroundColor,
+    required this.subtitleColor,
     required this.onPressChanged,
     required this.onTap,
   });
 
   final String label;
+  final String? subtitle;
   final bool selected;
   final bool pressed;
   final double fontSize;
   final BorderRadius borderRadius;
   final Color backgroundColor;
   final Color foregroundColor;
+  final Color subtitleColor;
   final ValueChanged<bool> onPressChanged;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final sub = subtitle;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => onPressChanged(true),
@@ -173,20 +185,60 @@ final class _ExpressiveSegmentButton extends StatelessWidget {
         ),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: AnimatedDefaultTextStyle(
-          duration: AppAnimations.expressiveFastDuration,
-          curve: Curves.easeOutCubic,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
-            color: foregroundColor,
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        child: sub == null
+            ? AnimatedDefaultTextStyle(
+                duration: AppAnimations.expressiveFastDuration,
+                curve: Curves.easeOutCubic,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w600,
+                  color: foregroundColor,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AnimatedDefaultTextStyle(
+                    duration: AppAnimations.expressiveFastDuration,
+                    curve: Curves.easeOutCubic,
+                    style: TextStyle(
+                      fontSize: fontSize,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                      color: foregroundColor,
+                    ),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(height: 1.5),
+                  AnimatedDefaultTextStyle(
+                    duration: AppAnimations.expressiveFastDuration,
+                    curve: Curves.easeOutCubic,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const <FontFeature>[
+                        FontFeature.tabularFigures(),
+                      ],
+                      color: subtitleColor,
+                    ),
+                    child: Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

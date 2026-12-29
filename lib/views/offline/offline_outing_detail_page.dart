@@ -6,7 +6,7 @@
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
-import 'package:cime/core/config/french_ski_resorts.dart';
+import 'package:cime/utils/ski_resort_utils.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -77,21 +77,6 @@ final class _OfflineOutingDetailPageState
     return LatLng((minLat + maxLat) * 0.5, (minLng + maxLng) * 0.5);
   }
 
-  static bool _isSkiResort(Track track) {
-    if (!track.isPoint || track.points.isEmpty) return false;
-    final pt = track.points.first;
-    final normTitle =
-        (track.massif.isNotEmpty ? track.massif : track.name).toLowerCase();
-    for (final resort in FrenchSkiResorts.all) {
-      if (resort.name.toLowerCase() == normTitle) return true;
-      if ((pt.lat - resort.lat).abs() < 0.015 &&
-          (pt.lng - resort.lng).abs() < 0.015) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
@@ -133,7 +118,7 @@ final class _OfflineOutingDetailPageState
               height: 320,
               child: OfflineZoneGridPicker(
                 tileProvider: tileProvider,
-                showSkiResorts: _isSkiResort(widget.track),
+                showSkiResorts: SkiResortUtils.isSkiResortTrack(widget.track),
                 track: widget.track,
                 initialCenter: _centerOfTrack(widget.track),
                 selectedSectors: outing.sectors.toSet(),

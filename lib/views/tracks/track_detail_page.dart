@@ -3,6 +3,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
 import 'package:cime/controllers/map_state_controller.dart';
@@ -12,8 +13,10 @@ import 'package:cime/dialogs/rename_track_dialog.dart';
 import 'package:cime/models/snow_profile.dart';
 import 'package:cime/models/snow_route_sample.dart';
 import 'package:cime/models/track.dart';
+import 'package:cime/services/ski_resort_service.dart';
 import 'package:cime/utils/cime_haptics.dart';
 import 'package:cime/utils/geo_utils.dart';
+import 'package:cime/utils/ski_resort_utils.dart';
 import 'package:cime/views/map/puff_compass_page.dart';
 import 'package:cime/views/map/snow_analysis_page.dart';
 import 'package:cime/views/offline/offline_outing_detail_page.dart';
@@ -86,6 +89,9 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
     if (!widget.track.isPoint) {
       _trackProfileElevs =
           ElevationProfileChart.fromElevationPoints(widget.track.points);
+    } else if (SkiResortUtils.isSkiResortTrack(widget.track) &&
+        SkiResortService.cachedIndex == null) {
+      unawaited(SkiResortService().loadIndex());
     }
   }
 
@@ -140,6 +146,28 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
       _estimate = result;
       _isLoadingConditions = false;
     });
+  }
+
+  Future<void> _openStationSnowAnalysis(Track current) async {
+    final pt = current.points.firstOrNull;
+    if (pt == null) return;
+    final index =
+        SkiResortService.cachedIndex ?? await SkiResortService().loadIndex();
+    if (!mounted) return;
+    final samples = SkiResortUtils.extractStationSnowSamples(
+      index: index,
+      stationLat: pt.lat,
+      stationLng: pt.lng,
+      stationElevM: pt.elevationM ?? _estimate?.elevationM,
+    );
+    if (samples.length == 3) {
+      unawaited(SnowAnalysisPage.pushForRoute(context, samples: samples));
+      return;
+    }
+    final est = _estimate;
+    if (est != null) {
+      unawaited(SnowAnalysisPage.push(context, estimate: est));
+    }
   }
 
   Future<void> _editTitle(BuildContext context, Track current) async {
@@ -233,14 +261,16 @@ final class _TrackDetailPageState extends State<TrackDetailPage> {
               CarnetPointConditionsSection(
                 estimate: _estimate,
                 isLoading: _isLoadingConditions,
-                onOpenSnowAnalysis: current.isPoint
-                    ? null
-                    : () => SnowAnalysisPage.pushForRoute(
+                onOpenSnowAnalysis: !current.isPoint
+                    ? () => SnowAnalysisPage.pushForRoute(
                           context,
                           samples: SnowRouteSample.fromElevationPoints(
                             current.points,
                           ),
-                        ),
+                        )
+                    : (SkiResortUtils.isSkiResortTrack(current)
+                        ? () => _openStationSnowAnalysis(current)
+                        : null),
               ),
             ],
             if (scope.offlineController

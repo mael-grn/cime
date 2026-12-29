@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cime/controllers/app_scope.dart';
-import 'package:cime/core/config/french_ski_resorts.dart';
+import 'package:cime/utils/ski_resort_utils.dart';
 import 'package:cime/core/config/ign_config.dart';
 import 'package:cime/core/provider/cached_ign_tile_provider.dart';
 import 'package:cime/core/theme/app_colors.dart';
@@ -74,7 +74,7 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
 
     final track = widget.track;
     if (track != null && track.points.isNotEmpty) {
-      _isSkiResort = _isSkiResortTrack(track);
+      _isSkiResort = SkiResortUtils.isSkiResortTrack(track);
       _initialCenter = _centerOfTrack(track);
       _selected.addAll(_preselectSectorsForTrack(track));
     } else {
@@ -97,26 +97,11 @@ final class _OfflinePackPageState extends State<OfflinePackPage> {
     return LatLng((minLat + maxLat) * 0.5, (minLng + maxLng) * 0.5);
   }
 
-  static bool _isSkiResortTrack(Track track) {
-    if (!track.isPoint || track.points.isEmpty) return false;
-    final pt = track.points.first;
-    final normTitle =
-        (track.massif.isNotEmpty ? track.massif : track.name).toLowerCase();
-    for (final resort in FrenchSkiResorts.all) {
-      if (resort.name.toLowerCase() == normTitle) return true;
-      if ((pt.lat - resort.lat).abs() < 0.015 &&
-          (pt.lng - resort.lng).abs() < 0.015) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   static Set<GridSector> _preselectSectorsForTrack(Track track) {
     final sectors = <GridSector>{};
     if (track.points.isEmpty) return sectors;
 
-    if (_isSkiResortTrack(track)) {
+    if (SkiResortUtils.isSkiResortTrack(track)) {
       final center = GridSector.fromLatLng(
         LatLng(track.points.first.lat, track.points.first.lng),
       );
