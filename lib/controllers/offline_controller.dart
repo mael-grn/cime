@@ -393,6 +393,25 @@ final class OfflineController extends ChangeNotifier {
         return;
       }
 
+      // Pré-télécharge en lot le vent et les rafales locaux haute résolution
+      // (~2 km) sur tous les secteurs de la sortie pour l'analyse hors-ligne.
+      final localWindPoints = <({double lat, double lng})>[
+        for (final s in sectors)
+          (
+            lat: (s.bounds.minLat + s.bounds.maxLat) * 0.5,
+            lng: (s.bounds.minLng + s.bounds.maxLng) * 0.5,
+          ),
+      ];
+      totalWeatherBytes += await _weatherService.prefetchLocalWindBatch(
+        points: localWindPoints,
+      );
+
+      if (isPaused()) return;
+      if (isCancelled()) {
+        await _abortAndPurge(outing.id);
+        return;
+      }
+
       final completeIdx = _outings.indexWhere((o) => o.id == outing.id);
       if (completeIdx >= 0) {
         final completed = _outings[completeIdx].copyWith(

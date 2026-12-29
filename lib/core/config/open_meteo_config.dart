@@ -25,6 +25,7 @@ abstract final class OpenMeteoConfig {
       'direct_radiation,'
       'diffuse_radiation,'
       'wind_speed_10m,'
+      'wind_gusts_10m,'
       'wind_direction_10m,'
       'cloud_cover,'
       'cloud_cover_low,'
@@ -41,6 +42,7 @@ abstract final class OpenMeteoConfig {
       'direct_radiation,'
       'diffuse_radiation,'
       'wind_speed_10m,'
+      'wind_gusts_10m,'
       'wind_direction_10m,'
       'cloud_cover,'
       'cloud_cover_low,'
@@ -63,6 +65,12 @@ abstract final class OpenMeteoConfig {
   /// Taille de maille d'un secteur météo (~25 km : cohérence sur tout un massif, zéro coupure).
   static const double sectorGridStepDeg = 0.25;
 
+  /// Taille de maille locale (~2 km) pour le vent et les rafales haute résolution.
+  static const double localWindGridStepDeg = 0.02;
+
+  /// Champs horaires légers pour le vent local haute résolution.
+  static const String localWindHourlyFields = 'wind_speed_10m,wind_gusts_10m';
+
   /// Calcule la date de début de saison hivernale (1er octobre).
   static DateTime seasonStartFor(DateTime referenceUtc) {
     final year =
@@ -77,6 +85,19 @@ abstract final class OpenMeteoConfig {
   ) {
     final qLat = (lat / sectorGridStepDeg).round() * sectorGridStepDeg;
     final qLng = (lng / sectorGridStepDeg).round() * sectorGridStepDeg;
+    final key = '${qLat.toStringAsFixed(2)}_${qLng.toStringAsFixed(2)}';
+    return (key: key, lat: qLat, lng: qLng);
+  }
+
+  /// Quantifie une coordonnée sur une maille locale ~2 km (vent / rafales réels).
+  static ({String key, double lat, double lng}) localWindCellFor(
+    double lat,
+    double lng,
+  ) {
+    final qLat =
+        (lat / localWindGridStepDeg).round() * localWindGridStepDeg;
+    final qLng =
+        (lng / localWindGridStepDeg).round() * localWindGridStepDeg;
     final key = '${qLat.toStringAsFixed(2)}_${qLng.toStringAsFixed(2)}';
     return (key: key, lat: qLat, lng: qLng);
   }

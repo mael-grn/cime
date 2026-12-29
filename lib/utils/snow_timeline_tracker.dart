@@ -21,6 +21,7 @@ final class SnowTimelineTracker {
   double _daySnowfallCm = 0.0;
   double _dayRainMm = 0.0;
   double _dayMaxWindKmh = 0.0;
+  double? _dayMaxGustKmh;
   double _dayMaxTempC = -99.0;
   double _dayMinTempC = 99.0;
   int _dayStartCycles = 0;
@@ -33,6 +34,7 @@ final class SnowTimelineTracker {
   SnowQuality _lastQuality = SnowQuality.bare;
   double _lastTempC = 0.0;
   double _lastWindKmh = 0.0;
+  double? _lastGustKmh;
   DateTime? _lastTimeUtc;
 
   void recordHour({
@@ -42,6 +44,7 @@ final class SnowTimelineTracker {
     required double rainMm,
     required double localTempC,
     required double localWindKmh,
+    double? localGustKmh,
     required double cloudCoverPct,
     required int meltFreezeCycles,
     required SnowQuality quality,
@@ -60,6 +63,7 @@ final class SnowTimelineTracker {
       _daySnowfallCm = 0.0;
       _dayRainMm = 0.0;
       _dayMaxWindKmh = localWindKmh;
+      _dayMaxGustKmh = localGustKmh;
       _dayMaxTempC = localTempC;
       _dayMinTempC = localTempC;
       _dayStartCycles = _lastCycles;
@@ -78,6 +82,7 @@ final class SnowTimelineTracker {
       quality: quality,
       tempC: localTempC,
       windKmh: localWindKmh,
+      windGustsKmh: localGustKmh,
       weather: SnowHourWeather.resolve(
         localHour: localHour,
         freshSnowCm: freshSnowCm,
@@ -90,6 +95,10 @@ final class SnowTimelineTracker {
     _daySnowfallCm += freshSnowCm;
     _dayRainMm += rainMm;
     if (localWindKmh > _dayMaxWindKmh) _dayMaxWindKmh = localWindKmh;
+    if (localGustKmh != null &&
+        (_dayMaxGustKmh == null || localGustKmh > (_dayMaxGustKmh ?? 0.0))) {
+      _dayMaxGustKmh = localGustKmh;
+    }
     if (localTempC > _dayMaxTempC) _dayMaxTempC = localTempC;
     if (localTempC < _dayMinTempC) _dayMinTempC = localTempC;
 
@@ -98,6 +107,7 @@ final class SnowTimelineTracker {
     _lastQuality = quality;
     _lastTempC = localTempC;
     _lastWindKmh = localWindKmh;
+    _lastGustKmh = localGustKmh;
     _lastTimeUtc = timeUtc;
   }
 
@@ -158,6 +168,7 @@ final class SnowTimelineTracker {
             ),
             tempC: entry.value.tempC,
             windKmh: entry.value.windKmh,
+            windGustsKmh: entry.value.windGustsKmh,
             weather: entry.value.weather,
           ),
       };
@@ -174,6 +185,7 @@ final class SnowTimelineTracker {
           minTempC: e.minTempC,
           maxTempC: e.maxTempC,
           windKmh: e.windKmh,
+          windGustsKmh: e.windGustsKmh,
           hourlySnapshots: scaledHourly,
         ),
       );
@@ -218,6 +230,7 @@ final class SnowTimelineTracker {
         minTempC: _dayMinTempC.isFinite ? _dayMinTempC : null,
         maxTempC: _dayMaxTempC.isFinite ? _dayMaxTempC : null,
         windKmh: _lastWindKmh,
+        windGustsKmh: _lastGustKmh,
         hourlySnapshots: todayHourly,
       ),
     );
@@ -263,6 +276,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -286,6 +300,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -309,6 +324,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -339,6 +355,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -362,6 +379,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -387,6 +405,7 @@ final class SnowTimelineTracker {
           minTempC: _dayMinTempC,
           maxTempC: _dayMaxTempC,
           windKmh: _dayMaxWindKmh,
+          windGustsKmh: _dayMaxGustKmh,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
         ),
       );
@@ -408,6 +427,7 @@ final class SnowTimelineTracker {
         minTempC: _dayMinTempC.isFinite ? _dayMinTempC : null,
         maxTempC: _dayMaxTempC.isFinite ? _dayMaxTempC : null,
         windKmh: _dayMaxWindKmh,
+        windGustsKmh: _dayMaxGustKmh,
         hourlySnapshots: Map<int, SnowHourSnapshot>.of(_dayHourly),
       ),
     );

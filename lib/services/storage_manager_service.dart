@@ -119,10 +119,18 @@ final class StorageManagerService {
       final anchorCountRows = await db.rawQuery(
         'SELECT COUNT(*) AS c FROM snow_anchors',
       );
+      final localWindCountRows = await db.rawQuery(
+        'SELECT COUNT(*) AS c FROM local_wind_hours',
+      );
       final beraBytes = (beraRows.first['b'] as num?)?.toInt() ?? 0;
       final weatherCount = (weatherCountRows.first['c'] as num?)?.toInt() ?? 0;
       final anchorCount = (anchorCountRows.first['c'] as num?)?.toInt() ?? 0;
-      return beraBytes + weatherCount * 128 + anchorCount * 48;
+      final localWindCount =
+          (localWindCountRows.first['c'] as num?)?.toInt() ?? 0;
+      return beraBytes +
+          weatherCount * 128 +
+          anchorCount * 48 +
+          localWindCount * 48;
     } catch (e) {
       debugPrint('StorageManagerService._estimateWeatherAndBeraBytes error: $e');
       return 0;

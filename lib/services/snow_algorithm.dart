@@ -33,6 +33,7 @@ final class SnowPointAnalysisInput {
     this.targetTimeUtc,
     this.isOfflinePack = false,
     this.config = SnowAlgorithmConfig.defaults,
+    this.localWindByEpoch = const <int, ({double windKmh, double gustsKmh})>{},
   });
 
   final String sectorKey;
@@ -49,6 +50,7 @@ final class SnowPointAnalysisInput {
   final DateTime? targetTimeUtc;
   final bool isOfflinePack;
   final SnowAlgorithmConfig config;
+  final Map<int, ({double windKmh, double gustsKmh})> localWindByEpoch;
 }
 
 /// Paramètres sérialisables envoyés à l'Isolate de simulation.
@@ -514,6 +516,20 @@ abstract final class SnowAlgorithm {
     // Blend progressif vers le vrai vent libre 800 hPa (~2000 m) en altitude.
     final upperWeight = ((altitudeM - 1500.0) / 1000.0).clamp(0.0, 0.75);
     return extrapolated * (1.0 - upperWeight) + wind800hPaKmh * upperWeight;
+  }
+
+  static double? _altitudeGustKmh({
+    required double? baseGustKmh,
+    required double baseWindKmh,
+    required double localWindKmh,
+    required double topoWindFactor,
+  }) {
+    if (baseGustKmh == null) return null;
+    // Ajoute l'excédent turbulent (rafale - vent moyen) au vent local sans
+    // cumuler deux fois l'extrapolation d'altitude et le facteur crête.
+    final baseSurplus = math.max(0.0, baseGustKmh - baseWindKmh);
+    final topoGustFactor = topoWindFactor.clamp(0.75, 1.20);
+    return localWindKmh + baseSurplus * topoGustFactor;
   }
 
   static double _altitudeWindDirDeg(
@@ -1338,6 +1354,12 @@ abstract final class SnowAlgorithm {
             wind800hPaKmh: hour.windSpeed800hPaKmh,
           ) *
           topoWindFactor;
+      final localGustKmh = _altitudeGustKmh(
+        baseGustKmh: hour.windGustsKmh,
+        baseWindKmh: hour.windSpeedKmh,
+        localWindKmh: localWindKmh,
+        topoWindFactor: topoWindFactor,
+      );
       final effWindDir = _altitudeWindDirDeg(
         hour.windDirectionDeg,
         input.elevationM,
@@ -1375,13 +1397,16 @@ abstract final class SnowAlgorithm {
       );
 
       final freshCmStep = math.max(0.0, state.depthCm - prevDepth) * snowFraction;
+      final realWind =
+          input.localWindByEpoch[hour.timeUtc.millisecondsSinceEpoch ~/ 1000];
       timeline.recordHour(
         timeUtc: hour.timeUtc,
         depthCm: state.depthCm,
         freshSnowCm: freshCmStep,
         rainMm: precipMm * (1.0 - snowFraction),
         localTempC: localTempC,
-        localWindKmh: localWindKmh,
+        localWindKmh: realWind?.windKmh ?? localWindKmh,
+        localGustKmh: realWind?.gustsKmh ?? localGustKmh,
         cloudCoverPct: hour.cloudCoverPct,
         meltFreezeCycles: state.meltFreezeCycles.floor(),
         quality: _toProfile(state, cfg).quality,
@@ -1579,6 +1604,7 @@ abstract final class SnowAlgorithm {
         minTempC: todayEv.minTempC,
         maxTempC: todayEv.maxTempC,
         windKmh: todayEv.windKmh,
+        windGustsKmh: todayEv.windGustsKmh,
         isForecast: todayEv.isForecast,
         hourlySnapshots: mergedHourly,
       );
@@ -1653,6 +1679,7 @@ abstract final class SnowAlgorithm {
     var dayMinTempC = double.infinity;
     var dayMaxTempC = double.negativeInfinity;
     var dayMaxWindKmh = 0.0;
+    double? dayMaxGustKmh;
     var daySnowfallCm = 0.0;
     var dayRainMm = 0.0;
     var lastDepthCm = calibratedStartDepthCm;
@@ -1711,6 +1738,7 @@ abstract final class SnowAlgorithm {
           minTempC: dayMinTempC.isFinite ? dayMinTempC : null,
           maxTempC: dayMaxTempC.isFinite ? dayMaxTempC : null,
           windKmh: dayMaxWindKmh,
+          windGustsKmh: dayMaxGustKmh,
           isForecast: true,
           hourlySnapshots: Map<int, SnowHourSnapshot>.of(dayHourly),
         ),
@@ -1759,8 +1787,15 @@ abstract final class SnowAlgorithm {
             hour.windSpeedKmh,
             input.elevationM,
             hour.modelElevationM,
+            wind800hPaKmh: hour.windSpeed800hPaKmh,
           ) *
           topoWindFactor;
+      final localGustKmh = _altitudeGustKmh(
+        baseGustKmh: hour.windGustsKmh,
+        baseWindKmh: hour.windSpeedKmh,
+        localWindKmh: localWindKmh,
+        topoWindFactor: topoWindFactor,
+      );
       final windCos = _signedWindCosine(hour.windDirectionDeg, input.aspectDeg);
 
       final prevRawDepth = state.depthCm;
@@ -1785,6 +1820,10 @@ abstract final class SnowAlgorithm {
       final freshStep = math.max(0.0, state.depthCm - prevRawDepth) * snowFraction;
       final local = hour.timeUtc.toLocal();
       final key = '${local.year}-${local.month}-${local.day}';
+      final realWind =
+          input.localWindByEpoch[hour.timeUtc.millisecondsSinceEpoch ~/ 1000];
+      final displayWindKmh = realWind?.windKmh ?? localWindKmh;
+      final displayGustKmh = realWind?.gustsKmh ?? localGustKmh;
 
       if (key != curKey) {
         flushForecastDay();
@@ -1793,7 +1832,8 @@ abstract final class SnowAlgorithm {
         dayStartDepthCm = lastDepthCm;
         dayMinTempC = localTempC;
         dayMaxTempC = localTempC;
-        dayMaxWindKmh = localWindKmh;
+        dayMaxWindKmh = displayWindKmh;
+        dayMaxGustKmh = displayGustKmh;
         daySnowfallCm = freshStep;
         dayRainMm = precipMm * (1.0 - snowFraction);
         dayMiddayQuality = null;
@@ -1801,7 +1841,11 @@ abstract final class SnowAlgorithm {
       } else {
         if (localTempC < dayMinTempC) dayMinTempC = localTempC;
         if (localTempC > dayMaxTempC) dayMaxTempC = localTempC;
-        if (localWindKmh > dayMaxWindKmh) dayMaxWindKmh = localWindKmh;
+        if (displayWindKmh > dayMaxWindKmh) dayMaxWindKmh = displayWindKmh;
+        if (displayGustKmh != null &&
+            (dayMaxGustKmh == null || displayGustKmh > dayMaxGustKmh)) {
+          dayMaxGustKmh = displayGustKmh;
+        }
         daySnowfallCm += freshStep;
         dayRainMm += precipMm * (1.0 - snowFraction);
       }
@@ -1820,12 +1864,13 @@ abstract final class SnowAlgorithm {
         depthCm: calDepth,
         quality: hourQuality,
         tempC: localTempC,
-        windKmh: localWindKmh,
+        windKmh: displayWindKmh,
+        windGustsKmh: displayGustKmh,
         weather: SnowHourWeather.resolve(
           localHour: local.hour,
           freshSnowCm: freshStep,
           rainMm: precipMm * (1.0 - snowFraction),
-          windKmh: localWindKmh,
+          windKmh: displayWindKmh,
           cloudCoverPct: hour.cloudCoverPct,
         ),
       );

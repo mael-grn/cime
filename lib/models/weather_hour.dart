@@ -17,6 +17,7 @@ final class WeatherHour {
     required this.directRadiationWm2,
     required this.diffuseRadiationWm2,
     required this.windSpeedKmh,
+    this.windGustsKmh,
     required this.windDirectionDeg,
     required this.cloudCoverPct,
     required this.modelElevationM,
@@ -40,6 +41,7 @@ final class WeatherHour {
   final double directRadiationWm2;
   final double diffuseRadiationWm2;
   final double windSpeedKmh;
+  final double? windGustsKmh;
   final double windDirectionDeg;
   final double cloudCoverPct;
   final double modelElevationM;
@@ -88,6 +90,7 @@ final class WeatherHour {
       'direct_rad': directRadiationWm2,
       'diffuse_rad': diffuseRadiationWm2,
       'wind_kmh': windSpeedKmh,
+      'wind_gusts_kmh': windGustsKmh,
       'wind_dir': windDirectionDeg,
       'cloud_pct': cloudCoverPct,
       'model_elev_m': modelElevationM,
@@ -115,6 +118,7 @@ final class WeatherHour {
       directRadiationWm2: (row['direct_rad'] as num?)?.toDouble() ?? 0.0,
       diffuseRadiationWm2: (row['diffuse_rad'] as num?)?.toDouble() ?? 0.0,
       windSpeedKmh: (row['wind_kmh'] as num?)?.toDouble() ?? 0.0,
+      windGustsKmh: (row['wind_gusts_kmh'] as num?)?.toDouble(),
       windDirectionDeg: (row['wind_dir'] as num?)?.toDouble() ?? 0.0,
       cloudCoverPct: (row['cloud_pct'] as num?)?.toDouble() ?? 0.0,
       modelElevationM: (row['model_elev_m'] as num?)?.toDouble() ?? 1500.0,

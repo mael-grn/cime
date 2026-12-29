@@ -62,6 +62,7 @@ final class SnowHourSnapshot {
     required this.quality,
     required this.tempC,
     required this.windKmh,
+    this.windGustsKmh,
     this.weather = SnowHourWeather.cloudy,
   });
 
@@ -70,6 +71,7 @@ final class SnowHourSnapshot {
   final SnowQuality quality;
   final double tempC;
   final double windKmh;
+  final double? windGustsKmh;
   final SnowHourWeather weather;
 }
 
@@ -87,6 +89,7 @@ final class SnowTimelineEvent {
     this.minTempC,
     this.maxTempC,
     required this.windKmh,
+    this.windGustsKmh,
     this.isForecast = false,
     this.hourlySnapshots = const <int, SnowHourSnapshot>{},
   });
@@ -102,6 +105,7 @@ final class SnowTimelineEvent {
   final double? minTempC;
   final double? maxTempC;
   final double windKmh;
+  final double? windGustsKmh;
   final bool isForecast;
   final Map<int, SnowHourSnapshot> hourlySnapshots;
 

@@ -663,12 +663,19 @@ final class SnowController extends ChangeNotifier {
           offlineOnly: hasOfflineOuting,
         ),
       ),
+      _weatherService.fetchLocalWindHours(
+        lat: lat,
+        lng: lng,
+        offlineOnly: hasOfflineOuting,
+      ),
     ]);
     final hours = results[0] as List<WeatherHour>;
     final nwpAnchors = results[1] as List<SnowAnchorPoint>;
     final nivoseAnchors = results[2] as List<SnowAnchorPoint>;
     final bera = results[3] as BeraBulletin?;
     final horizon = results[4] as HorizonProfile;
+    final localWindByEpoch =
+        results[5] as Map<int, ({double windKmh, double gustsKmh})>;
 
     final mergedAnchors = _mergeAnchorsPrioritizingNivose(
       nivoseAnchors,
@@ -692,6 +699,7 @@ final class SnowController extends ChangeNotifier {
         bera: bera,
         isOfflinePack: hasOfflineOuting,
         config: _algorithmConfig,
+        localWindByEpoch: localWindByEpoch,
       ),
     );
   }

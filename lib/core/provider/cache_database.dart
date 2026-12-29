@@ -13,7 +13,7 @@ final class CacheDatabase {
 
   static final CacheDatabase instance = CacheDatabase._();
   static const String dbName = 'cime_cache.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 6;
 
   Database? _database;
   Future<Database>? _opening;
@@ -79,6 +79,31 @@ final class CacheDatabase {
         'ON tiles(updated_at)',
       );
     }
+    if (oldVersion < 5) {
+      await _addColumnIfMissing(db, 'weather_hours', 'wind_gusts_kmh REAL');
+    }
+    if (oldVersion < 6) {
+      await _createLocalWindTable(db);
+    }
+  }
+
+  Future<void> _createLocalWindTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS local_wind_hours (
+        cell_key TEXT NOT NULL,
+        lat REAL NOT NULL,
+        lng REAL NOT NULL,
+        time_epoch INTEGER NOT NULL,
+        wind_kmh REAL NOT NULL,
+        gusts_kmh REAL NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (cell_key, time_epoch)
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_local_wind_coords '
+      'ON local_wind_hours(lat, lng)',
+    );
   }
 
   Future<void> _addColumnIfMissing(
@@ -149,6 +174,7 @@ final class CacheDatabase {
         direct_rad REAL NOT NULL,
         diffuse_rad REAL NOT NULL,
         wind_kmh REAL NOT NULL,
+        wind_gusts_kmh REAL,
         wind_dir REAL NOT NULL,
         cloud_pct REAL NOT NULL,
         model_elev_m REAL NOT NULL,
@@ -195,6 +221,8 @@ final class CacheDatabase {
         updated_at INTEGER NOT NULL
       )
     ''');
+
+    await _createLocalWindTable(db);
   }
 
   /// Compacte le journal WAL et exécute `VACUUM` pour libérer l'espace disque OS.

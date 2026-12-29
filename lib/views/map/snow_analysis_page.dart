@@ -126,7 +126,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
     try {
       final samples = widget.routeSamples;
       if (samples != null && samples.isNotEmpty) {
-        _updateStatus('Analyse des 3 altitudes du tracé…');
+        _updateStatus('Analyse des 3 altitudes…');
         final estimates = await Future.wait<SnowPointEstimate?>(
           samples.map(
             (s) => snowController.estimatePoint(
@@ -474,7 +474,7 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
             ),
           ),
 
-          // Sélecteur Bas / Milieu / Sommet pour un tracé ou une piste
+          // Sélecteur Bas / Milieu / Sommet pour un tracé, une piste ou une station
           if (_bandReports.length == 3)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -484,10 +484,15 @@ final class _SnowAnalysisPageState extends State<SnowAnalysisPage>
                 6,
               ),
               child: CimeSegmentedControl<int>(
-                height: 44.0,
+                height: 48.0,
+                fontSize: 13.5,
                 options: <CimeSegmentOption<int>>[
                   for (var i = 0; i < _bandLabels.length; i++)
-                    CimeSegmentOption<int>(value: i, label: _bandLabels[i]),
+                    CimeSegmentOption<int>(
+                      value: i,
+                      label: _bandLabels[i],
+                      subtitle: '${_bandReports[i].elevationM.round()} m',
+                    ),
                 ],
                 selected: _selectedBand,
                 onSelected: _selectBand,
@@ -563,7 +568,11 @@ final class _SnowDaySlide extends StatelessWidget {
   Widget build(BuildContext context) {
     final snap = event.snapshotForHour(selectedHour);
     final tempValue = '${(snap?.tempC ?? event.tempC).round()}°C';
-    final windValue = '${(snap?.windKmh ?? event.windKmh).round()} km/h';
+    final windKmh = (snap?.windKmh ?? event.windKmh).round();
+    final gustKmh = (snap?.windGustsKmh ?? event.windGustsKmh)?.round();
+    final windValue = '$windKmh km/h';
+    final windSubValue =
+        (gustKmh != null && gustKmh > windKmh) ? 'Raf. $gustKmh km/h' : null;
     final weatherValue = snap?.weather.label ?? _weatherLabel(event);
     final heading = switch (dayOffsetFromToday) {
       0 => 'Aujourd’hui',
@@ -664,8 +673,10 @@ final class _SnowDaySlide extends StatelessWidget {
                 child: _BentoTile(
                   surface: surface,
                   value: windValue,
-                  hint: 'Vent',
+                  subValue: windSubValue,
+                  hint: windSubValue != null ? 'Vent · Rafales' : 'Vent',
                   primaryText: primaryText,
+                  secondaryText: secondaryText,
                   radius: const BorderRadius.only(
                     topLeft: Radius.circular(8),
                     topRight: Radius.circular(8),
@@ -709,6 +720,8 @@ final class _BentoTile extends StatelessWidget {
     required this.hint,
     required this.primaryText,
     required this.radius,
+    this.subValue,
+    this.secondaryText,
   });
 
   final Color surface;
@@ -716,9 +729,12 @@ final class _BentoTile extends StatelessWidget {
   final String hint;
   final Color primaryText;
   final BorderRadius radius;
+  final String? subValue;
+  final Color? secondaryText;
 
   @override
   Widget build(BuildContext context) {
+    final sub = subValue;
     return Tooltip(
       message: hint,
       triggerMode: TooltipTriggerMode.longPress,
@@ -728,18 +744,50 @@ final class _BentoTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(color: surface, borderRadius: radius),
         alignment: Alignment.center,
-        child: Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 21,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.5,
-            color: primaryText,
-          ),
-        ),
+        child: sub == null
+            ? Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
+                  color: primaryText,
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 18.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      color: primaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.1,
+                      fontWeight: FontWeight.w500,
+                      color: secondaryText ?? primaryText,
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }

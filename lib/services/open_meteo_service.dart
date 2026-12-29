@@ -13,6 +13,7 @@ import 'package:cime/core/config/open_meteo_config.dart';
 import 'package:cime/core/provider/cache_database.dart';
 import 'package:cime/exceptions/cime_exception.dart';
 import 'package:cime/models/weather_hour.dart';
+import 'package:cime/services/local_wind_service.dart';
 
 /// Service de récupération et cache SQLite incrémental de l'historique météo Open-Meteo.
 final class OpenMeteoService {
@@ -24,6 +25,10 @@ final class OpenMeteoService {
 
   final CacheDatabase _db;
   final http.Client _client;
+  late final LocalWindService _localWind = LocalWindService(
+    database: _db,
+    client: _client,
+  );
   final Map<String, DateTime> _lastFetchUtc = <String, DateTime>{};
   final Map<String, Future<List<WeatherHour>>> _inFlightHours =
       <String, Future<List<WeatherHour>>>{};
@@ -476,6 +481,7 @@ final class OpenMeteoService {
     final directRad = _doubleList(hourlyObj['direct_radiation']);
     final diffuseRad = _doubleList(hourlyObj['diffuse_radiation']);
     final windSpeed = _doubleList(hourlyObj['wind_speed_10m']);
+    final windGusts = _doubleList(hourlyObj['wind_gusts_10m']);
     final windDir = _doubleList(hourlyObj['wind_direction_10m']);
     final cloud = _doubleList(hourlyObj['cloud_cover']);
     final cloudLow = _doubleList(hourlyObj['cloud_cover_low']);
@@ -502,6 +508,7 @@ final class OpenMeteoService {
           directRadiationWm2: _at(directRad, i, 0.0),
           diffuseRadiationWm2: _at(diffuseRad, i, 0.0),
           windSpeedKmh: _at(windSpeed, i, 0.0),
+          windGustsKmh: i < windGusts.length ? windGusts[i] : null,
           windDirectionDeg: _at(windDir, i, 0.0),
           cloudCoverPct: _at(cloud, i, 50.0),
           modelElevationM: modelElev,
@@ -593,12 +600,35 @@ final class OpenMeteoService {
     _lastFetchUtc.clear();
   }
 
+  /// Récupère les prévisions/observations locales réelles `(windKmh, gustsKmh)`
+  /// sur maille fine (~2 km) avec cache SQLite hors-ligne.
+  Future<Map<int, LocalWindSample>> fetchLocalWindHours({
+    required double lat,
+    required double lng,
+    bool offlineOnly = false,
+    DateTime? nowUtc,
+  }) =>
+      _localWind.fetchLocalWindHours(
+        lat: lat,
+        lng: lng,
+        offlineOnly: offlineOnly,
+        nowUtc: nowUtc,
+      );
+
+  /// Pré-télécharge en lot le vent et les rafales locaux pour une sortie hors-ligne.
+  Future<int> prefetchLocalWindBatch({
+    required List<({double lat, double lng})> points,
+    DateTime? nowUtc,
+  }) =>
+      _localWind.prefetchLocalWindBatch(points: points, nowUtc: nowUtc);
+
   Future<void> clearAllCache() async {
     _lastFetchUtc.clear();
     try {
       final db = await _db.database;
       await db.delete('weather_hours');
       await db.delete('snow_anchors');
+      await db.delete('local_wind_hours');
     } catch (e) {
       debugPrint('OpenMeteoService.clearAllCache error: $e');
     }
