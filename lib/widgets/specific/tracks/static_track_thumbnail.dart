@@ -58,13 +58,14 @@ final class _StaticTrackThumbnailState extends State<StaticTrackThumbnail> {
   }
 
   Future<void> _load() async {
+    final requestedId = widget.track.id;
     final scope = AppScope.of(context);
     final bytes = await TrackThumbnailService.instance.getOrGenerate(
       track: widget.track,
       cacheService: scope.tileCacheService,
       httpClient: scope.httpTileClient,
     );
-    if (mounted && bytes != null) {
+    if (mounted && bytes != null && widget.track.id == requestedId) {
       setState(() => _bytes = bytes);
     }
   }
